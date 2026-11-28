@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useNavigation, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CONSOLE_ENVIRONMENT_MODES, getBaseUrl, OSD_MODES, OsdMode } from '../src/api/models';
 import { PowerSection } from '../src/components/PowerSection';
 import { RoomModeCard } from '../src/components/RoomModeCard';
@@ -31,6 +32,7 @@ export default function HomeScreen() {
   const vm = usePCRemote();
   const router = useRouter();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
   const isDesktop = width >= 1024;
@@ -309,7 +311,14 @@ export default function HomeScreen() {
       )}
       <ScrollView
       style={styles.scroll}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        {
+          paddingBottom: 12 + insets.bottom,
+          paddingLeft: 14 + insets.left,
+          paddingRight: 14 + insets.right,
+        },
+      ]}
       refreshControl={
         Platform.OS !== 'web' ? (
           <RefreshControl

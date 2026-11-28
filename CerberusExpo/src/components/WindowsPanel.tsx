@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenWindow } from '../api/models';
 import { usePCRemote } from '../state/usePCRemote';
 import { Colors, Radii } from '../theme';
@@ -27,6 +28,7 @@ function processLabel(win: OpenWindow): string {
 
 export function WindowsPanel({ inline = false }: { inline?: boolean }) {
   const vm = usePCRemote();
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = async () => {
@@ -176,7 +178,10 @@ export function WindowsPanel({ inline = false }: { inline?: boolean }) {
         <FlatList
           data={vm.windows}
           keyExtractor={(item) => String(item.hwnd)}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: 24 + insets.bottom },
+          ]}
           refreshControl={
             Platform.OS !== 'web' ? (
               <RefreshControl

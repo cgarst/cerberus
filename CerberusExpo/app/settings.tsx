@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useNavigation, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { Colors, Radii } from '../src/theme';
@@ -19,6 +20,7 @@ import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
 export default function SettingsScreen() {
   const router = useRouter();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const {
     vm,
     hostText,
@@ -66,7 +68,14 @@ export default function SettingsScreen() {
       )}
       <ScrollView
       style={styles.scroll}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        {
+          paddingBottom: 14 + insets.bottom,
+          paddingLeft: 14 + insets.left,
+          paddingRight: 14 + insets.right,
+        },
+      ]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.container}>
@@ -169,7 +178,7 @@ export default function SettingsScreen() {
                 <TextInput
                   value={timeoutText}
                   onChangeText={handleTimeoutChange}
-                  placeholder="45"
+                  placeholder="90"
                   placeholderTextColor={Colors.textMuted}
                   keyboardType="number-pad"
                   style={styles.input}

@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePCRemote } from '../state/usePCRemote';
 import { Colors, Radii } from '../theme';
 import { triggerHaptic } from '../utils/haptics';
@@ -25,6 +26,7 @@ export function ShortcutsPanel({
   columns = 1,
 }: ShortcutsPanelProps) {
   const vm = usePCRemote();
+  const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -162,7 +164,10 @@ export function ShortcutsPanel({
         <FlatList
           data={filtered}
           keyExtractor={(item) => item.path}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: 24 + insets.bottom },
+          ]}
           refreshControl={
             Platform.OS !== 'web' ? (
               <RefreshControl

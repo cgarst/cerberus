@@ -345,7 +345,16 @@ export default function RemoteInputScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
     >
-      <View style={styles.root}>
+      <View
+        style={[
+          styles.root,
+          {
+            paddingBottom: 16 + insets.bottom,
+            paddingLeft: 14 + insets.left,
+            paddingRight: 14 + insets.right,
+          },
+        ]}
+      >
       <Stack.Screen
         options={{
           title: 'Remote Input',

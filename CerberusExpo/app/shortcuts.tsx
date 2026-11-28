@@ -2,6 +2,7 @@ import React, { useCallback, useLayoutEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useNavigation } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
 import { SteamPressable } from '../src/components/SteamSurface';
 import { usePCRemote } from '../src/state/usePCRemote';
@@ -11,6 +12,7 @@ import { triggerHaptic } from '../src/utils/haptics';
 export default function ShortcutsScreen() {
   const vm = usePCRemote();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
   useLayoutEffect(() => {
     if (Platform.OS === 'ios') return;
@@ -59,7 +61,15 @@ export default function ShortcutsScreen() {
         </Stack.Toolbar>
       )}
       <View style={styles.screen}>
-        <View style={styles.inner}>
+        <View
+          style={[
+            styles.inner,
+            {
+              paddingLeft: 14 + insets.left,
+              paddingRight: 14 + insets.right,
+            },
+          ]}
+        >
           <ShortcutsPanel />
         </View>
       </View>

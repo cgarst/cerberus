@@ -15,6 +15,7 @@ import {
 } from '@expo/ui/jetpack-compose';
 import { fillMaxSize, fillMaxWidth, paddingAll } from '@expo/ui/jetpack-compose/modifiers';
 import { useNavigation, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable } from '../src/components/SteamSurface';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { Colors, Radii } from '../src/theme';
@@ -24,6 +25,7 @@ import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
 export default function SettingsScreen() {
   const router = useRouter();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const form = useSettingsForm();
   const { vm } = form;
 
@@ -57,7 +59,12 @@ export default function SettingsScreen() {
     <Host style={styles.host} colorScheme="dark" seedColor={Colors.steamBlue}>
       <LazyColumn
         modifiers={[fillMaxSize()]}
-        contentPadding={{ start: 16, top: 16, end: 16, bottom: 32 }}
+        contentPadding={{
+          start: 16 + insets.left,
+          top: 16,
+          end: 16 + insets.right,
+          bottom: 32 + insets.bottom,
+        }}
         verticalArrangement={{ spacedBy: 16 }}
       >
         <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
@@ -197,7 +204,7 @@ export default function SettingsScreen() {
                     <Text>Wake Timeout (Seconds)</Text>
                   </OutlinedTextField.Label>
                   <OutlinedTextField.Placeholder>
-                    <Text>45</Text>
+                    <Text>90</Text>
                   </OutlinedTextField.Placeholder>
                 </OutlinedTextField>
 
