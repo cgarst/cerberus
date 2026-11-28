@@ -1080,6 +1080,9 @@ const styles = StyleSheet.create({
     color: Colors.textBright,
   },
   offlineContainer: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     gap: 10,
   },
   webOfflineCard: {
