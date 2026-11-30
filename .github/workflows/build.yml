@@ -15,6 +15,16 @@ on:
         description: Monotonic build number (Android versionCode / iOS buildNumber)
         required: true
         type: string
+      build_android:
+        description: Whether to build the Android app
+        required: false
+        type: boolean
+        default: true
+      build_ios:
+        description: Whether to build the iOS app
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   pc-service:
@@ -78,6 +88,7 @@ jobs:
 
   android:
     name: Android App
+    if: ${{ inputs.build_android }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,10 +99,12 @@ jobs:
           cache: npm
           cache-dependency-path: CerberusExpo/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Install dependencies and typecheck
         working-directory: CerberusExpo
@@ -135,7 +148,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          if [ "${{ inputs.channel }}" = "alpha" ]; then
+            ARCHS="arm64-v8a"
+          else
+            ARCHS="arm64-v8a,armeabi-v7a"
+          fi
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures="$ARCHS"
 
       - name: Stage Android APK
         run: |
@@ -155,6 +174,7 @@ jobs:
 
   ios:
     name: iOS App (Unsigned)
+    if: ${{ inputs.build_ios }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -164,6 +184,22 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: CerberusExpo/package-lock.json
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-cocoapods-${{ hashFiles('CerberusExpo/package-lock.json', 'CerberusExpo/app.json') }}
+          restore-keys: |
+            ${{ runner.os }}-cocoapods-
+
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: CerberusExpo/ios/DerivedData
+          key: ${{ runner.os }}-xcode-dd-${{ hashFiles('CerberusExpo/package-lock.json', 'CerberusExpo/app.json') }}
+          restore-keys: |
+            ${{ runner.os }}-xcode-dd-
 
       - name: Install dependencies and typecheck
         working-directory: CerberusExpo
@@ -196,6 +232,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
             -archivePath build/Cerberus.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
