@@ -259,6 +259,7 @@ namespace RoomAgent.Tests
             Run("PendingSwitchUsesVirtualDisplayFallbackWhenAvailable", TestPendingSwitchUsesVirtualDisplayFallbackWhenAvailable);
             Run("ReconcileStartupStateArmsPendingWaitWhenDefaultMonitorUnavailable", TestReconcileStartupStateArmsPendingWaitWhenDefaultMonitorUnavailable);
             Run("ReconcileStartupStateAppliesDefaultDevicesWhenMismatchOnStartup", TestReconcileStartupStateAppliesDefaultDevicesWhenMismatchOnStartup);
+            Run("EndStreamingRestoresActiveProfileAudioAndDisplay", TestEndStreamingRestoresActiveProfileAudioAndDisplay);
 
             Console.WriteLine(string.Format("Tests complete: {0} passed, {1} failed", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -2509,6 +2510,25 @@ namespace RoomAgent.Tests
 
                 Assert(string.IsNullOrEmpty(ctrl.PendingProfileId), "Expected no pending wait when startup device apply succeeds");
                 Assert(actions.Calls.Exists(c => c.StartsWith("display:Odyssey G80SD", StringComparison.Ordinal)), "Expected startup reconciliation to apply default display on mismatch");
+            }
+        }
+
+        private static void TestEndStreamingRestoresActiveProfileAudioAndDisplay()
+        {
+            AgentConfig cfg = CreateTestConfig();
+            FakeSystemActions actions = new FakeSystemActions
+            {
+                MonitorAvailableResult = true,
+                VerifyResult = false,
+                SetAudioResult = true
+            };
+            FakeIdleMonitor idle = new FakeIdleMonitor();
+            using (RoomController ctrl = new RoomController(cfg, actions, idle, new FakeLogger()))
+            {
+                ctrl.EndStreamingEnvironmentAsync("auto-detect").GetAwaiter().GetResult();
+
+                Assert(actions.Calls.Contains("audio:set:Speakers (Sound Blaster)"), "Expected EndStreamingEnvironmentAsync to restore default profile audio");
+                Assert(actions.Calls.Exists(c => c.StartsWith("display:Odyssey G80SD", StringComparison.Ordinal)), "Expected EndStreamingEnvironmentAsync to restore default profile display on mismatch");
             }
         }
     }

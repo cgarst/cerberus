@@ -163,6 +163,7 @@ namespace RoomAgent
                 await StopStreamingIfActiveLockedAsync("api-stop-streaming").ConfigureAwait(false);
                 _wasStreamingActive = false;
                 await RevertStreamingConsoleEnvironmentLockedAsync("api-stop-streaming").ConfigureAwait(false);
+                await RestoreActiveProfileDevicesAfterStreamingLockedAsync("api-stop-streaming").ConfigureAwait(false);
                 _idleMonitor.Reset();
             }
             finally
@@ -221,6 +222,7 @@ namespace RoomAgent
             {
                 _wasStreamingActive = false;
                 await RevertStreamingConsoleEnvironmentLockedAsync(reason).ConfigureAwait(false);
+                await RestoreActiveProfileDevicesAfterStreamingLockedAsync(reason).ConfigureAwait(false);
                 _idleMonitor.Reset();
             }
             finally
@@ -279,6 +281,39 @@ namespace RoomAgent
             _logger.Info("GameStream ended (reason=" + reason + "); reverting ConsoleEnvironmentMode: " + currentActive + " -> " + restoreMode);
             await SwitchActiveConsoleEnvironmentModeAsync(restoreMode, currentActive).ConfigureAwait(false);
             ApplyIntegrationsForConsoleEnvironmentSwitch(currentActive, restoreMode);
+        }
+
+        private async Task RestoreActiveProfileDevicesAfterStreamingLockedAsync(string reason)
+        {
+            EnvironmentConfig active = ActiveProfile;
+            if (active == null)
+            {
+                return;
+            }
+
+            if (!IsProfileMonitorAvailable(active))
+            {
+                if (!string.IsNullOrWhiteSpace(active.Audio))
+                {
+                    string matchedAudio;
+                    _actions.TrySetDefaultAudioPlaybackDevice(active.Audio, out matchedAudio);
+                }
+                return;
+            }
+
+            string mismatchDetails;
+            if (!_actions.VerifyOutputDevices(active, true, out mismatchDetails))
+            {
+                _logger.Info("GameStream ended (reason=" + reason + "); restoring " + active.Name + " output devices (" + mismatchDetails + ")...");
+                try
+                {
+                    await ApplyDisplayAndAudioAsync(active).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn("Failed to restore " + active.Name + " output devices after GameStream ended: " + ex.Message);
+                }
+            }
         }
 
         public IList<DesktopShortcutInfo> GetDesktopShortcuts()
