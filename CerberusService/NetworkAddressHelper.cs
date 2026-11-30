@@ -20,6 +20,14 @@ namespace RoomAgent
         public string BroadcastIp { get; set; }
     }
 
+    public sealed class WakeOnLanInterfaceCandidate
+    {
+        public string MacAddress { get; set; }
+        public string IpAddress { get; set; }
+        public string BroadcastIp { get; set; }
+        public bool HasGateway { get; set; }
+    }
+
     public static class NetworkAddressHelper
     {
         public static WebAccessAddresses GetWebAccessAddresses(int port)
@@ -156,9 +164,9 @@ namespace RoomAgent
             return withGateway;
         }
 
-        public static WakeOnLanNetworkInfo GetWakeOnLanInfo()
+        public static WakeOnLanNetworkInfo GetWakeOnLanInfo(IPAddress preferredLocalAddress = null)
         {
-            WakeOnLanNetworkInfo fallback = null;
+            List<WakeOnLanInterfaceCandidate> candidates = new List<WakeOnLanInterfaceCandidate>();
 
             try
             {
@@ -196,28 +204,73 @@ namespace RoomAgent
                         byte[] bytes = addr.GetAddressBytes();
                         if (bytes.Length == 4 && bytes[0] == 169 && bytes[1] == 254) continue;
 
-                        string broadcast = ComputeBroadcastIp(addr, unicast.IPv4Mask);
-                        WakeOnLanNetworkInfo candidate = new WakeOnLanNetworkInfo
+                        candidates.Add(new WakeOnLanInterfaceCandidate
                         {
                             MacAddress = mac,
-                            BroadcastIp = broadcast
-                        };
-
-                        if (hasGateway)
-                        {
-                            return candidate;
-                        }
-
-                        if (fallback == null)
-                        {
-                            fallback = candidate;
-                        }
+                            IpAddress = addr.ToString(),
+                            BroadcastIp = ComputeBroadcastIp(addr, unicast.IPv4Mask),
+                            HasGateway = hasGateway
+                        });
                     }
                 }
             }
             catch { }
 
-            return fallback ?? new WakeOnLanNetworkInfo
+            return SelectWakeOnLanInfo(candidates, preferredLocalAddress);
+        }
+
+        public static WakeOnLanNetworkInfo SelectWakeOnLanInfo(
+            IEnumerable<WakeOnLanInterfaceCandidate> candidates,
+            IPAddress preferredLocalAddress = null)
+        {
+            string preferredIp = null;
+            if (preferredLocalAddress != null)
+            {
+                IPAddress normalized = preferredLocalAddress.IsIPv4MappedToIPv6
+                    ? preferredLocalAddress.MapToIPv4()
+                    : preferredLocalAddress;
+                if (normalized.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(normalized))
+                {
+                    preferredIp = normalized.ToString();
+                }
+            }
+
+            WakeOnLanNetworkInfo firstWithGateway = null;
+            WakeOnLanNetworkInfo firstFallback = null;
+
+            if (candidates != null)
+            {
+                foreach (WakeOnLanInterfaceCandidate candidate in candidates)
+                {
+                    if (candidate == null || string.IsNullOrEmpty(candidate.MacAddress)) continue;
+
+                    WakeOnLanNetworkInfo info = new WakeOnLanNetworkInfo
+                    {
+                        MacAddress = candidate.MacAddress,
+                        BroadcastIp = string.IsNullOrEmpty(candidate.BroadcastIp)
+                            ? "255.255.255.255"
+                            : candidate.BroadcastIp
+                    };
+
+                    if (!string.IsNullOrEmpty(preferredIp) &&
+                        string.Equals(candidate.IpAddress, preferredIp, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return info;
+                    }
+
+                    if (candidate.HasGateway && firstWithGateway == null)
+                    {
+                        firstWithGateway = info;
+                    }
+
+                    if (firstFallback == null)
+                    {
+                        firstFallback = info;
+                    }
+                }
+            }
+
+            return firstWithGateway ?? firstFallback ?? new WakeOnLanNetworkInfo
             {
                 MacAddress = "",
                 BroadcastIp = "255.255.255.255"

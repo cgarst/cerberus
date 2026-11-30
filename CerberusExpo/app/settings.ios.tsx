@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Button,
   Form,
@@ -32,6 +32,22 @@ export default function SettingsScreen() {
   const macState = useNativeState(vm.pcMac);
   const broadcastState = useNativeState(vm.broadcastIp);
   const timeoutState = useNativeState(form.timeoutText);
+  const lastTypedMacRef = useRef(vm.pcMac);
+  const lastTypedBroadcastRef = useRef(vm.broadcastIp);
+
+  useEffect(() => {
+    if (vm.pcMac !== lastTypedMacRef.current) {
+      lastTypedMacRef.current = vm.pcMac;
+      macState.set(vm.pcMac);
+    }
+  }, [macState, vm.pcMac]);
+
+  useEffect(() => {
+    if (vm.broadcastIp !== lastTypedBroadcastRef.current) {
+      lastTypedBroadcastRef.current = vm.broadcastIp;
+      broadcastState.set(vm.broadcastIp);
+    }
+  }, [broadcastState, vm.broadcastIp]);
 
   const isSignedIn = vm.bearerToken.trim().length > 0;
 
@@ -115,7 +131,10 @@ export default function SettingsScreen() {
                 <TextField
                   text={macState}
                   placeholder="AA-BB-CC-DD-EE-FF"
-                  onTextChange={(text) => vm.updateSetting('pcMac', text)}
+                  onTextChange={(text) => {
+                    lastTypedMacRef.current = text;
+                    vm.updateSetting('pcMac', text);
+                  }}
                   modifiers={[
                     textInputAutocapitalization('characters'),
                     autocorrectionDisabled(true),
@@ -128,7 +147,10 @@ export default function SettingsScreen() {
                 <TextField
                   text={broadcastState}
                   placeholder="192.168.1.255"
-                  onTextChange={(text) => vm.updateSetting('broadcastIp', text)}
+                  onTextChange={(text) => {
+                    lastTypedBroadcastRef.current = text;
+                    vm.updateSetting('broadcastIp', text);
+                  }}
                   modifiers={[
                     keyboardType('decimal-pad'),
                     textInputAutocapitalization('never'),
@@ -141,7 +163,7 @@ export default function SettingsScreen() {
               <LabeledContent label="Wake Timeout (s)">
                 <TextField
                   text={timeoutState}
-                  placeholder="45"
+                  placeholder="90"
                   onTextChange={form.handleTimeoutChange}
                   modifiers={[
                     keyboardType('ascii-capable-number-pad'),

@@ -472,7 +472,8 @@ namespace RoomAgent
                     string consoleEnvironmentMode = _controller.ActiveConsoleEnvironmentMode;
                     EnvironmentConfig activeProfile = _controller.ActiveProfile;
                     EnvironmentConfig defProfile = _config.GetDefaultProfile();
-                    WakeOnLanNetworkInfo wolInfo = NetworkAddressHelper.GetWakeOnLanInfo();
+                    System.Net.IPAddress localAddress = req.LocalEndPoint != null ? req.LocalEndPoint.Address : null;
+                    WakeOnLanNetworkInfo wolInfo = NetworkAddressHelper.GetWakeOnLanInfo(localAddress);
                     List<Dictionary<string, object>> profileSummaries = new List<Dictionary<string, object>>();
                     IList<EnvironmentConfig> allProfiles = _controller.GetProfiles();
                     for (int i = 0; i < allProfiles.Count; i++)

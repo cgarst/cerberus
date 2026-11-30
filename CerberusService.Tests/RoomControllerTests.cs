@@ -1749,6 +1749,35 @@ namespace RoomAgent.Tests
                 System.Net.IPAddress.Parse("10.0.12.34"),
                 System.Net.IPAddress.Parse("255.255.252.0")) == "10.0.15.255",
                 "Expected /22 directed broadcast IP");
+
+            WakeOnLanInterfaceCandidate[] wolCandidates = new[]
+            {
+                new WakeOnLanInterfaceCandidate
+                {
+                    MacAddress = "11-22-33-44-55-66",
+                    IpAddress = "100.64.0.1",
+                    BroadcastIp = "100.127.255.255",
+                    HasGateway = true
+                },
+                new WakeOnLanInterfaceCandidate
+                {
+                    MacAddress = "AA-BB-CC-DD-EE-FF",
+                    IpAddress = "192.168.1.50",
+                    BroadcastIp = "192.168.1.255",
+                    HasGateway = true
+                }
+            };
+            WakeOnLanNetworkInfo matchedLocal = NetworkAddressHelper.SelectWakeOnLanInfo(
+                wolCandidates,
+                System.Net.IPAddress.Parse("192.168.1.50"));
+            Assert(matchedLocal.MacAddress == "AA-BB-CC-DD-EE-FF" && matchedLocal.BroadcastIp == "192.168.1.255",
+                "Expected WOL info to prefer interface matching request local IP");
+
+            WakeOnLanNetworkInfo fallbackGateway = NetworkAddressHelper.SelectWakeOnLanInfo(
+                wolCandidates,
+                System.Net.IPAddress.Loopback);
+            Assert(fallbackGateway.MacAddress == "11-22-33-44-55-66",
+                "Expected WOL info to fall back to first gateway interface when local IP is loopback");
         }
 
         private static void TestAppDiscoveryNormalizationMergeAndFilter()

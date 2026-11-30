@@ -1,4 +1,4 @@
-import React, { useLayoutEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { StyleSheet, Text as RNText } from 'react-native';
 import {
   Button,
@@ -34,6 +34,22 @@ export default function SettingsScreen() {
   const macState = useNativeState(vm.pcMac);
   const broadcastState = useNativeState(vm.broadcastIp);
   const timeoutState = useNativeState(form.timeoutText);
+  const lastTypedMacRef = useRef(vm.pcMac);
+  const lastTypedBroadcastRef = useRef(vm.broadcastIp);
+
+  useEffect(() => {
+    if (vm.pcMac !== lastTypedMacRef.current) {
+      lastTypedMacRef.current = vm.pcMac;
+      macState.set(vm.pcMac);
+    }
+  }, [macState, vm.pcMac]);
+
+  useEffect(() => {
+    if (vm.broadcastIp !== lastTypedBroadcastRef.current) {
+      lastTypedBroadcastRef.current = vm.broadcastIp;
+      broadcastState.set(vm.broadcastIp);
+    }
+  }, [broadcastState, vm.broadcastIp]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -154,7 +170,10 @@ export default function SettingsScreen() {
                 <OutlinedTextField
                   value={macState}
                   singleLine
-                  onValueChange={(text) => vm.updateSetting('pcMac', text)}
+                  onValueChange={(text) => {
+                    lastTypedMacRef.current = text;
+                    vm.updateSetting('pcMac', text);
+                  }}
                   keyboardOptions={{
                     capitalization: 'characters',
                     autoCorrectEnabled: false,
@@ -173,7 +192,10 @@ export default function SettingsScreen() {
                 <OutlinedTextField
                   value={broadcastState}
                   singleLine
-                  onValueChange={(text) => vm.updateSetting('broadcastIp', text)}
+                  onValueChange={(text) => {
+                    lastTypedBroadcastRef.current = text;
+                    vm.updateSetting('broadcastIp', text);
+                  }}
                   keyboardOptions={{
                     keyboardType: 'decimal',
                     autoCorrectEnabled: false,

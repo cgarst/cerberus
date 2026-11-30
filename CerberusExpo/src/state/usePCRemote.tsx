@@ -200,6 +200,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const updateSetting = useCallback(
     <K extends keyof PersistedSettings>(key: K, value: PersistedSettings[K]) => {
       const prevValue = settingsRef.current[key];
+      const hostChanged = key === 'pcHost' && prevValue !== value;
       const hostOrPortChanged =
         (key === 'pcHost' || key === 'pcPort') && prevValue !== value;
 
@@ -208,10 +209,19 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         if (hostOrPortChanged) {
           next.bearerToken = '';
         }
+        if (hostChanged) {
+          next.pcMac = '';
+          next.broadcastIp = '255.255.255.255';
+        }
         settingsRef.current = next;
         return next;
       });
       void saveSetting(key, value);
+
+      if (hostChanged) {
+        void saveSetting('pcMac', '');
+        void saveSetting('broadcastIp', '255.255.255.255');
+      }
 
       if (hostOrPortChanged) {
         void saveSetting('bearerToken', '');
