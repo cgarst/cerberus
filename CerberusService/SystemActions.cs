@@ -85,6 +85,7 @@ namespace RoomAgent
         string GetOsdMode();
         bool TrySetOsdMode(string mode, out string currentMode, out bool currentEnabled);
         bool IsMonitorAvailable(string expectedMonitor);
+        bool TrySwitchToVirtualDisplayFallback(out string displayName);
         void SwitchDisplay(EnvironmentConfig env);
         bool VerifyOutputDevices(EnvironmentConfig env, bool checkAudio, out string details);
         bool TrySetDefaultAudioPlaybackDevice(string expectedAudio, out string matchedDevice);
@@ -1054,6 +1055,28 @@ namespace RoomAgent
             return NativeInterop.IsMonitorAvailable(expectedMonitor);
         }
 
+        public bool TrySwitchToVirtualDisplayFallback(out string displayName)
+        {
+            displayName = FindVirtualDisplayName(NativeInterop.GetAvailableDisplayInfos());
+            if (string.IsNullOrWhiteSpace(displayName))
+            {
+                return false;
+            }
+
+            try
+            {
+                _logger.Info("Target monitor unavailable; switching to virtual display fallback \"" + displayName + "\".");
+                NativeInterop.SwitchToSingleMonitor(displayName, 0, 0, 0, null);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Virtual display fallback switch to \"" + displayName + "\" failed: " + ex.Message);
+                displayName = null;
+                return false;
+            }
+        }
+
         public void SwitchDisplay(EnvironmentConfig env)
         {
             _logger.Info(string.Format("Switching display directly to \"{0}\" ({1}x{2}@{3}Hz, hdr={4})",
@@ -1509,14 +1532,13 @@ namespace RoomAgent
 
         private string FindActiveVirtualDisplayName()
         {
-            string[] patterns = _config.StreamingVirtualDisplayPatterns;
-            if (patterns == null || patterns.Length == 0)
-            {
-                return null;
-            }
+            return FindVirtualDisplayName(NativeInterop.GetActiveDisplayInfos());
+        }
 
-            NativeInterop.ActiveDisplayInfo[] displays = NativeInterop.GetActiveDisplayInfos();
-            if (displays == null || displays.Length == 0)
+        private string FindVirtualDisplayName(NativeInterop.ActiveDisplayInfo[] displays)
+        {
+            string[] patterns = _config.StreamingVirtualDisplayPatterns;
+            if (patterns == null || patterns.Length == 0 || displays == null || displays.Length == 0)
             {
                 return null;
             }

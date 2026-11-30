@@ -447,7 +447,7 @@ namespace RoomAgent
                 string targetConsoleMode = ResolveTargetConsoleEnvironmentMode(targetProfile.Id, consoleEnvironmentModeOverride);
                 EnvironmentConfig previousProfile = _config.GetProfile(_activeProfileId) ?? _config.GetDefaultProfile();
 
-                if (string.Equals(_activeProfileId, targetProfile.Id, StringComparison.OrdinalIgnoreCase))
+                if (!isPendingRetry && string.Equals(_activeProfileId, targetProfile.Id, StringComparison.OrdinalIgnoreCase))
                 {
                     if (!string.IsNullOrWhiteSpace(consoleEnvironmentModeOverride) &&
                         !string.Equals(ActiveConsoleEnvironmentMode, targetConsoleMode, StringComparison.OrdinalIgnoreCase))
@@ -473,11 +473,32 @@ namespace RoomAgent
 
                 _logger.Info("Switching to " + targetProfile.Name + " profile (id=" + targetProfile.Id + ", fromApi=" + fromApi + ", reason=" + reason + ", consoleEnvironment=" + targetConsoleMode + ")...");
 
+                bool isDefaultTarget = IsDefaultProfile(targetProfile.Id);
+
                 if (!IsProfileMonitorAvailable(targetProfile))
                 {
                     if (allowPendingWait)
                     {
+                        if (isDefaultTarget)
+                        {
+                            await SwitchActiveConsoleEnvironmentModeAsync(targetConsoleMode).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            string previousConsoleMode = ActiveConsoleEnvironmentMode;
+                            if (IsNormalDesktopMode(previousConsoleMode) && !IsNormalDesktopMode(targetConsoleMode))
+                            {
+                                _actions.SaveWindowPositions();
+                            }
+                            RevertConsoleEnvironment();
+                            await EnterConsoleEnvironmentPreDisplayAsync(targetConsoleMode).ConfigureAwait(false);
+                            _activeConsoleEnvironmentMode = targetConsoleMode;
+                        }
+
+                        _activeProfileId = targetProfile.Id;
+                        TryFallbackToVirtualDisplay(targetProfile);
                         ArmPendingSwitch(targetProfile, targetConsoleMode, "waiting-for-display", fromApi);
+                        _idleMonitor.Reset();
                         return;
                     }
                     throw new InvalidOperationException("Target monitor \"" + targetProfile.Monitor + "\" is not available.");
@@ -491,7 +512,6 @@ namespace RoomAgent
                 IntegrationContext integrationCtx = new IntegrationContext(_config, _actions, _logger);
                 _integrationManager.OnBeforeProfileSwitch(targetProfile, previousProfile, integrationCtx);
 
-                bool isDefaultTarget = IsDefaultProfile(targetProfile.Id);
                 if (!isDefaultTarget)
                 {
                     string previousConsoleMode = ActiveConsoleEnvironmentMode;
@@ -518,7 +538,17 @@ namespace RoomAgent
                     if (allowPendingWait && IsMonitorActiveInTopology(targetProfile))
                     {
                         _logger.Info(targetProfile.Name + " display is active in topology, but not ready yet (" + switchError.Message + "); waiting for display to come online.");
+                        if (isDefaultTarget)
+                        {
+                            await SwitchActiveConsoleEnvironmentModeAsync(targetConsoleMode).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            _activeConsoleEnvironmentMode = targetConsoleMode;
+                        }
+                        _activeProfileId = targetProfile.Id;
                         ArmPendingSwitch(targetProfile, targetConsoleMode, "waiting-for-display-ready", fromApi);
+                        _idleMonitor.Reset();
                         return;
                     }
 
@@ -690,35 +720,69 @@ namespace RoomAgent
             {
                 EnvironmentConfig defaultProfile = _config.GetDefaultProfile();
                 string defaultConsoleMode = _config.GetRoomConsoleEnvironmentMode(defaultProfile != null ? defaultProfile.Id : "office");
-                if (!string.Equals(defaultConsoleMode, "off", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(defaultConsoleMode, "off", StringComparison.OrdinalIgnoreCase) &&
+                    _actions.HasPendingConsoleEnvironmentRevert())
+                {
+                    _logger.Info("Detected leftover console environment state on startup while in default profile; reverting to regular desktop mode...");
+
+                    bool reverted = false;
+                    for (int attempt = 1; attempt <= 10; attempt++)
+                    {
+                        ForceRevertConsoleEnvironmentActions();
+                        if (!_actions.HasPendingConsoleEnvironmentRevert())
+                        {
+                            _activeConsoleEnvironmentMode = "off";
+                            _logger.Info("Startup console environment state reverted successfully.");
+                            reverted = true;
+                            break;
+                        }
+
+                        if (attempt < 10)
+                        {
+                            await Task.Delay(1000).ConfigureAwait(false);
+                        }
+                    }
+
+                    if (!reverted)
+                    {
+                        _logger.Warn("Startup console environment revert completed with some pending state remaining.");
+                    }
+                }
+
+                if (defaultProfile == null)
                 {
                     return;
                 }
 
-                if (!_actions.HasPendingConsoleEnvironmentRevert())
+                if (!IsProfileMonitorAvailable(defaultProfile))
                 {
+                    _logger.Info("Default profile \"" + defaultProfile.Name + "\" monitor is unavailable on startup; arming pending display wait.");
+                    TryFallbackToVirtualDisplay(defaultProfile);
+                    ArmPendingSwitch(defaultProfile, defaultConsoleMode, "waiting-for-display", false);
                     return;
                 }
 
-                _logger.Info("Detected leftover console environment state on startup while in default profile; reverting to regular desktop mode...");
-
-                for (int attempt = 1; attempt <= 10; attempt++)
+                string mismatchDetails;
+                if (!_actions.VerifyOutputDevices(defaultProfile, true, out mismatchDetails))
                 {
-                    ForceRevertConsoleEnvironmentActions();
-                    if (!_actions.HasPendingConsoleEnvironmentRevert())
+                    _logger.Info("Default profile \"" + defaultProfile.Name + "\" output devices do not match on startup (" + mismatchDetails + "); applying settings...");
+                    try
                     {
-                        _activeConsoleEnvironmentMode = "off";
-                        _logger.Info("Startup console environment state reverted successfully.");
-                        return;
+                        await ApplyDisplayAndAudioAsync(defaultProfile).ConfigureAwait(false);
                     }
-
-                    if (attempt < 10)
+                    catch (Exception ex)
                     {
-                        await Task.Delay(1000).ConfigureAwait(false);
+                        if (IsMonitorActiveInTopology(defaultProfile))
+                        {
+                            _logger.Info(defaultProfile.Name + " display is active in topology on startup, but not ready yet (" + ex.Message + "); waiting for display to come online.");
+                            ArmPendingSwitch(defaultProfile, defaultConsoleMode, "waiting-for-display-ready", false);
+                        }
+                        else
+                        {
+                            _logger.Warn("Startup display/audio apply for " + defaultProfile.Name + " failed: " + ex.Message);
+                        }
                     }
                 }
-
-                _logger.Warn("Startup console environment revert completed with some pending state remaining.");
             }
             finally
             {
@@ -1130,6 +1194,19 @@ namespace RoomAgent
             string activeMonitors = details.Substring(start, end - start);
             return !string.Equals(activeMonitors, "(none)", StringComparison.OrdinalIgnoreCase) &&
                    activeMonitors.IndexOf(profile.Monitor, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void TryFallbackToVirtualDisplay(EnvironmentConfig targetProfile)
+        {
+            string fallbackDisplay;
+            if (_actions.TrySwitchToVirtualDisplayFallback(out fallbackDisplay))
+            {
+                _logger.Info("Switched to virtual display fallback \"" + fallbackDisplay + "\" while waiting for " + targetProfile.Name + " display.");
+            }
+            else
+            {
+                _logger.Info("No virtual display fallback available; keeping prior display while waiting for " + targetProfile.Name + " display.");
+            }
         }
 
         private void ArmPendingSwitch(EnvironmentConfig targetProfile, string targetConsoleMode, string pendingReason, bool fromApi)

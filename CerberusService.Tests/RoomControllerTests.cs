@@ -109,7 +109,18 @@ namespace RoomAgent.Tests
             currentEnabled = OsdEnabled;
             return true;
         }
+        public string VirtualDisplayFallbackName = null;
         public bool IsMonitorAvailable(string expectedMonitor) { return MonitorAvailableResult; }
+        public bool TrySwitchToVirtualDisplayFallback(out string displayName)
+        {
+            displayName = VirtualDisplayFallbackName;
+            if (string.IsNullOrWhiteSpace(displayName))
+            {
+                return false;
+            }
+            Calls.Add("display:virtual:" + displayName);
+            return true;
+        }
         public void SwitchDisplay(EnvironmentConfig env)
         {
             Calls.Add(string.Format("display:{0}@{1}x{2}:{3}:hdr={4}", env.Monitor, env.Width, env.Height, env.RefreshRate, env.Hdr));
@@ -245,6 +256,9 @@ namespace RoomAgent.Tests
             Run("PendingSwitchExecutesWhenMonitorBecomesAvailable", TestPendingSwitchExecutesWhenMonitorBecomesAvailable);
             Run("PendingDisplayReadyWaitsForHdrAndCompletes", TestPendingDisplayReadyWaitsForHdrAndCompletes);
             Run("CancelPendingSwitchStopsWaiting", TestCancelPendingSwitchStopsWaiting);
+            Run("PendingSwitchUsesVirtualDisplayFallbackWhenAvailable", TestPendingSwitchUsesVirtualDisplayFallbackWhenAvailable);
+            Run("ReconcileStartupStateArmsPendingWaitWhenDefaultMonitorUnavailable", TestReconcileStartupStateArmsPendingWaitWhenDefaultMonitorUnavailable);
+            Run("ReconcileStartupStateAppliesDefaultDevicesWhenMismatchOnStartup", TestReconcileStartupStateAppliesDefaultDevicesWhenMismatchOnStartup);
 
             Console.WriteLine(string.Format("Tests complete: {0} passed, {1} failed", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -509,10 +523,11 @@ namespace RoomAgent.Tests
             {
                 ctrl.SwitchToLivingRoomAsync(true).GetAwaiter().GetResult();
 
+                Assert(ctrl.CurrentMode == RoomMode.LivingRoom, "Expected immediate logical switch to LivingRoom for instant feedback");
                 Assert(ctrl.PendingProfileId == "living-room", "Expected pending profile to be living-room");
                 Assert(ctrl.PendingSwitchReason == "waiting-for-display", "Expected waiting-for-display reason");
-                Assert(actions.Calls.Count == 0, "Expected no windows minimized or display switched while waiting");
-                Assert(ctrl.CurrentMode == RoomMode.Office, "Expected mode to remain Office while waiting");
+                Assert(!actions.Calls.Exists(c => c.StartsWith("display:", StringComparison.Ordinal)), "Expected prior display to be kept when no virtual display fallback is available");
+                Assert(!actions.Calls.Contains("steam:open"), "Expected Steam Big Picture not to open while display is offline");
             }
         }
 
@@ -653,7 +668,7 @@ namespace RoomAgent.Tests
                 ctrl.SwitchToLivingRoomAsync(true).GetAwaiter().GetResult();
 
                 Assert(ctrl.PendingProfileId == "living-room", "Expected pending living-room switch");
-                Assert(actions.Calls.Count == 0, "Expected no apps closed while monitor is unavailable");
+                Assert(!actions.Calls.Exists(c => c.StartsWith("close-apps:", StringComparison.Ordinal)), "Expected no apps closed while monitor is unavailable");
             }
         }
 
@@ -2347,18 +2362,20 @@ namespace RoomAgent.Tests
                 ctrl.PendingSwitchPollIntervalMs = 20;
                 ctrl.SwitchToLivingRoomAsync(true).GetAwaiter().GetResult();
 
-                Assert(ctrl.CurrentMode == RoomMode.Office, "Expected Office while monitor is offline");
+                Assert(ctrl.CurrentMode == RoomMode.LivingRoom, "Expected immediate logical switch to LivingRoom while monitor is offline");
                 Assert(ctrl.PendingProfileId == "living-room", "Expected pending living-room");
+                Assert(!actions.Calls.Exists(c => c.StartsWith("display:LG TV", StringComparison.Ordinal)), "Expected no target display switch before monitor is online");
 
                 actions.MonitorAvailableResult = true;
                 DateTime deadline = DateTime.UtcNow.AddSeconds(3);
-                while (ctrl.CurrentMode != RoomMode.LivingRoom && DateTime.UtcNow < deadline)
+                while (!string.IsNullOrEmpty(ctrl.PendingProfileId) && DateTime.UtcNow < deadline)
                 {
                     Thread.Sleep(25);
                 }
 
-                Assert(ctrl.CurrentMode == RoomMode.LivingRoom, "Expected automatic switch to LivingRoom once monitor came online");
+                Assert(ctrl.CurrentMode == RoomMode.LivingRoom, "Expected LivingRoom once monitor came online");
                 Assert(string.IsNullOrEmpty(ctrl.PendingProfileId), "Expected PendingProfileId to clear after completion");
+                Assert(actions.Calls.Exists(c => c.StartsWith("display:LG TV", StringComparison.Ordinal)), "Expected target display switch once monitor came online");
             }
         }
 
@@ -2378,14 +2395,14 @@ namespace RoomAgent.Tests
                 ctrl.PendingSwitchPollIntervalMs = 20;
                 ctrl.SwitchToLivingRoomAsync(true).GetAwaiter().GetResult();
 
-                Assert(ctrl.CurrentMode == RoomMode.Office, "Expected Office until HDR/audio validation passes");
+                Assert(ctrl.CurrentMode == RoomMode.LivingRoom, "Expected immediate logical switch to LivingRoom while HDR/audio validation is pending");
                 Assert(ctrl.PendingProfileId == "living-room", "Expected pending living-room");
                 Assert(ctrl.PendingSwitchReason == "waiting-for-display-ready", "Expected waiting-for-display-ready reason");
                 Assert(!actions.Calls.Contains("display:Odyssey G80SD@3840x2160:240:hdr=True"), "Expected no revert to Office display while waiting for TV HDR");
 
                 actions.VerifyResult = true;
                 DateTime deadline = DateTime.UtcNow.AddSeconds(3);
-                while (ctrl.CurrentMode != RoomMode.LivingRoom && DateTime.UtcNow < deadline)
+                while (!string.IsNullOrEmpty(ctrl.PendingProfileId) && DateTime.UtcNow < deadline)
                 {
                     Thread.Sleep(25);
                 }
@@ -2411,7 +2428,87 @@ namespace RoomAgent.Tests
 
                 actions.MonitorAvailableResult = true;
                 Thread.Sleep(120);
-                Assert(ctrl.CurrentMode == RoomMode.Office, "Expected cancelled pending switch not to execute");
+                Assert(!actions.Calls.Exists(c => c.StartsWith("display:LG TV", StringComparison.Ordinal)), "Expected cancelled pending switch not to execute display switch");
+            }
+        }
+
+        private static void TestPendingSwitchUsesVirtualDisplayFallbackWhenAvailable()
+        {
+            AgentConfig cfg = CreateTestConfig();
+            FakeSystemActions actions = new FakeSystemActions
+            {
+                MonitorAvailableResult = false,
+                VirtualDisplayFallbackName = "SudoMaker Virtual Display"
+            };
+            FakeIdleMonitor idle = new FakeIdleMonitor();
+            using (RoomController ctrl = new RoomController(cfg, actions, idle, new FakeLogger()))
+            {
+                ctrl.PendingSwitchPollIntervalMs = 20;
+                ctrl.SwitchToLivingRoomAsync(true).GetAwaiter().GetResult();
+
+                Assert(ctrl.CurrentMode == RoomMode.LivingRoom, "Expected immediate logical switch to LivingRoom");
+                Assert(ctrl.PendingProfileId == "living-room", "Expected pending living-room");
+                Assert(actions.Calls.Contains("display:virtual:SudoMaker Virtual Display"), "Expected virtual display fallback while waiting");
+
+                actions.MonitorAvailableResult = true;
+                DateTime deadline = DateTime.UtcNow.AddSeconds(3);
+                while (!string.IsNullOrEmpty(ctrl.PendingProfileId) && DateTime.UtcNow < deadline)
+                {
+                    Thread.Sleep(25);
+                }
+
+                Assert(string.IsNullOrEmpty(ctrl.PendingProfileId), "Expected PendingProfileId to clear after target monitor came online");
+                Assert(actions.Calls.Exists(c => c.StartsWith("display:LG TV", StringComparison.Ordinal)), "Expected switch to target display once available");
+            }
+        }
+
+        private static void TestReconcileStartupStateArmsPendingWaitWhenDefaultMonitorUnavailable()
+        {
+            AgentConfig cfg = CreateTestConfig();
+            FakeSystemActions actions = new FakeSystemActions
+            {
+                MonitorAvailableResult = false,
+                VirtualDisplayFallbackName = "SudoMaker Virtual Display"
+            };
+            FakeIdleMonitor idle = new FakeIdleMonitor();
+            using (RoomController ctrl = new RoomController(cfg, actions, idle, new FakeLogger()))
+            {
+                ctrl.PendingSwitchPollIntervalMs = 20;
+                ctrl.ReconcileStartupStateAsync().GetAwaiter().GetResult();
+
+                Assert(ctrl.ActiveProfileId == "office", "Expected startup ActiveProfileId to be default profile office");
+                Assert(ctrl.PendingProfileId == "office", "Expected startup to arm pending wait for default profile office");
+                Assert(ctrl.PendingSwitchReason == "waiting-for-display", "Expected waiting-for-display reason on startup");
+                Assert(actions.Calls.Contains("display:virtual:SudoMaker Virtual Display"), "Expected virtual display fallback on startup when default monitor is offline");
+
+                actions.MonitorAvailableResult = true;
+                DateTime deadline = DateTime.UtcNow.AddSeconds(3);
+                while (!string.IsNullOrEmpty(ctrl.PendingProfileId) && DateTime.UtcNow < deadline)
+                {
+                    Thread.Sleep(25);
+                }
+
+                Assert(string.IsNullOrEmpty(ctrl.PendingProfileId), "Expected PendingProfileId to clear once default monitor came online");
+                Assert(actions.Calls.Exists(c => c.StartsWith("display:Odyssey G80SD", StringComparison.Ordinal)), "Expected default monitor to be applied once online");
+            }
+        }
+
+        private static void TestReconcileStartupStateAppliesDefaultDevicesWhenMismatchOnStartup()
+        {
+            AgentConfig cfg = CreateTestConfig();
+            FakeSystemActions actions = new FakeSystemActions
+            {
+                MonitorAvailableResult = true,
+                VerifyResult = false,
+                VerifyResultAfterSwitch = true
+            };
+            FakeIdleMonitor idle = new FakeIdleMonitor();
+            using (RoomController ctrl = new RoomController(cfg, actions, idle, new FakeLogger()))
+            {
+                ctrl.ReconcileStartupStateAsync().GetAwaiter().GetResult();
+
+                Assert(string.IsNullOrEmpty(ctrl.PendingProfileId), "Expected no pending wait when startup device apply succeeds");
+                Assert(actions.Calls.Exists(c => c.StartsWith("display:Odyssey G80SD", StringComparison.Ordinal)), "Expected startup reconciliation to apply default display on mismatch");
             }
         }
     }

@@ -2197,22 +2197,37 @@ namespace RoomAgent
 
         public static ActiveDisplayInfo[] GetActiveDisplayInfos()
         {
+            return GetDisplayInfos(QDC_ONLY_ACTIVE_PATHS, false);
+        }
+
+        public static ActiveDisplayInfo[] GetAvailableDisplayInfos()
+        {
+            return GetDisplayInfos(QDC_ALL_PATHS, true);
+        }
+
+        private static ActiveDisplayInfo[] GetDisplayInfos(uint flags, bool requireAvailable)
+        {
             List<ActiveDisplayInfo> displays = new List<ActiveDisplayInfo>();
             uint pathCount, modeCount;
-            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out pathCount, out modeCount) != 0 || pathCount == 0)
+            if (GetDisplayConfigBufferSizes(flags, out pathCount, out modeCount) != 0 || pathCount == 0)
             {
                 return displays.ToArray();
             }
 
             DISPLAYCONFIG_PATH_INFO[] paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
             DISPLAYCONFIG_MODE_INFO[] modes = new DISPLAYCONFIG_MODE_INFO[modeCount];
-            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero) != 0)
+            if (QueryDisplayConfig(flags, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero) != 0)
             {
                 return displays.ToArray();
             }
 
             for (int i = 0; i < pathCount; i++)
             {
+                if (requireAvailable && !paths[i].targetInfo.targetAvailable)
+                {
+                    continue;
+                }
+
                 DISPLAYCONFIG_TARGET_DEVICE_NAME target = new DISPLAYCONFIG_TARGET_DEVICE_NAME();
                 target.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
                 target.header.size = Marshal.SizeOf(typeof(DISPLAYCONFIG_TARGET_DEVICE_NAME));
