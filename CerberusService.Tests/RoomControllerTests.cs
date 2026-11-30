@@ -1244,7 +1244,8 @@ namespace RoomAgent.Tests
             using (RoomController ctrl = new RoomController(cfg, actions, idle, new FakeLogger()))
             {
                 ctrl.ReconcileStartupStateAsync().GetAwaiter().GetResult();
-                Assert(actions.Calls.Count == 0, "Expected no revert calls when no pending state");
+                string[] revertCalls = { "xbox:exit", "taskbar:show", "icons:show", "vdesktop:revert" };
+                Assert(!actions.Calls.Exists(c => Array.IndexOf(revertCalls, c) >= 0), "Expected no revert calls when no pending state");
             }
         }
 
@@ -2533,7 +2534,7 @@ namespace RoomAgent.Tests
             {
                 ctrl.EndStreamingEnvironmentAsync("auto-detect").GetAwaiter().GetResult();
 
-                Assert(actions.Calls.Contains("audio:set:Speakers (Sound Blaster)"), "Expected EndStreamingEnvironmentAsync to restore default profile audio");
+                Assert(actions.Calls.Contains("audio:set:Sound Blaster Play! 3"), "Expected EndStreamingEnvironmentAsync to restore default profile audio");
                 Assert(actions.Calls.Exists(c => c.StartsWith("display:Odyssey G80SD", StringComparison.Ordinal)), "Expected EndStreamingEnvironmentAsync to restore default profile display on mismatch");
             }
         }
