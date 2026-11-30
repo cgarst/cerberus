@@ -95,7 +95,7 @@ export function getDefaultSettings(): PersistedSettings {
     pcMac: '',
     broadcastIp: '255.255.255.255',
     bearerToken: '',
-    wakeTimeoutSeconds: 45,
+    wakeTimeoutSeconds: 90,
     isDemoMode: isDemoQueryEnabled(),
   };
 }
