@@ -54,7 +54,7 @@
       }
     }
   ],
-  "ControllerTriggerProfileId": "living-room",
+  "ControllerTriggerProfileId": "disabled",
   "Integrations": {
     "steam": {
       "enabled": true,
@@ -78,7 +78,7 @@
   "StreamingAutoDetectEnabled": true,
   "LivingRoomDesktopColorEnabled": false,
   "LivingRoomDesktopColor": "#000000",
-  "XboxReceiverTriggerEnabled": true,
+  "XboxReceiverTriggerEnabled": false,
   "XboxReceiverDevicePrefixes": [
     "USB\\VID_045E&PID_02FE",
     "USB\\VID_045E&PID_02E6"

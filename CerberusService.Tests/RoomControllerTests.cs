@@ -559,6 +559,8 @@ namespace RoomAgent.Tests
         private static void TestControllerTriggerSwitchesToLivingRoom()
         {
             AgentConfig cfg = CreateTestConfig();
+            cfg.XboxReceiverTriggerEnabled = true;
+            cfg.ControllerTriggerProfileId = "living-room";
             FakeSystemActions actions = new FakeSystemActions();
             FakeIdleMonitor idle = new FakeIdleMonitor();
             FakeControllerMonitor controllers = new FakeControllerMonitor();
@@ -583,7 +585,8 @@ namespace RoomAgent.Tests
         private static void TestControllerTriggerRespectsDisabledFlag()
         {
             AgentConfig cfg = CreateTestConfig();
-            cfg.XboxReceiverTriggerEnabled = false;
+            Assert(!cfg.XboxReceiverTriggerEnabled, "Expected XboxReceiverTriggerEnabled to be false by default");
+            Assert(cfg.ControllerTriggerProfileId == AgentConfig.DisabledControllerTriggerId, "Expected ControllerTriggerProfileId to be disabled by default");
             FakeSystemActions actions = new FakeSystemActions();
             FakeIdleMonitor idle = new FakeIdleMonitor();
             FakeControllerMonitor controllers = new FakeControllerMonitor();
@@ -600,6 +603,7 @@ namespace RoomAgent.Tests
         private static void TestControllerTriggerRespectsDisabledProfileId()
         {
             AgentConfig cfg = CreateTestConfig();
+            cfg.XboxReceiverTriggerEnabled = true;
             cfg.ControllerTriggerProfileId = AgentConfig.DisabledControllerTriggerId;
             cfg.ApplyDefaultsAndNormalize();
             Assert(!cfg.XboxReceiverTriggerEnabled, "Expected XboxReceiverTriggerEnabled to be false when ControllerTriggerProfileId is disabled");
@@ -1461,6 +1465,7 @@ namespace RoomAgent.Tests
             AgentConfig cfg = CreateTestConfig();
             cfg.IdleRevertMinutes = 1;
             cfg.XboxReceiverTriggerEnabled = true;
+            cfg.ControllerTriggerProfileId = "living-room";
             FakeSystemActions actions = new FakeSystemActions { StreamingActive = true };
             FakeIdleMonitor idle = new FakeIdleMonitor { CurrentIdle = TimeSpan.FromMinutes(10) };
             FakeControllerMonitor controllerMonitor = new FakeControllerMonitor();
@@ -1512,6 +1517,7 @@ namespace RoomAgent.Tests
                     }
                 }
             };
+            cfg.XboxReceiverTriggerEnabled = true;
             cfg.ControllerTriggerProfileId = "projector";
             cfg.ApplyDefaultsAndNormalize();
 

@@ -117,7 +117,7 @@ namespace RoomAgent
             };
             Profiles = new List<EnvironmentConfig> { Office, LivingRoom };
             _initialProfiles = Profiles;
-            ControllerTriggerProfileId = "living-room";
+            ControllerTriggerProfileId = DisabledControllerTriggerId;
             Integrations = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
             VerifyRetryCount = 1;
             SteamPath = @"C:\Program Files (x86)\Steam\steam.exe";
@@ -135,7 +135,7 @@ namespace RoomAgent
             RunIntegrationsOnConsoleEnvironmentSwitch = false;
             LivingRoomDesktopColorEnabled = true;
             LivingRoomDesktopColor = "#000000";
-            XboxReceiverTriggerEnabled = true;
+            XboxReceiverTriggerEnabled = false;
             XboxReceiverDevicePrefixes = new[]
             {
                 @"USB\VID_045E&PID_02FE",
