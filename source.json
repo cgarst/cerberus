@@ -1,13 +1,13 @@
 {
   "name": "Cerberus",
-  "identifier": "com.cerberus.app.source",
+  "identifier": "net.zathu.cerberus.source",
   "subtitle": "Official Cerberus SideStore / AltStore source (stable, beta, alpha)",
   "sourceURL": "https://raw.githubusercontent.com/cgarst/cerberus/altstore/source.json",
   "iconURL": "https://raw.githubusercontent.com/cgarst/cerberus/master/CerberusExpo/assets/icon.png",
   "apps": [
     {
       "name": "Cerberus",
-      "bundleIdentifier": "com.cerberus.app",
+      "bundleIdentifier": "net.zathu.cerberus",
       "developerName": "cgarst",
       "subtitle": "Remote PC room-state controller & Wake-on-LAN",
       "localizedDescription": "Control CerberusService room profiles, display/audio switching, Wake-on-LAN, system telemetry, and RTSS OSD from your iPhone or iPad.",
@@ -24,6 +24,13 @@
         }
       },
       "versions": [
+        {
+          "version": "1.0.0-alpha.20261206-8d312bb",
+          "date": "2026-12-06T21:55:31Z",
+          "localizedDescription": "[Alpha] Automated alpha build of `8d312bb060b51965fb9a46ecb5f0583373918840`.\n\n- Version: `1.0.0-alpha.20261206-8d312bb`\n- Channel: `alpha`",
+          "downloadURL": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261206-8d312bb/Cerberus-1.0.0-alpha.20261206-8d312bb-ios-unsigned.ipa",
+          "size": 15078913
+        },
         {
           "version": "1.0.0-alpha.20261130-b296773",
           "date": "2026-11-30T02:39:01Z",
