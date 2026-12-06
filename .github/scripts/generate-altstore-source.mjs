@@ -106,14 +106,14 @@ const iconURL = `https://raw.githubusercontent.com/${repo}/master/CerberusExpo/a
 
 const source = {
   name: expo.name || 'Cerberus',
-  identifier: `${expo.ios?.bundleIdentifier || 'com.cerberus.app'}.source`,
+  identifier: `${expo.ios?.bundleIdentifier || 'net.zathu.cerberus'}.source`,
   subtitle: 'Official Cerberus SideStore / AltStore source (stable, beta, alpha)',
   sourceURL: `https://raw.githubusercontent.com/${repo}/altstore/source.json`,
   iconURL,
   apps: [
     {
       name: expo.name || 'Cerberus',
-      bundleIdentifier: expo.ios?.bundleIdentifier || 'com.cerberus.app',
+      bundleIdentifier: expo.ios?.bundleIdentifier || 'net.zathu.cerberus',
       developerName: owner,
       subtitle: 'Remote PC room-state controller & Wake-on-LAN',
       localizedDescription:

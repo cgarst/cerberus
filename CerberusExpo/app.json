@@ -10,7 +10,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.cerberus.app",
+      "bundleIdentifier": "net.zathu.cerberus",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Cerberus needs local network access to communicate with CerberusService and send Wake-on-LAN packets.",
         "NSAppTransportSecurity": {
@@ -19,7 +19,7 @@
       }
     },
     "android": {
-      "package": "com.cerberus.app",
+      "package": "net.zathu.cerberus",
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE"
