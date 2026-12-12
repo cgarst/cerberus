@@ -12,6 +12,22 @@ using Microsoft.Win32;
 
 namespace RoomAgent
 {
+    public static class DisplayNaming
+    {
+        // Some screens, mostly built-in panels, report no name. Fall back to the hardware ID in
+        // the device path (\\?\DISPLAY#<hardware id>#...), which survives reboots.
+        public static string Resolve(string friendlyName, string devicePath)
+        {
+            if (!string.IsNullOrWhiteSpace(friendlyName))
+            {
+                return friendlyName;
+            }
+
+            string[] parts = (devicePath ?? "").Split('#');
+            return parts.Length > 2 ? parts[1] : "";
+        }
+    }
+
     internal static class NativeInterop
     {
         private const uint WM_CLOSE = 0x0010;
@@ -1558,6 +1574,8 @@ namespace RoomAgent
             public string monitorFriendlyDeviceName;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
             public string monitorDevicePath;
+
+            public string DisplayName => DisplayNaming.Resolve(monitorFriendlyDeviceName, monitorDevicePath);
         }
 
         [DllImport("user32.dll")]
@@ -1711,8 +1729,8 @@ namespace RoomAgent
                     target.header.adapterId = paths[i].targetInfo.adapterId;
                     target.header.id = paths[i].targetInfo.id;
                     if (DisplayConfigGetDeviceInfo(ref target) == 0 &&
-                        !string.IsNullOrWhiteSpace(target.monitorFriendlyDeviceName) &&
-                        target.monitorFriendlyDeviceName.IndexOf(expectedMonitor, StringComparison.OrdinalIgnoreCase) >= 0)
+                        !string.IsNullOrWhiteSpace(target.DisplayName) &&
+                        target.DisplayName.IndexOf(expectedMonitor, StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         chosen = paths[i];
                         return true;
@@ -1813,10 +1831,10 @@ namespace RoomAgent
                 target.header.size = Marshal.SizeOf(typeof(DISPLAYCONFIG_TARGET_DEVICE_NAME));
                 target.header.adapterId = paths[i].targetInfo.adapterId;
                 target.header.id = paths[i].targetInfo.id;
-                if (DisplayConfigGetDeviceInfo(ref target) == 0 && !string.IsNullOrWhiteSpace(target.monitorFriendlyDeviceName))
+                if (DisplayConfigGetDeviceInfo(ref target) == 0 && !string.IsNullOrWhiteSpace(target.DisplayName))
                 {
                     if (string.IsNullOrWhiteSpace(expectedMonitor) ||
-                        target.monitorFriendlyDeviceName.IndexOf(expectedMonitor, StringComparison.OrdinalIgnoreCase) >= 0)
+                        target.DisplayName.IndexOf(expectedMonitor, StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         adapterId = paths[i].targetInfo.adapterId;
                         targetId = paths[i].targetInfo.id;
@@ -1957,14 +1975,14 @@ namespace RoomAgent
                     target.header.size = Marshal.SizeOf(typeof(DISPLAYCONFIG_TARGET_DEVICE_NAME));
                     target.header.adapterId = paths[i].targetInfo.adapterId;
                     target.header.id = paths[i].targetInfo.id;
-                    if (DisplayConfigGetDeviceInfo(ref target) != 0 || string.IsNullOrWhiteSpace(target.monitorFriendlyDeviceName))
+                    if (DisplayConfigGetDeviceInfo(ref target) != 0 || string.IsNullOrWhiteSpace(target.DisplayName))
                     {
                         continue;
                     }
 
                     bool isMatch = pass == 0
-                        ? string.Equals(target.monitorFriendlyDeviceName, expectedMonitor, StringComparison.OrdinalIgnoreCase)
-                        : target.monitorFriendlyDeviceName.IndexOf(expectedMonitor, StringComparison.OrdinalIgnoreCase) >= 0;
+                        ? string.Equals(target.DisplayName, expectedMonitor, StringComparison.OrdinalIgnoreCase)
+                        : target.DisplayName.IndexOf(expectedMonitor, StringComparison.OrdinalIgnoreCase) >= 0;
 
                     if (isMatch)
                     {
@@ -2073,7 +2091,7 @@ namespace RoomAgent
                     continue;
                 }
 
-                string friendly = target.monitorFriendlyDeviceName ?? "";
+                string friendly = target.DisplayName ?? "";
                 string devPath = target.monitorDevicePath ?? "";
                 if (string.IsNullOrWhiteSpace(friendly) && string.IsNullOrWhiteSpace(devPath))
                 {
@@ -2125,6 +2143,69 @@ namespace RoomAgent
             }
 
             return result;
+        }
+
+        // Returns null when the primary display cannot be identified by name.
+        public static DisplayDeviceInfo GetPrimaryDisplayInfo()
+        {
+            string primary = System.Windows.Forms.Screen.PrimaryScreen?.DeviceName;
+            uint pathCount, modeCount;
+            if (primary == null || GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out pathCount, out modeCount) != 0 || pathCount == 0)
+            {
+                return null;
+            }
+
+            DISPLAYCONFIG_PATH_INFO[] paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
+            DISPLAYCONFIG_MODE_INFO[] modes = new DISPLAYCONFIG_MODE_INFO[modeCount];
+            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero) != 0)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < pathCount; i++)
+            {
+                DISPLAYCONFIG_SOURCE_DEVICE_NAME source = new DISPLAYCONFIG_SOURCE_DEVICE_NAME();
+                source.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+                source.header.size = Marshal.SizeOf(typeof(DISPLAYCONFIG_SOURCE_DEVICE_NAME));
+                source.header.adapterId = paths[i].sourceInfo.adapterId;
+                source.header.id = paths[i].sourceInfo.id;
+                if (DisplayConfigGetDeviceInfo(ref source) != 0 ||
+                    !string.Equals(source.viewGdiDeviceName, primary, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                DISPLAYCONFIG_TARGET_DEVICE_NAME target = new DISPLAYCONFIG_TARGET_DEVICE_NAME();
+                target.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+                target.header.size = Marshal.SizeOf(typeof(DISPLAYCONFIG_TARGET_DEVICE_NAME));
+                target.header.adapterId = paths[i].targetInfo.adapterId;
+                target.header.id = paths[i].targetInfo.id;
+                DEVMODE dm = new DEVMODE();
+                dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+                if (DisplayConfigGetDeviceInfo(ref target) != 0 ||
+                    string.IsNullOrWhiteSpace(target.DisplayName) ||
+                    !EnumDisplaySettings(primary, ENUM_CURRENT_SETTINGS, ref dm))
+                {
+                    return null;
+                }
+
+                bool hdrSupported, hdrEnabled;
+                GetActiveMonitorHdrState(target.DisplayName, out hdrSupported, out hdrEnabled);
+                return new DisplayDeviceInfo
+                {
+                    FriendlyName = target.DisplayName,
+                    DevicePath = target.monitorDevicePath ?? "",
+                    IsActive = true,
+                    IsAvailable = true,
+                    Width = dm.dmPelsWidth,
+                    Height = dm.dmPelsHeight,
+                    RefreshRate = dm.dmDisplayFrequency,
+                    HdrSupported = hdrSupported,
+                    HdrEnabled = hdrEnabled
+                };
+            }
+
+            return null;
         }
 
         public static List<AudioDeviceInfo> GetAudioPlaybackDevices()
@@ -2235,7 +2316,7 @@ namespace RoomAgent
                 target.header.id = paths[i].targetInfo.id;
                 if (DisplayConfigGetDeviceInfo(ref target) == 0)
                 {
-                    string friendly = target.monitorFriendlyDeviceName ?? "";
+                    string friendly = target.DisplayName ?? "";
                     string devPath = target.monitorDevicePath ?? "";
                     if (!string.IsNullOrWhiteSpace(friendly) || !string.IsNullOrWhiteSpace(devPath))
                     {

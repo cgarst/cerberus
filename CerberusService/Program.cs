@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -21,12 +22,36 @@ namespace RoomAgent
             return Path.Combine(programData, "CerberusService", "config.json");
         }
 
+        private static AgentConfig CreateConfigFromCurrentSetup()
+        {
+            NativeInterop.DisplayDeviceInfo display = null;
+            try
+            {
+                display = NativeInterop.GetPrimaryDisplayInfo();
+            }
+            catch { }
+
+            // Never record a streaming virtual display as the desk monitor.
+            if (display != null && new AgentConfig().StreamingVirtualDisplayPatterns.Any(
+                pattern => display.FriendlyName.Contains(pattern, StringComparison.OrdinalIgnoreCase)))
+            {
+                display = null;
+            }
+
+            return AgentConfig.CreateForCurrentSetup(
+                display?.FriendlyName,
+                display?.Width ?? 0,
+                display?.Height ?? 0,
+                display?.RefreshRate ?? 0,
+                display != null && display.HdrSupported ? display.HdrEnabled : (bool?)null,
+                NativeInterop.GetDefaultAudioPlaybackDeviceName());
+        }
+
         private static AgentConfig LoadOrCreateConfig(string configPath, bool allowCreate)
         {
             if (allowCreate && !File.Exists(configPath))
             {
-                AgentConfig created = new AgentConfig();
-                created.ApplyDefaultsAndNormalize();
+                AgentConfig created = CreateConfigFromCurrentSetup();
                 created.ConfigPath = configPath;
                 created.Save(configPath);
                 return created;

@@ -169,6 +169,29 @@ namespace RoomAgent
             CheckForUpdatesOnStartup = true;
         }
 
+        // First-run config: one profile describing the PC as it is now. An empty monitor
+        // or audio name means "leave that device alone".
+        public static AgentConfig CreateForCurrentSetup(string monitor, int width, int height, int refreshRate, bool? hdr, string audio)
+        {
+            AgentConfig config = new AgentConfig();
+            EnvironmentConfig profile = new EnvironmentConfig
+            {
+                Id = "office",
+                Name = "Desktop",
+                IsDefault = true,
+                Monitor = monitor ?? "",
+                Audio = audio ?? "",
+                Width = width,
+                Height = height,
+                RefreshRate = refreshRate,
+                Hdr = hdr,
+                ConsoleEnvironmentMode = "off"
+            };
+            config.Profiles = new List<EnvironmentConfig> { profile };
+            config.ApplyDefaultsAndNormalize();
+            return config;
+        }
+
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true

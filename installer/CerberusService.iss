@@ -37,7 +37,6 @@ Name: "{commonappdata}\{#MyAppName}\logs"; Permissions: users-modify
 
 [Files]
 Source: "..\build\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\config.example.json"; DestDir: "{commonappdata}\{#MyAppName}"; DestName: "config.json"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{commonappdata}\{#MyAppName}"
@@ -53,47 +52,6 @@ Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{commonappdata}\{#MyAppName}"; F
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--unconfigure --config ""{commonappdata}\{#MyAppName}\config.json"""; Flags: runhidden waituntilterminated; RunOnceId: "CleanupCerberusService"
 
 [Code]
-function HasDotNet10DesktopRuntime(): Boolean;
-var
-  FindRec: TFindRec;
-  SearchPath: String;
-begin
-  Result := False;
-  SearchPath := ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.WindowsDesktop.App\10.*');
-  if FindFirst(SearchPath, FindRec) then
-  begin
-    try
-      repeat
-        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
-        begin
-          Result := True;
-          Break;
-        end;
-      until not FindNext(FindRec);
-    finally
-      FindClose(FindRec);
-    end;
-  end;
-end;
-
-function InitializeSetup(): Boolean;
-var
-  ErrorCode: Integer;
-begin
-  Result := True;
-  if not HasDotNet10DesktopRuntime() then
-  begin
-    if MsgBox(
-      '{#MyAppName} requires the .NET 10 Desktop Runtime (x64), which was not detected on this PC.' + #13#10 + #13#10 +
-      'Would you like to open the .NET 10 download page now?',
-      mbConfirmation, MB_YESNO) = IDYES then
-    begin
-      ShellExec('open', 'https://dotnet.microsoft.com/en-us/download/dotnet/10.0', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
-    end;
-    Result := False;
-  end;
-end;
-
 function ShouldRelaunchAfterSilentUpdate(): Boolean;
 begin
   Result := WizardSilent() and (Pos('/CERBERUSAUTOUPDATE', UpperCase(GetCmdTail())) > 0);

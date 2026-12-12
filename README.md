@@ -75,7 +75,7 @@ While you play, your phone or tablet stays useful as a companion dashboard with 
 
 Before you install Cerberus, make sure you have:
 
-- Windows 10 or Windows 11 PC with the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
+- Windows 10 or Windows 11 PC (x64). The .NET runtime is bundled.
 - Any modern mobile or desktop browser for the web UI, or the native `CerberusExpo` app for Wake-on-LAN support
 - [MSI Afterburner / RTSS](https://www.guru3d.com/download/msi-afterburner-beta-download/) (optional) for FPS, frametime, and remote OSD toggling
 - [Sunshine](https://github.com/LizardByte/Sunshine) or Apollo (optional) for streaming session detection

@@ -63,7 +63,7 @@ python scripts/generate_screenshots.py --only phone tablet streaming config
 
 ## Configuration and internal HTTP API
 
-Cerberus stores runtime settings in `config.json`, initialized from [config.example.json](config.example.json). Key options include `Port` (`8090`), `BearerToken`, `Profiles` (`Id`, `Name`, `IsDefault`, `Monitor`, `Audio`, `Width`, `Height`, `RefreshRate`, `Hdr`, `ConsoleEnvironmentMode`, `CloseApps`, `Integrations`), `ControllerTriggerProfileId`, `WakeGuardSeconds` (`15`), `IdleRevertMinutes` (`45`), `IdleSleepAfterRevert` (`false`), and `StreamingVirtualDisplayPatterns`.
+Cerberus stores runtime settings in `config.json`, created on first run with a single profile matching the current primary display and default audio device. [config.example.json](config.example.json) shows a fuller two-profile setup. Key options include `Port` (`8090`), `BearerToken`, `Profiles` (`Id`, `Name`, `IsDefault`, `Monitor`, `Audio`, `Width`, `Height`, `RefreshRate`, `Hdr`, `ConsoleEnvironmentMode`, `CloseApps`, `Integrations`), `ControllerTriggerProfileId`, `WakeGuardSeconds` (`15`), `IdleRevertMinutes` (`45`), `IdleSleepAfterRevert` (`false`), and `StreamingVirtualDisplayPatterns`.
 
 When `BearerToken` is configured, API requests require `Authorization: Bearer <token>`:
 

@@ -236,6 +236,8 @@ namespace RoomAgent.Tests
             Run("ProfilesConfigSaveAndReloadRoundTrip", TestProfilesConfigSaveAndReloadRoundTrip);
             Run("CloakedWindowFilteringForOpenWindows", TestCloakedWindowFilteringForOpenWindows);
             Run("RunIntegrationsOnConsoleEnvironmentSwitch", TestRunIntegrationsOnConsoleEnvironmentSwitch);
+            Run("FirstRunConfigMatchesCurrentSetup", TestFirstRunConfigMatchesCurrentSetup);
+            Run("NamelessDisplayNaming", TestNamelessDisplayNaming);
             Run("DefaultPortAndConfigReloadEvent", TestDefaultPortAndConfigReloadEvent);
             Run("NetworkAddressHelperFormatting", TestNetworkAddressHelperFormatting);
             Run("AppDiscoveryNormalizationMergeAndFilter", TestAppDiscoveryNormalizationMergeAndFilter);
@@ -1671,6 +1673,35 @@ namespace RoomAgent.Tests
                 Assert(actionsEnabled.Calls.Contains("steam:close:exit-bigpicture"), "Expected steam:close when returning to off");
                 Assert(actionsEnabled.Calls.Contains("steam:close-window"), "Expected steam:close-window when returning to off");
             }
+        }
+
+        private static void TestFirstRunConfigMatchesCurrentSetup()
+        {
+            AgentConfig cfg = AgentConfig.CreateForCurrentSetup("My Monitor", 2560, 1440, 144, null, "My Speakers");
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.IO.Path.GetRandomFileName());
+            try
+            {
+                cfg.Save(path);
+                AgentConfig loaded = AgentConfig.Load(path);
+                Assert(loaded.Profiles.Count == 1, "Expected a single first-run profile");
+                EnvironmentConfig p = loaded.Profiles[0];
+                Assert(p.IsDefault && p.Id == "office", "Expected the first-run profile to be the default");
+                Assert(p.Monitor == "My Monitor" && p.Audio == "My Speakers", "Expected current devices");
+                Assert(p.Width == 2560 && p.Height == 1440 && p.RefreshRate == 144, "Expected current display mode");
+                Assert(p.Hdr == null, "Expected HDR to be left alone");
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
+        private static void TestNamelessDisplayNaming()
+        {
+            string path = @"\\?\DISPLAY#NCP0036#5&abc&0&UID256#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
+            Assert(DisplayNaming.Resolve("My Monitor", path) == "My Monitor", "Expected the reported name to win");
+            Assert(DisplayNaming.Resolve("", path) == "NCP0036", "Expected the hardware ID for a nameless screen");
+            Assert(DisplayNaming.Resolve("", "") == "", "Expected no name without a device path");
         }
 
         private static void TestDefaultPortAndConfigReloadEvent()

@@ -63,8 +63,10 @@ $PublishArgs = @(
     "publish", $AgentProj,
     "-c", "Release",
     "-r", "win-x64",
-    "--no-self-contained",
+    "--self-contained",
     "-p:PublishSingleFile=true",
+    "-p:IncludeNativeLibrariesForSelfExtract=true",
+    "-p:EnableCompressionInSingleFile=true",
     "-p:DebugType=none",
     "-o", $BuildDir,
     "--nologo"

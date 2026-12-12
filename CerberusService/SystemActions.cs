@@ -1079,6 +1079,12 @@ namespace RoomAgent
 
         public void SwitchDisplay(EnvironmentConfig env)
         {
+            if (string.IsNullOrWhiteSpace(env.Monitor))
+            {
+                _logger.Info("Profile has no monitor set; leaving displays unchanged.");
+                return;
+            }
+
             _logger.Info(string.Format("Switching display directly to \"{0}\" ({1}x{2}@{3}Hz, hdr={4})",
                 env.Monitor, env.Width, env.Height, env.RefreshRate,
                 env.Hdr.HasValue ? env.Hdr.Value.ToString() : "unchanged"));
