@@ -14,8 +14,15 @@ import { usePathname, useRouter } from 'expo-router';
 import { normalizeHostInput } from '../api/models';
 import { usePCRemote } from '../state/usePCRemote';
 import { Colors, Radii } from '../theme';
+import { ServerSwitcher } from './ServerSwitcher';
 
 export function AuthPromptModal() {
+  const { activeServerId } = usePCRemote();
+  // Remount per server so typed hosts and passwords never carry across.
+  return <ServerPrompt key={activeServerId} />;
+}
+
+function ServerPrompt() {
   const vm = usePCRemote();
   const pathname = usePathname();
   const router = useRouter();
@@ -115,6 +122,7 @@ export function AuthPromptModal() {
     >
       <View style={styles.backdrop}>
         <View style={styles.card}>
+          <ServerSwitcher />
           {showHostStep ? (
             <>
               <View style={styles.headerRow}>
@@ -206,6 +214,15 @@ export function AuthPromptModal() {
               >
                 <Text style={styles.linkText}>Try Demo Mode</Text>
               </Pressable>
+
+              {vm.servers.length > 1 ? (
+                <Pressable
+                  onPress={() => vm.removeServer(vm.activeServerId)}
+                  style={styles.linkButton}
+                >
+                  <Text style={styles.linkText}>Remove This Server</Text>
+                </Pressable>
+              ) : null}
             </>
           ) : (
             <>

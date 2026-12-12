@@ -2,18 +2,55 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { PCConnectionConfig } from '../api/models';
 
-const STORAGE_KEYS = {
+const SERVERS_KEY = 'servers';
+const DEMO_MODE_KEY = 'demo_mode';
+
+/** Single-server keys written by earlier versions, migrated on first load. */
+const LEGACY_KEYS = {
   pcHost: 'pc_host',
   pcPort: 'pc_port',
   pcMac: 'pc_mac',
   broadcastIp: 'broadcast_ip',
   bearerToken: 'bearer_token',
   wakeTimeoutSeconds: 'wake_timeout_seconds',
-  demoMode: 'demo_mode',
 } as const;
+
+export interface ServerProfile extends PCConnectionConfig {
+  id: string;
+  /** Optional label; the host is shown when empty. */
+  name: string;
+}
+
+export interface ServerStore {
+  servers: ServerProfile[];
+  activeServerId: string;
+}
 
 export interface PersistedSettings extends PCConnectionConfig {
   isDemoMode: boolean;
+}
+
+export interface LoadedSettings extends ServerStore {
+  isDemoMode: boolean;
+}
+
+export function getServerLabel(server: ServerProfile): string {
+  return server.name.trim() || server.pcHost.trim() || 'New Server';
+}
+
+export function createServer(id?: string): ServerProfile {
+  return {
+    id:
+      id ??
+      `server-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: '',
+    pcHost: '',
+    pcPort: 8090,
+    pcMac: '',
+    broadcastIp: '255.255.255.255',
+    bearerToken: '',
+    wakeTimeoutSeconds: 90,
+  };
 }
 
 export function isDemoQueryEnabled(): boolean {
@@ -68,96 +105,141 @@ export function isDemoIdleEnabled(): boolean {
   return false;
 }
 
-export function getDefaultSettings(): PersistedSettings {
-  let defaultHost = '';
-  let defaultPort = 8090;
+/** The first server. On web it points at whatever host is serving the page. */
+function getDefaultServer(): ServerProfile {
+  const server = createServer('default');
 
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const loc = window.location;
     if (loc?.hostname) {
-      defaultHost = loc.hostname;
+      server.pcHost = loc.hostname;
       if (loc.port) {
         const parsed = Number(loc.port);
         if (Number.isFinite(parsed) && parsed > 0) {
-          defaultPort = parsed;
+          server.pcPort = parsed;
         }
       } else if (loc.protocol === 'https:') {
-        defaultPort = 443;
+        server.pcPort = 443;
       } else if (loc.protocol === 'http:') {
-        defaultPort = 80;
+        server.pcPort = 80;
       }
     }
   }
 
+  return server;
+}
+
+export function getDefaultSettings(): LoadedSettings {
+  const server = getDefaultServer();
   return {
-    pcHost: defaultHost,
-    pcPort: defaultPort,
-    pcMac: '',
-    broadcastIp: '255.255.255.255',
-    bearerToken: '',
-    wakeTimeoutSeconds: 90,
+    servers: [server],
+    activeServerId: server.id,
     isDemoMode: isDemoQueryEnabled(),
   };
 }
 
-export async function loadSettings(): Promise<PersistedSettings> {
-  const defaults = getDefaultSettings();
+/** Builds a valid server from untrusted stored values. */
+function parseServer(raw: unknown, fallback: ServerProfile): ServerProfile {
+  const value = (raw ?? {}) as Partial<Record<keyof ServerProfile, unknown>>;
+  const text = (v: unknown, other: string) => (typeof v === 'string' ? v : other);
+  const port = Number(value.pcPort);
+  const timeout = Number(value.wakeTimeoutSeconds);
+
+  return {
+    id: text(value.id, '') || fallback.id,
+    name: text(value.name, fallback.name),
+    pcHost: text(value.pcHost, fallback.pcHost),
+    pcPort:
+      Number.isInteger(port) && port > 0 && port <= 65535
+        ? port
+        : fallback.pcPort,
+    pcMac: text(value.pcMac, fallback.pcMac),
+    broadcastIp: text(value.broadcastIp, fallback.broadcastIp),
+    bearerToken: text(value.bearerToken, fallback.bearerToken),
+    wakeTimeoutSeconds:
+      Number.isFinite(timeout) && timeout >= 5 && timeout <= 180
+        ? timeout
+        : fallback.wakeTimeoutSeconds,
+  };
+}
+
+function parseServerStore(json: string): ServerStore | null {
   try {
-    const entries = await AsyncStorage.multiGet([
-      STORAGE_KEYS.pcHost,
-      STORAGE_KEYS.pcPort,
-      STORAGE_KEYS.pcMac,
-      STORAGE_KEYS.broadcastIp,
-      STORAGE_KEYS.bearerToken,
-      STORAGE_KEYS.wakeTimeoutSeconds,
-      STORAGE_KEYS.demoMode,
-    ]);
-    const map = new Map(entries);
-
-    const savedHost = map.get(STORAGE_KEYS.pcHost);
-    const savedPort = Number(map.get(STORAGE_KEYS.pcPort));
-    const savedMac = map.get(STORAGE_KEYS.pcMac);
-    const savedBroadcast = map.get(STORAGE_KEYS.broadcastIp);
-    const savedToken = map.get(STORAGE_KEYS.bearerToken);
-    const savedTimeout = Number(map.get(STORAGE_KEYS.wakeTimeoutSeconds));
-    const savedDemo = map.get(STORAGE_KEYS.demoMode);
-
-    return {
-      pcHost: savedHost && savedHost.trim().length > 0 ? savedHost : defaults.pcHost,
-      pcPort:
-        Number.isFinite(savedPort) && savedPort > 0 && savedPort <= 65535
-          ? savedPort
-          : defaults.pcPort,
-      pcMac: savedMac ?? defaults.pcMac,
-      broadcastIp: savedBroadcast ?? defaults.broadcastIp,
-      bearerToken: savedToken ?? defaults.bearerToken,
-      wakeTimeoutSeconds:
-        Number.isFinite(savedTimeout) && savedTimeout >= 5 && savedTimeout <= 180
-          ? savedTimeout
-          : defaults.wakeTimeoutSeconds,
-      isDemoMode: isDemoQueryEnabled() || savedDemo === 'true',
-    };
+    const parsed = JSON.parse(json) as Partial<ServerStore>;
+    if (!Array.isArray(parsed.servers) || parsed.servers.length === 0) {
+      return null;
+    }
+    const servers = parsed.servers.map((raw) => parseServer(raw, createServer()));
+    const active = servers.find((s) => s.id === parsed.activeServerId);
+    return { servers, activeServerId: (active ?? servers[0]).id };
   } catch {
-    return defaults;
+    return null;
   }
 }
 
-export async function saveSetting<K extends keyof PersistedSettings>(
-  key: K,
-  value: PersistedSettings[K]
-): Promise<void> {
-  const storageKeyMap: Record<keyof PersistedSettings, string> = {
-    pcHost: STORAGE_KEYS.pcHost,
-    pcPort: STORAGE_KEYS.pcPort,
-    pcMac: STORAGE_KEYS.pcMac,
-    broadcastIp: STORAGE_KEYS.broadcastIp,
-    bearerToken: STORAGE_KEYS.bearerToken,
-    wakeTimeoutSeconds: STORAGE_KEYS.wakeTimeoutSeconds,
-    isDemoMode: STORAGE_KEYS.demoMode,
-  };
+async function migrateLegacySettings(): Promise<ServerStore> {
+  const defaults = getDefaultServer();
+  const entries = await AsyncStorage.multiGet(Object.values(LEGACY_KEYS));
+  const map = new Map(entries);
+  const savedHost = map.get(LEGACY_KEYS.pcHost);
 
+  const server = parseServer(
+    {
+      pcHost: savedHost?.trim() ? savedHost : undefined,
+      pcPort: map.get(LEGACY_KEYS.pcPort),
+      pcMac: map.get(LEGACY_KEYS.pcMac),
+      broadcastIp: map.get(LEGACY_KEYS.broadcastIp),
+      bearerToken: map.get(LEGACY_KEYS.bearerToken),
+      wakeTimeoutSeconds: map.get(LEGACY_KEYS.wakeTimeoutSeconds),
+    },
+    defaults
+  );
+  const store = { servers: [server], activeServerId: server.id };
+
+  if (entries.some(([, value]) => value !== null)) {
+    await AsyncStorage.setItem(SERVERS_KEY, JSON.stringify(store));
+    // Don't leave a second copy of the access token behind.
+    await AsyncStorage.multiRemove(Object.values(LEGACY_KEYS));
+  }
+  return store;
+}
+
+export async function loadSettings(): Promise<LoadedSettings> {
   try {
-    await AsyncStorage.setItem(storageKeyMap[key], String(value));
+    const [savedServers, savedDemo] = await Promise.all([
+      AsyncStorage.getItem(SERVERS_KEY),
+      AsyncStorage.getItem(DEMO_MODE_KEY),
+    ]);
+    const store =
+      (savedServers ? parseServerStore(savedServers) : null) ??
+      (await migrateLegacySettings());
+
+    return {
+      ...store,
+      isDemoMode: isDemoQueryEnabled() || savedDemo === 'true',
+    };
+  } catch {
+    return getDefaultSettings();
+  }
+}
+
+export async function saveServers(store: ServerStore): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      SERVERS_KEY,
+      JSON.stringify({
+        servers: store.servers,
+        activeServerId: store.activeServerId,
+      })
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+export async function saveDemoMode(value: boolean): Promise<void> {
+  try {
+    await AsyncStorage.setItem(DEMO_MODE_KEY, String(value));
   } catch {
     // Ignore storage write errors
   }

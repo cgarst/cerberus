@@ -9,20 +9,29 @@ import {
   LazyColumn,
   ListItem,
   OutlinedTextField,
+  RadioButton,
   Switch,
   Text,
   useNativeState,
 } from '@expo/ui/jetpack-compose';
-import { fillMaxSize, fillMaxWidth, paddingAll } from '@expo/ui/jetpack-compose/modifiers';
+import { clickable, fillMaxSize, fillMaxWidth, paddingAll } from '@expo/ui/jetpack-compose/modifiers';
 import { useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable } from '../src/components/SteamSurface';
+import { getServerLabel } from '../src/state/storage';
 import { useSettingsForm } from '../src/state/useSettingsForm';
+import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
 
 export default function SettingsScreen() {
+  const { settingsLoaded, activeServerId } = usePCRemote();
+  if (!settingsLoaded) return null;
+  return <SettingsForm key={activeServerId} />;
+}
+
+function SettingsForm() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -31,6 +40,7 @@ export default function SettingsScreen() {
 
   const hostState = useNativeState(form.hostText);
   const portState = useNativeState(form.portText);
+  const nameState = useNativeState(form.name);
   const macState = useNativeState(vm.pcMac);
   const broadcastState = useNativeState(vm.broadcastIp);
   const timeoutState = useNativeState(form.timeoutText);
@@ -84,10 +94,59 @@ export default function SettingsScreen() {
         verticalArrangement={{ spacedBy: 16 }}
       >
         <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
+          SERVERS
+        </Text>
+        <Card modifiers={[fillMaxWidth()]}>
+          <Column modifiers={[fillMaxWidth()]}>
+            {vm.servers.map((server) => {
+              const select = () => {
+                if (server.id === vm.activeServerId) return;
+                triggerHaptic('light');
+                vm.selectServer(server.id);
+              };
+              return (
+                <ListItem key={server.id} modifiers={[clickable(select)]}>
+                  <ListItem.LeadingContent>
+                    <RadioButton
+                      selected={server.id === vm.activeServerId}
+                      onClick={select}
+                    />
+                  </ListItem.LeadingContent>
+                  <ListItem.HeadlineContent>
+                    <Text>{getServerLabel(server)}</Text>
+                  </ListItem.HeadlineContent>
+                </ListItem>
+              );
+            })}
+            <Button
+              onClick={() => {
+                triggerHaptic('light');
+                vm.addServer();
+              }}
+              modifiers={[fillMaxWidth(), paddingAll(8)]}
+            >
+              <Text>Add Server</Text>
+            </Button>
+          </Column>
+        </Card>
+
+        <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
           PC CONNECTION
         </Text>
         <Card modifiers={[fillMaxWidth()]}>
           <Column modifiers={[fillMaxWidth(), paddingAll(16)]} verticalArrangement={{ spacedBy: 12 }}>
+            <OutlinedTextField
+              value={nameState}
+              singleLine
+              onValueChange={form.setName}
+              keyboardOptions={{ autoCorrectEnabled: false, imeAction: 'done' }}
+              modifiers={[fillMaxWidth()]}
+            >
+              <OutlinedTextField.Label>
+                <Text>Name (optional)</Text>
+              </OutlinedTextField.Label>
+            </OutlinedTextField>
+
             <OutlinedTextField
               value={hostState}
               singleLine
@@ -155,6 +214,15 @@ export default function SettingsScreen() {
                 modifiers={[fillMaxWidth()]}
               >
                 <Text>Sign Out</Text>
+              </Button>
+            ) : null}
+
+            {vm.servers.length > 1 ? (
+              <Button
+                onClick={form.confirmRemoveServer}
+                modifiers={[fillMaxWidth()]}
+              >
+                <Text>Remove Server</Text>
               </Button>
             ) : null}
           </Column>

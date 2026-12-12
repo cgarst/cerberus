@@ -18,17 +18,26 @@ import {
   textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import { Stack, useRouter } from 'expo-router';
+import { getServerLabel } from '../src/state/storage';
 import { useSettingsForm } from '../src/state/useSettingsForm';
+import { usePCRemote } from '../src/state/usePCRemote';
 import { triggerHaptic } from '../src/utils/haptics';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
 
 export default function SettingsScreen() {
+  const { settingsLoaded, activeServerId } = usePCRemote();
+  if (!settingsLoaded) return null;
+  return <SettingsForm key={activeServerId} />;
+}
+
+function SettingsForm() {
   const router = useRouter();
   const form = useSettingsForm();
   const { vm } = form;
 
   const hostState = useNativeState(form.hostText);
   const portState = useNativeState(form.portText);
+  const nameState = useNativeState(form.name);
   const macState = useNativeState(vm.pcMac);
   const broadcastState = useNativeState(vm.broadcastIp);
   const timeoutState = useNativeState(form.timeoutText);
@@ -69,7 +78,46 @@ export default function SettingsScreen() {
 
       <Host style={{ flex: 1 }} colorScheme="dark">
         <Form>
+          <Section title="Servers">
+            {vm.servers.map((server) => (
+              <Button
+                key={server.id}
+                systemImage={
+                  server.id === vm.activeServerId
+                    ? 'checkmark.circle.fill'
+                    : 'circle'
+                }
+                label={getServerLabel(server)}
+                onPress={() => {
+                  if (server.id === vm.activeServerId) return;
+                  triggerHaptic('light');
+                  vm.selectServer(server.id);
+                }}
+              />
+            ))}
+            <Button
+              systemImage="plus"
+              label="Add Server"
+              onPress={() => {
+                triggerHaptic('light');
+                vm.addServer();
+              }}
+            />
+          </Section>
+
           <Section title="PC Connection">
+            <LabeledContent label="Name">
+              <TextField
+                text={nameState}
+                placeholder="Optional"
+                onTextChange={form.setName}
+                modifiers={[
+                  autocorrectionDisabled(true),
+                  multilineTextAlignment('trailing'),
+                ]}
+              />
+            </LabeledContent>
+
             <LabeledContent label="PC Host / IP">
               <TextField
                 text={hostState}
@@ -121,6 +169,15 @@ export default function SettingsScreen() {
                   triggerHaptic('light');
                   vm.signOut();
                 }}
+              />
+            ) : null}
+
+            {vm.servers.length > 1 ? (
+              <Button
+                systemImage="trash"
+                label="Remove Server"
+                role="destructive"
+                onPress={form.confirmRemoveServer}
               />
             ) : null}
           </Section>

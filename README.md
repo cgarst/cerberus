@@ -96,7 +96,8 @@ To install and run Cerberus:
 2. To open the remote UI on your phone, tablet, or another device, select **Open**, **Copy**, or **QR** next to the Web Access URL (`http://<pc-name>:8090`) in the **Setup** window.
 3. Tap any profile in the remote UI. Cerberus checks that the target monitor is available, closes any configured background apps, applies your display, HDR, audio, and console environment settings, and launches Steam Big Picture or configured apps.
 4. **Optional:** Turn on an Xbox controller connected through the USB Xbox Wireless Adapter (`USB\VID_045E&PID_02FE` / `02E6`) to switch to your chosen gaming profile automatically.
-5. Use your phone or tablet as a second-screen companion: watch live CPU, AMD GPU, RAM, FPS, and frametime sparklines, toggle the RTSS OSD without alt-tabbing, focus or close windows, launch desktop shortcuts, and wake your PC with Wake-on-LAN, put it to sleep, or shut it down.
+5. To control more than one PC, open **Settings** in the app and select **Add Server**. Each server keeps its own address, sign-in, and Wake-on-LAN details; switch between them in Settings or from the chips at the top of the home screen.
+6. Use your phone or tablet as a second-screen companion: watch live CPU, AMD GPU, RAM, FPS, and frametime sparklines, toggle the RTSS OSD without alt-tabbing, focus or close windows, launch desktop shortcuts, and wake your PC with Wake-on-LAN, put it to sleep, or shut it down.
 
 Cerberus reverts to your default profile before sleep, on wake if no activation request arrives within `WakeGuardSeconds`, and after `IdleRevertMinutes` of no mouse, keyboard, or gamepad input. All auto-revert timers and controller triggers pause while a Sunshine or Apollo stream is active.
 

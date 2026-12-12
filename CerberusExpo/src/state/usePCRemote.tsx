@@ -26,13 +26,17 @@ import {
   DEMO_SHORTCUTS,
 } from './demoData';
 import {
+  createServer,
   getDefaultSettings,
   getDemoInitialMode,
   isDemoIdleEnabled,
   isDemoStreamingEnabled,
+  LoadedSettings,
   loadSettings,
   PersistedSettings,
-  saveSetting,
+  saveDemoMode,
+  saveServers,
+  ServerProfile,
 } from './storage';
 import { sendWakeOnLanPacket } from '../utils/wakeOnLan';
 import {
@@ -61,6 +65,17 @@ interface PCRemoteContextValue {
     key: K,
     value: PersistedSettings[K]
   ) => void;
+
+  servers: ServerProfile[];
+  activeServerId: string;
+  updateServer: <K extends ServerField>(
+    id: string,
+    key: K,
+    value: ServerProfile[K]
+  ) => void;
+  selectServer: (id: string) => void;
+  addServer: () => void;
+  removeServer: (id: string) => void;
 
   pcOnline: boolean;
   hasCompletedInitialCheck: boolean;
@@ -118,6 +133,14 @@ interface PCRemoteContextValue {
   openTaskView: () => Promise<void>;
 }
 
+type ServerField = Exclude<keyof ServerProfile, 'id'>;
+
+function findActiveServer(store: LoadedSettings): ServerProfile {
+  return (
+    store.servers.find((s) => s.id === store.activeServerId) ?? store.servers[0]
+  );
+}
+
 const PCRemoteContext = createContext<PCRemoteContextValue | null>(null);
 
 function sleep(ms: number): Promise<void> {
@@ -125,7 +148,12 @@ function sleep(ms: number): Promise<void> {
 }
 
 export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = useState<PersistedSettings>(getDefaultSettings);
+  const [store, setStore] = useState<LoadedSettings>(getDefaultSettings);
+  const activeServer = findActiveServer(store);
+  const settings: PersistedSettings = useMemo(
+    () => ({ ...activeServer, isDemoMode: store.isDemoMode }),
+    [activeServer, store.isDemoMode]
+  );
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   const [pcOnline, setPcOnline] = useState(false);
@@ -148,8 +176,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     null
   );
 
+  // Written eagerly by the setters below so callbacks see changes immediately.
+  const storeRef = useRef(store);
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  // Bumped whenever the target PC changes. Async work started for an earlier
+  // target compares against it and drops its result.
+  const sessionRef = useRef(0);
   const pcOnlineRef = useRef(pcOnline);
   pcOnlineRef.current = pcOnline;
   const busyRef = useRef(busy);
@@ -188,8 +220,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
     loadSettings().then((loaded) => {
       if (!mounted) return;
-      setSettings(loaded);
-      settingsRef.current = loaded;
+      storeRef.current = loaded;
+      settingsRef.current = {
+        ...findActiveServer(loaded),
+        isDemoMode: loaded.isDemoMode,
+      };
+      setStore(loaded);
       setSettingsLoaded(true);
     });
     return () => {
@@ -197,42 +233,146 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const updateSetting = useCallback(
-    <K extends keyof PersistedSettings>(key: K, value: PersistedSettings[K]) => {
-      const prevValue = settingsRef.current[key];
-      const hostChanged = key === 'pcHost' && prevValue !== value;
-      const hostOrPortChanged =
-        (key === 'pcHost' || key === 'pcPort') && prevValue !== value;
+  const commitStore = useCallback((next: LoadedSettings) => {
+    storeRef.current = next;
+    settingsRef.current = {
+      ...findActiveServer(next),
+      isDemoMode: next.isDemoMode,
+    };
+    setStore(next);
+  }, []);
 
-      setSettings((prev) => {
-        const next = { ...prev, [key]: value };
-        if (hostOrPortChanged) {
-          next.bearerToken = '';
-        }
-        if (hostChanged) {
-          next.pcMac = '';
-          next.broadcastIp = '255.255.255.255';
-        }
-        settingsRef.current = next;
-        return next;
-      });
-      void saveSetting(key, value);
+  /** Drops everything learned from the current PC, including pending work. */
+  const resetSession = useCallback(() => {
+    sessionRef.current += 1;
+    statusInFlightRef.current = null;
+    windowsInFlightRef.current = null;
+    shortcutsLoadedRef.current = false;
+    consecutiveFailuresRef.current = 0;
+    updateProbeDoneRef.current = false;
+    updateProbeTargetRef.current = '';
+    osdPendingRef.current = false;
+    wakeCancelledRef.current = true;
+    wakeActiveRef.current = false;
+    pcOnlineRef.current = false;
+    busyRef.current = false;
 
-      if (hostChanged) {
-        void saveSetting('pcMac', '');
-        void saveSetting('broadcastIp', '255.255.255.255');
+    setPcOnline(false);
+    setHasCompletedInitialCheck(false);
+    setHealth(null);
+    setShortcuts([]);
+    setWindows([]);
+    setBusy(false);
+    setWakeInProgress(false);
+    setLastError(null);
+    setAuthRequired(false);
+    setAuthError(null);
+    setAuthSubmitting(false);
+    setServerVersion(null);
+    setLegacyServerDetected(false);
+    setUpdateAdvisoryDismissed(false);
+    setServerUpdating(false);
+    setServerUpdateProgress(null);
+  }, []);
+
+  const updateServer = useCallback(
+    <K extends ServerField>(id: string, key: K, value: ServerProfile[K]) => {
+      const current = storeRef.current;
+      const server = current.servers.find((s) => s.id === id);
+      if (!server || server[key] === value) return;
+
+      const next: ServerProfile = { ...server, [key]: value };
+      const hostOrPortChanged = key === 'pcHost' || key === 'pcPort';
+      if (hostOrPortChanged) {
+        next.bearerToken = '';
+      }
+      if (key === 'pcHost') {
+        next.pcMac = '';
+        next.broadcastIp = '255.255.255.255';
       }
 
-      if (hostOrPortChanged) {
-        void saveSetting('bearerToken', '');
-        setLastError(null);
-        setAuthRequired(false);
-        setAuthError(null);
-        setHealth(null);
-        shortcutsLoadedRef.current = false;
+      const nextStore = {
+        ...current,
+        servers: current.servers.map((s) => (s.id === id ? next : s)),
+      };
+      commitStore(nextStore);
+      void saveServers(nextStore);
+
+      if (hostOrPortChanged && id === current.activeServerId) {
+        resetSession();
       }
     },
-    []
+    [commitStore, resetSession]
+  );
+
+  const updateSetting = useCallback(
+    <K extends keyof PersistedSettings>(key: K, value: PersistedSettings[K]) => {
+      if (key === 'isDemoMode') {
+        const isDemoMode = value as boolean;
+        if (storeRef.current.isDemoMode === isDemoMode) return;
+        commitStore({ ...storeRef.current, isDemoMode });
+        resetSession();
+        void saveDemoMode(isDemoMode);
+        return;
+      }
+      updateServer(
+        storeRef.current.activeServerId,
+        key as ServerField,
+        value as ServerProfile[ServerField]
+      );
+    },
+    [commitStore, resetSession, updateServer]
+  );
+
+  const activateStore = useCallback(
+    (next: LoadedSettings) => {
+      const switched = next.activeServerId !== storeRef.current.activeServerId;
+      commitStore(next);
+      void saveServers(next);
+      if (switched) resetSession();
+    },
+    [commitStore, resetSession]
+  );
+
+  const selectServer = useCallback(
+    (id: string) => {
+      const current = storeRef.current;
+      if (!current.servers.some((s) => s.id === id)) return;
+      activateStore({ ...current, activeServerId: id });
+    },
+    [activateStore]
+  );
+
+  const addServer = useCallback(() => {
+    const current = storeRef.current;
+    // Reuse an unconfigured entry rather than piling up blank ones.
+    const server =
+      current.servers.find((s) => !s.pcHost.trim()) ?? createServer();
+    activateStore({
+      ...current,
+      servers: current.servers.includes(server)
+        ? current.servers
+        : [...current.servers, server],
+      activeServerId: server.id,
+    });
+  }, [activateStore]);
+
+  const removeServer = useCallback(
+    (id: string) => {
+      const current = storeRef.current;
+      const index = current.servers.findIndex((s) => s.id === id);
+      if (index === -1 || current.servers.length < 2) return;
+      const servers = current.servers.filter((s) => s.id !== id);
+      activateStore({
+        ...current,
+        servers,
+        activeServerId:
+          current.activeServerId === id
+            ? servers[Math.max(0, index - 1)].id
+            : current.activeServerId,
+      });
+    },
+    [activateStore]
   );
 
   const getConfig = useCallback((): PCConnectionConfig => {
@@ -281,8 +421,10 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
 
   const fetchShortcuts = useCallback(async () => {
     if (settingsRef.current.isDemoMode) return;
+    const session = sessionRef.current;
     try {
       const list = await new RoomAgentClient(getConfig()).fetchShortcuts();
+      if (session !== sessionRef.current) return;
       setShortcuts(list);
     } catch {
       // Keep existing list on transient error
@@ -292,14 +434,16 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const fetchWindows = useCallback(async () => {
     if (settingsRef.current.isDemoMode) return;
     if (windowsInFlightRef.current) return windowsInFlightRef.current;
+    const session = sessionRef.current;
     const req = (async () => {
       try {
         const list = await new RoomAgentClient(getConfig()).fetchWindows();
+        if (session !== sessionRef.current) return;
         setWindows(list);
       } catch {
         // Keep existing list on transient error
       } finally {
-        windowsInFlightRef.current = null;
+        if (session === sessionRef.current) windowsInFlightRef.current = null;
       }
     })();
     windowsInFlightRef.current = req;
@@ -310,6 +454,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     if (settingsRef.current.isDemoMode) return true;
     if (statusInFlightRef.current) return statusInFlightRef.current;
 
+    const session = sessionRef.current;
     const req = (async (): Promise<boolean> => {
       if (settingsRef.current.pcHost.trim().length === 0) {
         consecutiveFailuresRef.current = 0;
@@ -335,6 +480,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       const client = new RoomAgentClient(getConfig());
       try {
         const result = await client.fetchHealth(2000);
+        if (session !== sessionRef.current) return false;
         consecutiveFailuresRef.current = 0;
         pcOnlineRef.current = true;
         setHasCompletedInitialCheck(true);
@@ -391,6 +537,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         }
         return true;
       } catch (err) {
+        if (session !== sessionRef.current) return false;
         if (err instanceof RoomAgentClientError && err.kind === 'unauthorized') {
           consecutiveFailuresRef.current = 0;
           pcOnlineRef.current = true;
@@ -440,7 +587,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           return false;
         }
       } finally {
-        statusInFlightRef.current = null;
+        if (session === sessionRef.current) statusInFlightRef.current = null;
       }
     })();
 
@@ -493,6 +640,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   }, [
     settingsLoaded,
     settings.isDemoMode,
+    store.activeServerId,
     settings.pcHost,
     settings.pcPort,
     settings.bearerToken,
@@ -548,18 +696,23 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
 
   const performAction = useCallback(
     async (op: () => Promise<void>, options?: { refreshWindowsAfter?: boolean }) => {
+      const session = sessionRef.current;
       setBusy(true);
       setLastError(null);
       try {
         await op();
       } catch (err) {
-        setLastError(err instanceof Error ? err.message : String(err));
+        if (session === sessionRef.current) {
+          setLastError(err instanceof Error ? err.message : String(err));
+        }
       } finally {
-        setBusy(false);
-        const online = await refreshStatusInternal();
-        if (options?.refreshWindowsAfter && online) {
-          await sleep(400);
-          await fetchWindows();
+        if (session === sessionRef.current) {
+          setBusy(false);
+          const online = await refreshStatusInternal();
+          if (options?.refreshWindowsAfter && online) {
+            await sleep(400);
+            await fetchWindows();
+          }
         }
       }
     },
@@ -578,6 +731,10 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      const session = sessionRef.current;
+      // A server switch cancels the wake, even if a later wake clears the flag.
+      const cancelled = () =>
+        wakeCancelledRef.current || session !== sessionRef.current;
       wakeActiveRef.current = true;
       wakeCancelledRef.current = false;
       setWakeInProgress(true);
@@ -590,9 +747,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             Date.now() + Math.max(10, s.wakeTimeoutSeconds) * 1000;
 
           let awake = false;
-          while (Date.now() < deadline && !wakeCancelledRef.current) {
+          while (Date.now() < deadline && !cancelled()) {
             await sleep(1500);
-            if (wakeCancelledRef.current) break;
+            if (cancelled()) break;
             if (pcOnlineRef.current) {
               awake = true;
               break;
@@ -612,7 +769,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             }
           }
 
-          if (wakeCancelledRef.current) return;
+          if (cancelled()) return;
 
           if (!awake) {
             setLastError('Timed out waiting for PC to wake up.');
@@ -623,11 +780,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             await new RoomAgentClient(getConfig()).switchMode(
               wakeTargetRef.current
             );
+            if (cancelled()) return;
             wakeActiveRef.current = false;
             setWakeInProgress(false);
             await refreshStatus();
           } catch (err) {
-            if (!wakeCancelledRef.current) {
+            if (!cancelled()) {
               if (
                 err instanceof RoomAgentClientError &&
                 err.kind === 'unauthorized'
@@ -642,13 +800,15 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             }
           }
         } catch (err) {
-          if (!wakeCancelledRef.current) {
+          if (!cancelled()) {
             const msg = err instanceof Error ? err.message : String(err);
             setLastError(`Wake failed: ${msg}`);
           }
         } finally {
-          wakeActiveRef.current = false;
-          setWakeInProgress(false);
+          if (session === sessionRef.current) {
+            wakeActiveRef.current = false;
+            setWakeInProgress(false);
+          }
         }
       })();
     },
@@ -668,16 +828,19 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         startWakeAndSwitch(mode);
         return;
       }
+      const session = sessionRef.current;
       setBusy(true);
       setLastError(null);
       try {
         await new RoomAgentClient(getConfig()).switchMode(mode);
+        if (session !== sessionRef.current) return;
         setBusy(false);
         const online = await refreshStatusInternal();
         if (online) {
           void fetchWindows();
         }
       } catch (err) {
+        if (session !== sessionRef.current) return;
         setBusy(false);
         if (err instanceof RoomAgentClientError && err.isConnectivityError) {
           startWakeAndSwitch(mode);
@@ -709,11 +872,13 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const wakeOnly = useCallback(async () => {
+    const session = sessionRef.current;
     setLastError(null);
     try {
       const s = settingsRef.current;
       await sendWakeOnLanPacket(s.pcMac, s.broadcastIp);
     } catch (err) {
+      if (session !== sessionRef.current) return;
       setLastError(err instanceof Error ? err.message : String(err));
     }
   }, []);
@@ -770,6 +935,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       }
       if (osdPendingRef.current) return;
       osdPendingRef.current = true;
+      const session = sessionRef.current;
 
       let previousEnabled: boolean | null | undefined;
       let previousMode: OsdMode | null | undefined;
@@ -789,6 +955,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const resp = await new RoomAgentClient(getConfig()).setOsdMode(next);
+        if (session !== sessionRef.current) return;
         const confirmedMode =
           resp.osdMode ??
           (resp.osdEnabled !== undefined && resp.osdEnabled !== null
@@ -821,6 +988,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           );
         }
       } catch (err) {
+        if (session !== sessionRef.current) return;
         setHealth((prev) =>
           prev?.metrics
             ? {
@@ -835,7 +1003,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         );
         setLastError(err instanceof Error ? err.message : String(err));
       } finally {
-        osdPendingRef.current = false;
+        if (session === sessionRef.current) osdPendingRef.current = false;
       }
     },
     [getConfig]
@@ -1105,12 +1273,15 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     }
 
     const client = new RoomAgentClient(getConfig());
+    const session = sessionRef.current;
+    const stale = () => session !== sessionRef.current;
     setServerUpdating(true);
     setServerUpdateProgress('Checking for update...');
     setLastError(null);
 
     try {
       const checkSnap = await client.checkForUpdates(15000);
+      if (stale()) return;
       let status = (checkSnap.Status ?? checkSnap.status ?? '').toLowerCase();
 
       if (status === 'uptodate') {
@@ -1130,6 +1301,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       if (status === 'updateavailable') {
         setServerUpdateProgress('Starting silent update...');
         await client.installUpdate(10000);
+        if (stale()) return;
         status = 'downloading';
       }
 
@@ -1143,8 +1315,10 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             break;
           }
           await sleep(1000);
+          if (stale()) return;
           try {
             const snap = await client.fetchUpdateStatus(3000);
+            if (stale()) return;
             status = (snap.Status ?? snap.status ?? '').toLowerCase();
             if (status === 'downloading') {
               const pct =
@@ -1167,6 +1341,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
               break;
             }
           } catch (pollErr) {
+            if (stale()) return;
             if (
               pollErr instanceof RoomAgentClientError &&
               pollErr.isConnectivityError
@@ -1182,10 +1357,13 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } catch (err) {
+      if (stale()) return;
       setLastError(err instanceof Error ? err.message : String(err));
     } finally {
-      setServerUpdating(false);
-      setServerUpdateProgress(null);
+      if (!stale()) {
+        setServerUpdating(false);
+        setServerUpdateProgress(null);
+      }
     }
   }, [getConfig, health?.authEnabled, serverUpdating]);
 
@@ -1211,8 +1389,10 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         bearerToken: '',
       });
 
+      const session = sessionRef.current;
       try {
         const status = await client.fetchAuthStatus(3500);
+        if (session !== sessionRef.current) return { ok: false };
         updateSetting('pcHost', trimmedHost);
         updateSetting('pcPort', port);
         setLastError(null);
@@ -1235,10 +1415,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (password: string): Promise<boolean> => {
+      const session = sessionRef.current;
       setAuthSubmitting(true);
       setAuthError(null);
       try {
         const result = await new RoomAgentClient(getConfig()).login(password);
+        if (session !== sessionRef.current) return false;
         updateSetting('bearerToken', result.token);
         setAuthRequired(false);
         setAuthError(null);
@@ -1246,10 +1428,11 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         await refreshNow();
         return true;
       } catch (err) {
+        if (session !== sessionRef.current) return false;
         setAuthError(err instanceof Error ? err.message : String(err));
         return false;
       } finally {
-        setAuthSubmitting(false);
+        if (session === sessionRef.current) setAuthSubmitting(false);
       }
     },
     [getConfig, refreshNow, updateSetting]
@@ -1274,6 +1457,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     wakeTimeoutSeconds: settings.wakeTimeoutSeconds,
     isDemoMode: settings.isDemoMode,
     updateSetting,
+    servers: store.servers,
+    activeServerId: store.activeServerId,
+    updateServer,
+    selectServer,
+    addServer,
+    removeServer,
     pcOnline,
     hasCompletedInitialCheck,
     health,

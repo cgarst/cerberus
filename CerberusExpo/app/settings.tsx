@@ -12,17 +12,28 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
+import { getServerLabel } from '../src/state/storage';
 import { useSettingsForm } from '../src/state/useSettingsForm';
+import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
 
 export default function SettingsScreen() {
+  const { settingsLoaded, activeServerId } = usePCRemote();
+  if (!settingsLoaded) return null;
+  return <SettingsForm key={activeServerId} />;
+}
+
+function SettingsForm() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const {
     vm,
+    name,
+    setName,
+    confirmRemoveServer,
     hostText,
     setHostText,
     portText,
@@ -80,8 +91,64 @@ export default function SettingsScreen() {
     >
       <View style={styles.container}>
         <View style={styles.section}>
+          <Text style={styles.sectionHeader}>SERVERS</Text>
+          <SteamSurface style={styles.card}>
+            {vm.servers.map((server) => {
+              const active = server.id === vm.activeServerId;
+              return (
+                <React.Fragment key={server.id}>
+                  <SteamPressable
+                    onPress={() => {
+                      if (active) return;
+                      triggerHaptic('light');
+                      vm.selectServer(server.id);
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active }}
+                    style={styles.wolButton}
+                  >
+                    <Ionicons
+                      name={active ? 'radio-button-on' : 'radio-button-off'}
+                      size={18}
+                      color={active ? Colors.steamBlue : Colors.textMuted}
+                    />
+                    <Text style={styles.toggleLabel} numberOfLines={1}>
+                      {getServerLabel(server)}
+                    </Text>
+                  </SteamPressable>
+                  <View style={styles.divider} />
+                </React.Fragment>
+              );
+            })}
+            <SteamPressable
+              onPress={() => {
+                triggerHaptic('light');
+                vm.addServer();
+              }}
+              style={styles.wolButton}
+            >
+              <Ionicons name="add" size={18} color={Colors.steamBlue} />
+              <Text style={styles.wolButtonText}>Add Server</Text>
+            </SteamPressable>
+          </SteamSurface>
+        </View>
+
+        <View style={styles.section}>
           <Text style={styles.sectionHeader}>PC CONNECTION</Text>
           <SteamSurface style={styles.card}>
+            <View style={styles.fieldRow}>
+              <Text style={styles.fieldLabel}>NAME</Text>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder="Optional, e.g. Office PC"
+                placeholderTextColor={Colors.textMuted}
+                autoCorrect={false}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.divider} />
+
             <View style={styles.fieldRow}>
               <Text style={styles.fieldLabel}>PC HOST / IP</Text>
               <TextInput
@@ -132,6 +199,18 @@ export default function SettingsScreen() {
                     color={Colors.steamBlue}
                   />
                   <Text style={styles.wolButtonText}>Sign Out</Text>
+                </SteamPressable>
+              </>
+            ) : null}
+            {vm.servers.length > 1 ? (
+              <>
+                <View style={styles.divider} />
+                <SteamPressable
+                  onPress={confirmRemoveServer}
+                  style={styles.wolButton}
+                >
+                  <Ionicons name="trash-outline" size={18} color={Colors.red} />
+                  <Text style={styles.removeText}>Remove Server</Text>
                 </SteamPressable>
               </>
             ) : null}
@@ -301,6 +380,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: Colors.steamBlue,
+  },
+  removeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.red,
   },
   toggleRow: {
     flexDirection: 'row',
