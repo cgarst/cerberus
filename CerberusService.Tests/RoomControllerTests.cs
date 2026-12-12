@@ -187,6 +187,8 @@ namespace RoomAgent.Tests
 
         private static int Main()
         {
+            Run("GpuSelectorFollowsGameProcess", TestGpuSelectorFollowsGameProcess);
+            Run("GpuSelectorFollowsBusiestWithoutFlicker", TestGpuSelectorFollowsBusiestWithoutFlicker);
             Run("LivingRoomTransitionOrder", TestLivingRoomTransitionOrder);
             Run("OfficeTransitionOrder", TestOfficeTransitionOrder);
             Run("WakeGuardRevertsWithoutApi", TestWakeGuardRevertsWithoutApi);
@@ -322,6 +324,47 @@ namespace RoomAgent.Tests
                 IdleSleepAfterRevert = false,
                 ConsoleEnvironmentOnLivingRoom = true
             };
+        }
+
+        private static List<GpuAdapter> HybridGpus()
+        {
+            return new List<GpuAdapter>
+            {
+                new GpuAdapter { Luid = 1, Name = "Integrated", DedicatedVramGb = 0.5 },
+                new GpuAdapter { Luid = 2, Name = "Discrete", DedicatedVramGb = 4.0 }
+            };
+        }
+
+        private static GpuEngineSample Engine(long luid, uint pid, double percent, string type = "3D")
+        {
+            return new GpuEngineSample { Luid = luid, ProcessId = pid, Engine = type == "3D" ? 0 : 1, EngineType = type, Percent = percent };
+        }
+
+        private static void TestGpuSelectorFollowsGameProcess()
+        {
+            GpuSelector selector = new GpuSelector();
+            List<GpuEngineSample> samples = new List<GpuEngineSample>
+            {
+                // Another process keeps the integrated GPU busier than the game's GPU.
+                Engine(1, 10, 90),
+                Engine(1, 42, 12),
+                Engine(2, 42, 60),
+                Engine(1, 42, 99, "Copy")
+            };
+            Assert(selector.Select(HybridGpus(), samples, 42) == 2, "Expected the GPU rendering the game");
+        }
+
+        private static void TestGpuSelectorFollowsBusiestWithoutFlicker()
+        {
+            GpuSelector selector = new GpuSelector();
+            List<GpuAdapter> gpus = HybridGpus();
+            Assert(selector.Select(gpus, new List<GpuEngineSample>(), 0) == 2, "Expected the largest GPU when all are idle");
+
+            List<GpuEngineSample> desktop = new List<GpuEngineSample> { Engine(1, 10, 20) };
+            Assert(selector.Select(gpus, desktop, 0) == 2, "One sample should not switch GPUs");
+            Assert(selector.Select(gpus, desktop, 0) == 2, "Two samples should not switch GPUs");
+            Assert(selector.Select(gpus, desktop, 0) == 1, "Expected a switch to the busy GPU");
+            Assert(selector.Select(gpus, new List<GpuEngineSample>(), 0) == 1, "Expected to stay put when idle");
         }
 
         private static void TestLivingRoomTransitionOrder()

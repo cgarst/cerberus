@@ -49,11 +49,6 @@ namespace RoomAgent
         private const int SampleIntervalMs = 1000;
         private const int FrameHistoryCapacity = 60;
 
-        // AMD ADL PMLog sensor IDs (adl_structures.h -> ADL_PMLOG_SENSORS)
-        private const int AdlSensorTempEdge = 8;
-        private const int AdlSensorTempHotspot = 9;
-        private const int AdlSensorActivityGfx = 19;
-
         private readonly ILogger _logger;
         private readonly object _lock = new object();
         private readonly Timer _timer;
@@ -64,12 +59,8 @@ namespace RoomAgent
         private ulong _prevKernel;
         private ulong _prevUser;
 
-        private bool _adlUnavailable;
-        private bool _adlWarned;
-        private IntPtr _adlContext = IntPtr.Zero;
-        private int _adlAdapterIndex = -1;
-        private string _adlAdapterName;
-        private double? _adlTotalVramGb;
+        private readonly GpuMonitor _gpu;
+        private uint _gameProcessId;
         private readonly string _cpuName;
         private readonly string _ramName;
         private readonly double?[] _fpsRing = new double?[FrameHistoryCapacity];
@@ -87,15 +78,13 @@ namespace RoomAgent
 
         private SystemMetricsSnapshot _latest = new SystemMetricsSnapshot();
 
-        // Keep delegate alive for the lifetime of ADL2_Main_Control_Create
-        private static readonly AdlMainMallocCallback AdlMallocDelegate = AdlMalloc;
-
         public WindowsSystemMonitor(ILogger logger, AgentConfig config = null)
         {
             _logger = logger;
             _heroResolver = new SteamHeroResolver(config != null ? config.SteamPath : null);
             _cpuName = ReadCpuName();
             _ramName = ReadRamName();
+            _gpu = new GpuMonitor(logger);
             Sample();
             _timer = new Timer(OnTimerTick, null, SampleIntervalMs, SampleIntervalMs);
         }
@@ -177,6 +166,7 @@ namespace RoomAgent
                 next.Fps = fps;
                 next.FrametimeMs = frametimeMs;
 
+                _gameProcessId = 0;
                 if (fps.HasValue || frametimeMs.HasValue)
                 {
                     _fpsRing[_ringIndex] = fps;
@@ -221,7 +211,7 @@ namespace RoomAgent
                     next.RamTotalGb = ramTotalGb;
                 }
 
-                ReadAmdGpuTelemetry(next);
+                ReadGpuTelemetry(next);
                 _latest = next;
             }
         }
@@ -394,6 +384,7 @@ namespace RoomAgent
                             {
                                 bestTime1 = entry.dwTime1;
                                 bestExePath = entry.szName.Trim();
+                                _gameProcessId = entry.dwProcessID;
                             }
                         }
                         finally
@@ -483,168 +474,20 @@ namespace RoomAgent
             return true;
         }
 
-        private void ReadAmdGpuTelemetry(SystemMetricsSnapshot target)
+        private void ReadGpuTelemetry(SystemMetricsSnapshot target)
         {
-            if (_adlUnavailable)
+            GpuReading gpu = _gpu.Read(_gameProcessId);
+            if (gpu == null)
             {
                 return;
             }
 
-            try
-            {
-                if (_adlContext == IntPtr.Zero && !InitAdl())
-                {
-                    return;
-                }
-
-                target.GpuName = _adlAdapterName;
-                target.GpuVramTotalGb = _adlTotalVramGb;
-
-                int vramUsedMb;
-                if (ADL2_Adapter_DedicatedVRAMUsage_Get(_adlContext, _adlAdapterIndex, out vramUsedMb) == 0 && vramUsedMb >= 0)
-                {
-                    target.GpuVramUsedGb = Math.Round(vramUsedMb / 1024.0, 1);
-                }
-
-                AdlPmLogData pmData = new AdlPmLogData();
-                pmData.size = Marshal.SizeOf(typeof(AdlPmLogData));
-                pmData.sensors = new AdlSingleSensorData[256];
-
-                int pmRc = ADL2_New_QueryPMLogData_Get(_adlContext, _adlAdapterIndex, ref pmData);
-                if (pmRc == 0 && pmData.sensors != null)
-                {
-                    if (pmData.sensors[AdlSensorActivityGfx].supported != 0)
-                    {
-                        int pct = pmData.sensors[AdlSensorActivityGfx].value;
-                        if (pct < 0) pct = 0;
-                        if (pct > 100) pct = 100;
-                        target.GpuPercent = pct;
-                    }
-                    if (pmData.sensors[AdlSensorTempEdge].supported != 0)
-                    {
-                        target.GpuTempC = pmData.sensors[AdlSensorTempEdge].value;
-                    }
-                    if (pmData.sensors[AdlSensorTempHotspot].supported != 0)
-                    {
-                        target.GpuHotspotTempC = pmData.sensors[AdlSensorTempHotspot].value;
-                    }
-                }
-                else
-                {
-                    // Driver or display topology may have reset; re-init on next sample
-                    DestroyAdl();
-                }
-            }
-            catch (DllNotFoundException)
-            {
-                _adlUnavailable = true;
-                if (!_adlWarned && _logger != null)
-                {
-                    _adlWarned = true;
-                    _logger.Warn("atiadlxx.dll not found; AMD GPU telemetry disabled.");
-                }
-            }
-            catch (EntryPointNotFoundException ex)
-            {
-                _adlUnavailable = true;
-                if (!_adlWarned && _logger != null)
-                {
-                    _adlWarned = true;
-                    _logger.Warn("AMD ADL2 entry point missing; GPU telemetry disabled: " + ex.Message);
-                }
-            }
-            catch (Exception ex)
-            {
-                DestroyAdl();
-                if (!_adlWarned && _logger != null)
-                {
-                    _adlWarned = true;
-                    _logger.Warn("AMD ADL2 telemetry error: " + ex.Message);
-                }
-            }
-        }
-
-        private bool InitAdl()
-        {
-            IntPtr ctx;
-            int rc = ADL2_Main_Control_Create(AdlMallocDelegate, 1, out ctx);
-            if (rc != 0 || ctx == IntPtr.Zero)
-            {
-                return false;
-            }
-
-            int count;
-            if (ADL2_Adapter_NumberOfAdapters_Get(ctx, out count) != 0 || count <= 0)
-            {
-                ADL2_Main_Control_Destroy(ctx);
-                return false;
-            }
-
-            int structSize = Marshal.SizeOf(typeof(AdlAdapterInfo));
-            IntPtr buffer = Marshal.AllocHGlobal(structSize * count);
-            try
-            {
-                if (ADL2_Adapter_AdapterInfo_Get(ctx, buffer, structSize * count) != 0)
-                {
-                    ADL2_Main_Control_Destroy(ctx);
-                    return false;
-                }
-
-                AdlAdapterInfo chosen = new AdlAdapterInfo();
-                bool found = false;
-                for (int i = 0; i < count; i++)
-                {
-                    AdlAdapterInfo info = (AdlAdapterInfo)Marshal.PtrToStructure(IntPtr.Add(buffer, i * structSize), typeof(AdlAdapterInfo));
-                    if (!found)
-                    {
-                        chosen = info;
-                        found = true;
-                    }
-                    if (info.iExist != 0 && info.iPresent != 0)
-                    {
-                        chosen = info;
-                        break;
-                    }
-                }
-
-                if (!found)
-                {
-                    ADL2_Main_Control_Destroy(ctx);
-                    return false;
-                }
-
-                _adlContext = ctx;
-                _adlAdapterIndex = chosen.iAdapterIndex;
-                _adlAdapterName = string.IsNullOrWhiteSpace(chosen.strAdapterName) ? "AMD GPU" : chosen.strAdapterName.Trim();
-
-                AdlMemoryInfoX4 memInfo;
-                if (ADL2_Adapter_MemoryInfoX4_Get(ctx, _adlAdapterIndex, out memInfo) == 0 && memInfo.iMemorySize > 0)
-                {
-                    _adlTotalVramGb = Math.Round(memInfo.iMemorySize / (1024.0 * 1024.0 * 1024.0), 1);
-                }
-
-                return true;
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(buffer);
-            }
-        }
-
-        private void DestroyAdl()
-        {
-            if (_adlContext != IntPtr.Zero)
-            {
-                try
-                {
-                    ADL2_Main_Control_Destroy(_adlContext);
-                }
-                catch
-                {
-                }
-                _adlContext = IntPtr.Zero;
-            }
-            _adlAdapterIndex = -1;
+            target.GpuName = gpu.Name;
+            target.GpuPercent = gpu.Percent;
+            target.GpuTempC = gpu.TempC;
+            target.GpuHotspotTempC = gpu.HotspotTempC;
+            target.GpuVramUsedGb = gpu.VramUsedGb;
+            target.GpuVramTotalGb = gpu.VramTotalGb;
         }
 
         public void Dispose()
@@ -661,7 +504,7 @@ namespace RoomAgent
                     return;
                 }
                 _disposed = true;
-                DestroyAdl();
+                _gpu.Dispose();
             }
         }
 
@@ -763,14 +606,6 @@ namespace RoomAgent
             return ((ulong)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
         }
 
-        private static IntPtr AdlMalloc(int size)
-        {
-            return Marshal.AllocHGlobal(size);
-        }
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate IntPtr AdlMainMallocCallback(int size);
-
         [StructLayout(LayoutKind.Sequential)]
         private struct FILETIME
         {
@@ -790,62 +625,6 @@ namespace RoomAgent
             public ulong ullTotalVirtual;
             public ulong ullAvailVirtual;
             public ulong ullAvailExtendedVirtual;
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
-        private struct AdlAdapterInfo
-        {
-            public int iSize;
-            public int iAdapterIndex;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-            public string strUDID;
-            public int iBusNumber;
-            public int iDeviceNumber;
-            public int iFunctionNumber;
-            public int iVendorID;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-            public string strAdapterName;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-            public string strDisplayName;
-            public int iPresent;
-            public int iExist;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-            public string strDriverPath;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-            public string strDriverPathExt;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-            public string strPNPString;
-            public int iOSDisplayIndex;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct AdlSingleSensorData
-        {
-            public int supported;
-            public int value;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct AdlPmLogData
-        {
-            public int size;
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
-            public AdlSingleSensorData[] sensors;
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
-        private struct AdlMemoryInfoX4
-        {
-            public long iMemorySize;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-            public string strMemoryType;
-            public long iMemoryBandwidth;
-            public long iHyperMemorySize;
-            public long iInvisibleMemorySize;
-            public long iVisibleMemorySize;
-            public long iVramVendorRevId;
-            public long iMemoryBandwidthX2;
-            public long iMemoryBitRateX2;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -914,26 +693,5 @@ namespace RoomAgent
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
-
-        [DllImport("atiadlxx.dll", CallingConvention = CallingConvention.Cdecl)]
-        private static extern int ADL2_Main_Control_Create(AdlMainMallocCallback callback, int iEnumConnectedAdapters, out IntPtr context);
-
-        [DllImport("atiadlxx.dll", CallingConvention = CallingConvention.Cdecl)]
-        private static extern int ADL2_Main_Control_Destroy(IntPtr context);
-
-        [DllImport("atiadlxx.dll", CallingConvention = CallingConvention.Cdecl)]
-        private static extern int ADL2_Adapter_NumberOfAdapters_Get(IntPtr context, out int numAdapters);
-
-        [DllImport("atiadlxx.dll", CallingConvention = CallingConvention.Cdecl)]
-        private static extern int ADL2_Adapter_AdapterInfo_Get(IntPtr context, IntPtr info, int inputSize);
-
-        [DllImport("atiadlxx.dll", CallingConvention = CallingConvention.Cdecl)]
-        private static extern int ADL2_New_QueryPMLogData_Get(IntPtr context, int iAdapterIndex, ref AdlPmLogData output);
-
-        [DllImport("atiadlxx.dll", CallingConvention = CallingConvention.Cdecl)]
-        private static extern int ADL2_Adapter_DedicatedVRAMUsage_Get(IntPtr context, int iAdapterIndex, out int iVRAMUsageInMB);
-
-        [DllImport("atiadlxx.dll", CallingConvention = CallingConvention.Cdecl)]
-        private static extern int ADL2_Adapter_MemoryInfoX4_Get(IntPtr context, int iAdapterIndex, out AdlMemoryInfoX4 info);
     }
 }
