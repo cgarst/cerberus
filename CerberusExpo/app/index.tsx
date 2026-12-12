@@ -18,7 +18,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CONSOLE_ENVIRONMENT_MODES, getBaseUrl, OSD_MODES, OsdMode } from '../src/api/models';
 import { PowerSection } from '../src/components/PowerSection';
 import { RoomModeCard } from '../src/components/RoomModeCard';
-import { ServerSwitcher } from '../src/components/ServerSwitcher';
 import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
@@ -337,8 +336,6 @@ export default function HomeScreen() {
           isDesktop && styles.containerDesktop,
         ]}
       >
-        <ServerSwitcher />
-
         {/* Steam Library Hero Header */}
         <View style={styles.heroBanner}>
           {displayHeroUri ? (
