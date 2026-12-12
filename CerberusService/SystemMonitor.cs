@@ -405,9 +405,9 @@ namespace RoomAgent
                     if (!string.IsNullOrWhiteSpace(bestExePath))
                     {
                         FrameAppMeta meta = GetOrResolveAppMeta(bestExePath);
-                        appName = meta.Name;
+                        appName = _heroResolver.ResolveGameName(bestExePath) ?? meta.Name;
                         appIcon = meta.Icon;
-                        appHeroUrl = _heroResolver.ResolveHeroUrl(bestExePath, appName);
+                        appHeroUrl = _heroResolver.ResolveHeroUrl(bestExePath, meta.Name);
                     }
                 }
             }

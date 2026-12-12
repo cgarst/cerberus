@@ -48,6 +48,46 @@ namespace RoomAgent
             _explicitSteamRootDir = explicitSteamRootDir;
         }
 
+        /// <summary>
+        /// Returns the Steam library (or non-Steam shortcut) title of the game at exePath, or null if it is neither.
+        /// Matches on paths only, so an unrelated app that shares a title is never renamed.
+        /// </summary>
+        public string ResolveGameName(string exePath)
+        {
+            string normalizedExe = NormalizePath(exePath);
+            if (string.IsNullOrEmpty(normalizedExe))
+            {
+                return null;
+            }
+
+            lock (_lock)
+            {
+                EnsureIndexFreshLocked();
+
+                // Exact shortcut target, then Steam install folder, then shortcut StartDir. A broad
+                // StartDir must not claim an installed Steam game.
+                NonSteamShortcutEntry shortcut = MatchShortcutByExeLocked(normalizedExe);
+                if (shortcut != null && !string.IsNullOrWhiteSpace(shortcut.AppName))
+                {
+                    return shortcut.AppName.Trim();
+                }
+
+                SteamAppEntry steamApp = MatchSteamAppByPathLocked(normalizedExe);
+                if (steamApp != null && !string.IsNullOrWhiteSpace(steamApp.Name))
+                {
+                    return steamApp.Name.Trim();
+                }
+
+                shortcut = MatchShortcutByStartDirLocked(normalizedExe);
+                if (shortcut != null && !string.IsNullOrWhiteSpace(shortcut.AppName))
+                {
+                    return shortcut.AppName.Trim();
+                }
+
+                return null;
+            }
+        }
+
         public string ResolveHeroUrl(string exePath, string appName)
         {
             string filePath = ResolveHeroFilePath(exePath, appName);
@@ -409,38 +449,13 @@ namespace RoomAgent
                 return null;
             }
 
-            // 1. Exact Exe path match
-            if (!string.IsNullOrEmpty(normalizedExe))
+            // 1. Exact Exe path match, then
+            // 2. StartDir prefix match (when shortcut launches a wrapper/launcher in the game folder)
+            NonSteamShortcutEntry pathMatch = MatchShortcutByExeLocked(normalizedExe)
+                ?? MatchShortcutByStartDirLocked(normalizedExe);
+            if (pathMatch != null)
             {
-                for (int i = 0; i < _nonSteamShortcuts.Count; i++)
-                {
-                    NonSteamShortcutEntry s = _nonSteamShortcuts[i];
-                    if (!string.IsNullOrEmpty(s.ExePath) &&
-                        string.Equals(s.ExePath, normalizedExe, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return s;
-                    }
-                }
-
-                // 2. StartDir prefix match (when shortcut launches a wrapper/launcher in the game folder)
-                NonSteamShortcutEntry bestStartDirMatch = null;
-                int bestStartDirLen = -1;
-                for (int i = 0; i < _nonSteamShortcuts.Count; i++)
-                {
-                    NonSteamShortcutEntry s = _nonSteamShortcuts[i];
-                    if (IsSpecificDirectory(s.StartDir) && IsPathInsideDirectory(normalizedExe, s.StartDir))
-                    {
-                        if (s.StartDir.Length > bestStartDirLen)
-                        {
-                            bestStartDirLen = s.StartDir.Length;
-                            bestStartDirMatch = s;
-                        }
-                    }
-                }
-                if (bestStartDirMatch != null)
-                {
-                    return bestStartDirMatch;
-                }
+                return pathMatch;
             }
 
             // 3. Fallback by AppName (if shortcut has hero art in grid)
@@ -462,6 +477,76 @@ namespace RoomAgent
             return null;
         }
 
+        private NonSteamShortcutEntry MatchShortcutByExeLocked(string normalizedExe)
+        {
+            if (string.IsNullOrEmpty(normalizedExe))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < _nonSteamShortcuts.Count; i++)
+            {
+                NonSteamShortcutEntry s = _nonSteamShortcuts[i];
+                if (!string.IsNullOrEmpty(s.ExePath) &&
+                    string.Equals(s.ExePath, normalizedExe, StringComparison.OrdinalIgnoreCase))
+                {
+                    return s;
+                }
+            }
+
+            return null;
+        }
+
+        private NonSteamShortcutEntry MatchShortcutByStartDirLocked(string normalizedExe)
+        {
+            if (string.IsNullOrEmpty(normalizedExe))
+            {
+                return null;
+            }
+
+            NonSteamShortcutEntry best = null;
+            int bestLen = -1;
+            for (int i = 0; i < _nonSteamShortcuts.Count; i++)
+            {
+                NonSteamShortcutEntry s = _nonSteamShortcuts[i];
+                if (IsSpecificDirectory(s.StartDir) && IsPathInsideDirectory(normalizedExe, s.StartDir))
+                {
+                    if (s.StartDir.Length > bestLen)
+                    {
+                        bestLen = s.StartDir.Length;
+                        best = s;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private SteamAppEntry MatchSteamAppByPathLocked(string normalizedExe)
+        {
+            if (string.IsNullOrEmpty(normalizedExe))
+            {
+                return null;
+            }
+
+            SteamAppEntry best = null;
+            int bestLen = -1;
+            for (int i = 0; i < _steamApps.Count; i++)
+            {
+                SteamAppEntry app = _steamApps[i];
+                if (!string.IsNullOrEmpty(app.InstallDir) && IsPathInsideDirectory(normalizedExe, app.InstallDir))
+                {
+                    if (app.InstallDir.Length > bestLen)
+                    {
+                        bestLen = app.InstallDir.Length;
+                        best = app;
+                    }
+                }
+            }
+
+            return best;
+        }
+
         private SteamAppEntry MatchSteamAppLocked(string normalizedExe, string normalizedAppName)
         {
             if (_steamApps.Count == 0)
@@ -469,26 +554,10 @@ namespace RoomAgent
                 return null;
             }
 
-            if (!string.IsNullOrEmpty(normalizedExe))
+            SteamAppEntry pathMatch = MatchSteamAppByPathLocked(normalizedExe);
+            if (pathMatch != null)
             {
-                SteamAppEntry best = null;
-                int bestLen = -1;
-                for (int i = 0; i < _steamApps.Count; i++)
-                {
-                    SteamAppEntry app = _steamApps[i];
-                    if (!string.IsNullOrEmpty(app.InstallDir) && IsPathInsideDirectory(normalizedExe, app.InstallDir))
-                    {
-                        if (app.InstallDir.Length > bestLen)
-                        {
-                            bestLen = app.InstallDir.Length;
-                            best = app;
-                        }
-                    }
-                }
-                if (best != null)
-                {
-                    return best;
-                }
+                return pathMatch;
             }
 
             if (!string.IsNullOrEmpty(normalizedAppName))

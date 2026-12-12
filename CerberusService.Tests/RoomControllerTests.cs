@@ -2085,6 +2085,18 @@ namespace RoomAgent.Tests
                 System.IO.File.WriteAllBytes(customSteamHeroPath, nonSteamHeroBytes);
                 string resolvedCustomSteam = resolver.ResolveHeroFilePath(steamExe, "Game");
                 Assert(string.Equals(resolvedCustomSteam, customSteamHeroPath, StringComparison.OrdinalIgnoreCase), "Expected custom grid hero to override librarycache");
+
+                // 5. Game names come from path matches only
+                Assert(resolver.ResolveGameName(steamExe) == "Test Steam Game", "Expected Steam name by installdir");
+                Assert(resolver.ResolveGameName(nonSteamExe) == "My Non-Steam Game", "Expected shortcut name by exact Exe");
+                Assert(resolver.ResolveGameName(nonSteamChildExe) == "My Non-Steam Game", "Expected shortcut name by StartDir");
+                Assert(resolver.ResolveGameName(System.IO.Path.Combine(tempDir, "Other", "Test Steam Game.exe")) == null, "Expected no name for an exe outside any game folder");
+
+                // 6. A shortcut with a broad StartDir does not rename an installed Steam game
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(userConfigDir, "shortcuts.vdf"),
+                    BuildTestShortcutsVdf(nonSteamAppId, "Broad Shortcut", "\"" + nonSteamExe + "\"", "\"" + tempDir + "\""));
+                SteamHeroResolver broadResolver = new SteamHeroResolver(null, steamRoot);
+                Assert(broadResolver.ResolveGameName(steamExe) == "Test Steam Game", "Expected Steam name to win over shortcut StartDir");
             }
             finally
             {
