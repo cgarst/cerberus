@@ -248,6 +248,7 @@ namespace RoomAgent.Tests
             Run("WindowsSystemActionsPersistsSavedWindowPlacements", TestWindowsSystemActionsPersistsSavedWindowPlacements);
             Run("AppLauncherMixedEntriesAndSerialization", TestAppLauncherMixedEntriesAndSerialization);
             Run("SteamHeroResolverSteamAndNonSteam", TestSteamHeroResolverSteamAndNonSteam);
+            Run("SteamStoreArtFallback", TestSteamStoreArtFallback);
             Run("AuthServicePasswordAndSignedTokens", TestAuthServicePasswordAndSignedTokens);
             Run("StreamingConsoleEnvironmentAutoDetectStartAndEnd", TestStreamingConsoleEnvironmentAutoDetectStartAndEnd);
             Run("StreamingConsoleEnvironmentApiStartOverrideAndNoDoubleTrigger", TestStreamingConsoleEnvironmentApiStartOverrideAndNoDoubleTrigger);
@@ -2171,6 +2172,54 @@ namespace RoomAgent.Tests
                     BuildTestShortcutsVdf(nonSteamAppId, "Broad Shortcut", "\"" + nonSteamExe + "\"", "\"" + tempDir + "\""));
                 SteamHeroResolver broadResolver = new SteamHeroResolver(null, steamRoot);
                 Assert(broadResolver.ResolveGameName(steamExe) == "Test Steam Game", "Expected Steam name to win over shortcut StartDir");
+            }
+            finally
+            {
+                try { if (System.IO.Directory.Exists(tempDir)) System.IO.Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        private static void TestSteamStoreArtFallback()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cerberus_storeart_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string steamRoot = System.IO.Path.Combine(tempDir, "Steam");
+                System.IO.Directory.CreateDirectory(steamRoot);
+                byte[] art = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 };
+                System.Collections.Generic.List<string> requests = new System.Collections.Generic.List<string>();
+                SteamStoreArtResolver store = new SteamStoreArtResolver(System.IO.Path.Combine(tempDir, "art"), url =>
+                {
+                    requests.Add(url);
+                    if (url.Contains("storesearch"))
+                    {
+                        return System.Text.Encoding.UTF8.GetBytes("{\"items\":[{\"id\":1,\"name\":\"Crab Champions Soundtrack\"},{\"id\":774801,\"name\":\"Crab Champions\"}]}");
+                    }
+                    return url.EndsWith("774801/header.jpg") ? art : null;
+                });
+                SteamHeroResolver resolver = new SteamHeroResolver(null, steamRoot, store);
+
+                // An exact title match found from the exe name; header art when there is no hero art
+                string exe = System.IO.Path.Combine(tempDir, "Crab Champions v1830", "CrabChampions", "Binaries", "Win64", "CrabChampions-Win64-Shipping.exe");
+                string name;
+                string path;
+                store.TryGet(exe, 0, null, out name, out path).Wait();
+                Assert(resolver.ResolveGameName(exe) == "Crab Champions", "Expected the store title");
+                path = resolver.ResolveHeroFilePath(exe, "CrabChampions-Win64-Shipping");
+                Assert(path != null && path.EndsWith("774801.jpg"), "Expected downloaded art");
+
+                // A near match is rejected
+                string other = System.IO.Path.Combine(tempDir, "Crab", "Crab.exe");
+                requests.Clear();
+                store.TryGet(other, 0, null, out name, out path).Wait();
+                store.TryGet(other, 0, null, out name, out path);
+                Assert(path == null && name == null, "Expected no art without an exact title match");
+                Assert(!requests.Exists(u => u.Contains("/apps/")), "Expected no art download without a match");
+
+                // Windows components are never looked up
+                requests.Clear();
+                store.TryGet(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), 0, null, out name, out path).Wait();
+                Assert(requests.Count == 0, "Expected no lookup for a Windows exe");
             }
             finally
             {

@@ -15,6 +15,7 @@ namespace RoomAgent
         private readonly string _configuredSteamExePath;
         private readonly string _explicitSteamRootDir;
         private readonly object _lock = new object();
+        private readonly SteamStoreArtResolver _storeArt;
 
         private DateTime _lastIndexBuildUtc = DateTime.MinValue;
         private string _cachedSteamRoot;
@@ -42,15 +43,17 @@ namespace RoomAgent
             public string StartDir;
         }
 
-        public SteamHeroResolver(string configuredSteamExePath = null, string explicitSteamRootDir = null)
+        public SteamHeroResolver(string configuredSteamExePath = null, string explicitSteamRootDir = null, SteamStoreArtResolver storeArt = null)
         {
+            _storeArt = storeArt;
             _configuredSteamExePath = configuredSteamExePath;
             _explicitSteamRootDir = explicitSteamRootDir;
         }
 
         /// <summary>
         /// Returns the Steam library (or non-Steam shortcut) title of the game at exePath, or null if it is neither.
-        /// Matches on paths only, so an unrelated app that shares a title is never renamed.
+        /// Matches on paths only, so an unrelated app that shares a title is never renamed. A title found by
+        /// the store art lookup is used for games this PC's Steam does not know.
         /// </summary>
         public string ResolveGameName(string exePath)
         {
@@ -83,9 +86,17 @@ namespace RoomAgent
                 {
                     return shortcut.AppName.Trim();
                 }
+            }
 
+            if (_storeArt == null)
+            {
                 return null;
             }
+
+            string storeName;
+            string storeArtPath;
+            _storeArt.TryGet(normalizedExe, 0, null, out storeName, out storeArtPath);
+            return storeName;
         }
 
         public string ResolveHeroUrl(string exePath, string appName)
@@ -172,13 +183,12 @@ namespace RoomAgent
                 return null;
             }
 
+            uint knownAppId = 0;
+            List<string> titles = new List<string>();
+
             lock (_lock)
             {
                 EnsureIndexFreshLocked();
-                if (string.IsNullOrEmpty(_cachedSteamRoot))
-                {
-                    return null;
-                }
 
                 // 1. Check Non-Steam shortcuts first (exact exe, StartDir, or AppName match)
                 NonSteamShortcutEntry shortcut = MatchNonSteamShortcutLocked(normalizedExe, normalizedAppName);
@@ -189,6 +199,7 @@ namespace RoomAgent
                     {
                         return shortcutHero;
                     }
+                    titles.Add(shortcut.AppName);
                 }
 
                 // 2. Check installed Steam apps (longest installdir prefix, then name)
@@ -200,10 +211,20 @@ namespace RoomAgent
                     {
                         return steamHero;
                     }
+                    knownAppId = steamApp.AppId;
                 }
+            }
 
+            if (_storeArt == null || string.IsNullOrEmpty(normalizedExe))
+            {
                 return null;
             }
+
+            titles.Add(appName);
+            string storeName;
+            string storeArtPath;
+            _storeArt.TryGet(normalizedExe, knownAppId, titles, out storeName, out storeArtPath);
+            return storeArtPath;
         }
 
         private void EnsureIndexFreshLocked()

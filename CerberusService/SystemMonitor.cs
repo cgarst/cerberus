@@ -81,7 +81,7 @@ namespace RoomAgent
         public WindowsSystemMonitor(ILogger logger, AgentConfig config = null)
         {
             _logger = logger;
-            _heroResolver = new SteamHeroResolver(config != null ? config.SteamPath : null);
+            _heroResolver = new SteamHeroResolver(config != null ? config.SteamPath : null, storeArt: new SteamStoreArtResolver());
             _cpuName = ReadCpuName();
             _ramName = ReadRamName();
             _gpu = new GpuMonitor(logger);

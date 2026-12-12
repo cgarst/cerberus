@@ -63,6 +63,8 @@ You can pick a dedicated GameStream console mode in the **Setup** UI (such as Vi
 
 While you play, your phone or tablet stays useful as a companion dashboard with live CPU/GPU/FPS telemetry, RTSS OSD toggling, window controls, and desktop shortcuts.
 
+The dashboard banner shows the running game's art from your Steam library. When there is none on the PC (for example, a game installed outside Steam), the service searches the Steam store for the game's title, taken from its executable and folder names, and downloads the art of an exact match to `C:\ProgramData\CerberusService\art\`.
+
 <p align="center">
   <img src="docs/screenshots/phone-streaming.png" alt="Cerberus Streaming Session View" width="275" />
 </p>
