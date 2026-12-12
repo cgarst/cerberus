@@ -35,10 +35,12 @@ import {
   loadSettings,
   PersistedSettings,
   saveDemoMode,
+  saveKeepDisplayOn,
   saveServers,
   ServerProfile,
 } from './storage';
 import { sendWakeOnLanPacket } from '../utils/wakeOnLan';
+import { useKeepDisplayOn } from '../utils/keepDisplayOn';
 import {
   getClientVersion,
   isServerVersionOlder,
@@ -61,6 +63,7 @@ interface PCRemoteContextValue {
   bearerToken: string;
   wakeTimeoutSeconds: number;
   isDemoMode: boolean;
+  keepDisplayOn: boolean;
   updateSetting: <K extends keyof PersistedSettings>(
     key: K,
     value: PersistedSettings[K]
@@ -151,9 +154,14 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<LoadedSettings>(getDefaultSettings);
   const activeServer = findActiveServer(store);
   const settings: PersistedSettings = useMemo(
-    () => ({ ...activeServer, isDemoMode: store.isDemoMode }),
-    [activeServer, store.isDemoMode]
+    () => ({
+      ...activeServer,
+      isDemoMode: store.isDemoMode,
+      keepDisplayOn: store.keepDisplayOn,
+    }),
+    [activeServer, store.isDemoMode, store.keepDisplayOn]
   );
+  useKeepDisplayOn(store.keepDisplayOn);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   const [pcOnline, setPcOnline] = useState(false);
@@ -224,6 +232,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       settingsRef.current = {
         ...findActiveServer(loaded),
         isDemoMode: loaded.isDemoMode,
+        keepDisplayOn: loaded.keepDisplayOn,
       };
       setStore(loaded);
       setSettingsLoaded(true);
@@ -238,6 +247,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     settingsRef.current = {
       ...findActiveServer(next),
       isDemoMode: next.isDemoMode,
+      keepDisplayOn: next.keepDisplayOn,
     };
     setStore(next);
   }, []);
@@ -313,6 +323,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         commitStore({ ...storeRef.current, isDemoMode });
         resetSession();
         void saveDemoMode(isDemoMode);
+        return;
+      }
+      if (key === 'keepDisplayOn') {
+        const keepDisplayOn = value as boolean;
+        commitStore({ ...storeRef.current, keepDisplayOn });
+        void saveKeepDisplayOn(keepDisplayOn);
         return;
       }
       updateServer(
@@ -1456,6 +1472,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     bearerToken: settings.bearerToken,
     wakeTimeoutSeconds: settings.wakeTimeoutSeconds,
     isDemoMode: settings.isDemoMode,
+    keepDisplayOn: settings.keepDisplayOn,
     updateSetting,
     servers: store.servers,
     activeServerId: store.activeServerId,

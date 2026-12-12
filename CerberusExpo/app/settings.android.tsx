@@ -313,6 +313,29 @@ function SettingsForm() {
         ) : null}
 
         <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
+          DISPLAY
+        </Text>
+        <Card modifiers={[fillMaxWidth()]}>
+          <ListItem>
+            <ListItem.HeadlineContent>
+              <Text>Keep Display On</Text>
+            </ListItem.HeadlineContent>
+            <ListItem.SupportingContent>
+              <Text>While Cerberus is open</Text>
+            </ListItem.SupportingContent>
+            <ListItem.TrailingContent>
+              <Switch
+                value={vm.keepDisplayOn}
+                onCheckedChange={(val) => {
+                  triggerHaptic('light');
+                  vm.updateSetting('keepDisplayOn', val);
+                }}
+              />
+            </ListItem.TrailingContent>
+          </ListItem>
+        </Card>
+
+        <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
           TESTING
         </Text>
         <Card modifiers={[fillMaxWidth()]}>

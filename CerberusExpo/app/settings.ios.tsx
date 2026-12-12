@@ -240,6 +240,17 @@ function SettingsForm() {
             </Section>
           ) : null}
 
+          <Section title="Display">
+            <Toggle
+              isOn={vm.keepDisplayOn}
+              label="Keep Display On"
+              onIsOnChange={(val) => {
+                triggerHaptic('light');
+                vm.updateSetting('keepDisplayOn', val);
+              }}
+            />
+          </Section>
+
           <Section title="Testing">
             <Toggle
               isOn={vm.isDemoMode}

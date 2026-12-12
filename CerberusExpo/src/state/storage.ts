@@ -4,6 +4,7 @@ import { PCConnectionConfig } from '../api/models';
 
 const SERVERS_KEY = 'servers';
 const DEMO_MODE_KEY = 'demo_mode';
+const KEEP_DISPLAY_ON_KEY = 'keep_display_on';
 
 /** Single-server keys written by earlier versions, migrated on first load. */
 const LEGACY_KEYS = {
@@ -28,10 +29,12 @@ export interface ServerStore {
 
 export interface PersistedSettings extends PCConnectionConfig {
   isDemoMode: boolean;
+  keepDisplayOn: boolean;
 }
 
 export interface LoadedSettings extends ServerStore {
   isDemoMode: boolean;
+  keepDisplayOn: boolean;
 }
 
 export function getServerLabel(server: ServerProfile): string {
@@ -135,6 +138,7 @@ export function getDefaultSettings(): LoadedSettings {
     servers: [server],
     activeServerId: server.id,
     isDemoMode: isDemoQueryEnabled(),
+    keepDisplayOn: false,
   };
 }
 
@@ -206,9 +210,10 @@ async function migrateLegacySettings(): Promise<ServerStore> {
 
 export async function loadSettings(): Promise<LoadedSettings> {
   try {
-    const [savedServers, savedDemo] = await Promise.all([
+    const [savedServers, savedDemo, savedKeepDisplayOn] = await Promise.all([
       AsyncStorage.getItem(SERVERS_KEY),
       AsyncStorage.getItem(DEMO_MODE_KEY),
+      AsyncStorage.getItem(KEEP_DISPLAY_ON_KEY),
     ]);
     const store =
       (savedServers ? parseServerStore(savedServers) : null) ??
@@ -217,6 +222,7 @@ export async function loadSettings(): Promise<LoadedSettings> {
     return {
       ...store,
       isDemoMode: isDemoQueryEnabled() || savedDemo === 'true',
+      keepDisplayOn: savedKeepDisplayOn === 'true',
     };
   } catch {
     return getDefaultSettings();
@@ -232,6 +238,14 @@ export async function saveServers(store: ServerStore): Promise<void> {
         activeServerId: store.activeServerId,
       })
     );
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+export async function saveKeepDisplayOn(value: boolean): Promise<void> {
+  try {
+    await AsyncStorage.setItem(KEEP_DISPLAY_ON_KEY, String(value));
   } catch {
     // Ignore storage write errors
   }
