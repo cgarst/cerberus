@@ -1226,6 +1226,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     if (wakeInProgress) return 'Waking…';
     if (!hasCompletedInitialCheck) return 'Checking…';
     if (pcOnline) {
+      if (health?.signedOut) return 'Signed Out';
       if (isStreaming) return 'Streaming';
       return activeProfile.name || health?.activeProfileName || 'Online';
     }
@@ -1237,6 +1238,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     isStreaming,
     activeProfile.name,
     health?.activeProfileName,
+    health?.signedOut,
   ]);
 
   const clearError = useCallback(() => setLastError(null), []);

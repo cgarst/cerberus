@@ -23,10 +23,18 @@ This guide covers building Cerberus from source, running tests, exporting the we
 
 For local development, double-click [scripts/dev-install.cmd](scripts/dev-install.cmd) to elevate, build `CerberusServiceSetup.exe`, install with autostart, and start the service. You can also run `.\build\CerberusService.exe --console` directly.
 
-`CerberusService.exe` enforces a single instance (except `--demo-setup`) and supports these flags:
+The installed layout is two processes from one executable:
+
+- The **service** (`--service`, runs as SYSTEM) owns the port, password, power actions and Windows Update.
+- The **tray app** (no flag, one per signed-in user, not elevated) listens on a loopback port and registers it with the service over the `CerberusService.Agents` named pipe. The service forwards everything else to the app in the active console session.
+
+Without the service installed, the executable asks for elevation and serves the network itself. The tray app keeps window state and logs in `%LOCALAPPDATA%\CerberusService\`; the password hash and token secret are in `auth.json`, readable only by administrators.
+
+The tray app enforces a single instance per user session. The executable supports these flags:
 - `--console`: mirror logs to stdout
 - `--config <path>`: explicit config path (defaults to `config.json` next to the `.exe` if present, otherwise `C:\ProgramData\CerberusService\config.json`)
-- `--configure [--autostart]` / `--unconfigure`: register or remove the Windows Firewall rule, HTTP URL ACL, and logon scheduled task
+- `--configure [--autostart]` / `--unconfigure`: install or remove the service, firewall rule, folder permissions and all-users logon task (the executable must be under `Program Files`)
+- `--setup`: open Setup & Profiles with administrator rights
 - `--demo-setup`: launch the WPF Setup & Profiles window with safe demo values
 
 ## Exporting the web UI and demo mode

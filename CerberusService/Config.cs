@@ -219,6 +219,7 @@ namespace RoomAgent
 
             loaded.ApplyDefaultsAndNormalize(json);
             loaded.ConfigPath = path;
+            loaded.LoadSecrets(path);
             return loaded;
         }
 
@@ -487,6 +488,34 @@ namespace RoomAgent
             return GetProfile(ControllerTriggerProfileId) ?? GetProfile("living-room");
         }
 
+        private static readonly string[] SecretKeys = { "AuthPasswordHash", "AuthPasswordSalt", "AuthTokenSecret" };
+
+        public static string AuthPathFor(string configPath)
+        {
+            return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath)) ?? "", "auth.json");
+        }
+
+        private void LoadSecrets(string configPath)
+        {
+            string authPath = AuthPathFor(configPath);
+            if (!File.Exists(authPath))
+            {
+                return;
+            }
+            try
+            {
+                JsonObject auth = JsonNode.Parse(File.ReadAllText(authPath)) as JsonObject;
+                if (auth == null) return;
+                AuthPasswordHash = (string)auth["AuthPasswordHash"] ?? "";
+                AuthPasswordSalt = (string)auth["AuthPasswordSalt"] ?? "";
+                AuthTokenSecret = (string)auth["AuthTokenSecret"] ?? "";
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // The signed-in app runs without the rights to read this.
+            }
+        }
+
         public void Save()
         {
             if (string.IsNullOrWhiteSpace(ConfigPath))
@@ -525,6 +554,19 @@ namespace RoomAgent
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
             {
                 Directory.CreateDirectory(dir);
+            }
+
+            // Once auth.json exists, secrets live there, where standard users cannot read them.
+            string authPath = AuthPathFor(path);
+            if (File.Exists(authPath))
+            {
+                JsonObject auth = new JsonObject();
+                foreach (string key in SecretKeys)
+                {
+                    auth[key] = root[key] != null ? root[key].DeepClone() : "";
+                    root[key] = "";
+                }
+                File.WriteAllText(authPath, auth.ToJsonString(PrettyJsonOptions) + Environment.NewLine);
             }
 
             string formatted = root.ToJsonString(PrettyJsonOptions) + Environment.NewLine;

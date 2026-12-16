@@ -32,8 +32,8 @@ Name: "autostart"; Description: "Start {#MyAppName} automatically at Windows log
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Dirs]
-Name: "{commonappdata}\{#MyAppName}"; Permissions: users-modify
-Name: "{commonappdata}\{#MyAppName}\logs"; Permissions: users-modify
+Name: "{commonappdata}\{#MyAppName}"
+Name: "{commonappdata}\{#MyAppName}\logs"
 
 [Files]
 Source: "..\build\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -45,7 +45,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure --autostart --config ""{commonappdata}\{#MyAppName}\config.json"""; Flags: runhidden waituntilterminated; Tasks: autostart; StatusMsg: "Configuring firewall, URL ACL, and startup task..."
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure --config ""{commonappdata}\{#MyAppName}\config.json"""; Flags: runhidden waituntilterminated; Tasks: not autostart; StatusMsg: "Configuring firewall and URL ACL..."
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; WorkingDir: "{commonappdata}\{#MyAppName}"; Flags: nowait postinstall skipifsilent runascurrentuser
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; WorkingDir: "{commonappdata}\{#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{commonappdata}\{#MyAppName}"; Flags: nowait; Check: ShouldRelaunchAfterSilentUpdate
 
 [UninstallRun]
@@ -54,13 +54,16 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--unconfigure --config ""{common
 [Code]
 function ShouldRelaunchAfterSilentUpdate(): Boolean;
 begin
-  Result := WizardSilent() and (Pos('/CERBERUSAUTOUPDATE', UpperCase(GetCmdTail())) > 0);
+  // An update started by the service runs as SYSTEM, which must not launch the tray app.
+  Result := WizardSilent() and (Pos('/CERBERUSAUTOUPDATE', UpperCase(GetCmdTail())) > 0)
+    and (CompareText(GetUserNameString(), 'SYSTEM') <> 0);
 end;
 
 procedure StopExistingAgent();
 var
   ResultCode: Integer;
 begin
+  Exec('sc.exe', 'stop CerberusService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('taskkill.exe', '/F /IM CerberusService.exe /IM RoomAgent.exe /IM PCRemoteAgent.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 

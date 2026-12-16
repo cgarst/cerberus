@@ -407,7 +407,14 @@ namespace RoomAgent
                 if (!string.Equals(_config.GetRoomConsoleEnvironmentMode(_activeProfileId), targetMode, StringComparison.OrdinalIgnoreCase))
                 {
                     _config.SetRoomConsoleEnvironmentMode(_activeProfileId, targetMode);
-                    SaveConfigSafely();
+                    if (PersistConsoleEnvironmentMode != null)
+                    {
+                        PersistConsoleEnvironmentMode(_activeProfileId, targetMode);
+                    }
+                    else
+                    {
+                        SaveConfigSafely();
+                    }
                 }
 
                 if (string.Equals(currentActive, targetMode, StringComparison.OrdinalIgnoreCase))
@@ -727,6 +734,9 @@ namespace RoomAgent
             }
             _actions.RestartComputer();
         }
+
+        // Set when this process may not write the settings file itself.
+        public Action<string, string> PersistConsoleEnvironmentMode { get; set; }
 
         // Set while updates install, so idle handling does not put the PC to sleep.
         public Func<bool> IsSleepBlocked { get; set; }

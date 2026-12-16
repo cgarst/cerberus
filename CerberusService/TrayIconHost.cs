@@ -18,6 +18,7 @@ namespace RoomAgent
 
         private int _port;
         private readonly string _configPath;
+        private readonly bool _underService;
         private readonly AgentConfig _config;
         private readonly RoomController _controller;
         private readonly ILogger _logger;
@@ -33,10 +34,11 @@ namespace RoomAgent
         private string _lastNotifiedUpdateVersion;
         private bool _disposed;
 
-        public TrayIconHost(int port, string configPath, AgentConfig config, RoomController controller, ILogger logger, UpdateService updateService = null)
+        public TrayIconHost(int port, string configPath, AgentConfig config, RoomController controller, ILogger logger, UpdateService updateService = null, bool underService = false)
         {
             _port = port;
             _configPath = configPath;
+            _underService = underService;
             _config = config;
             _controller = controller;
             _logger = logger;
@@ -189,7 +191,11 @@ namespace RoomAgent
                         MessageBoxIcon.Error);
                 }
             };
-            menu.Items.Add(startupItem);
+            // Under the service, the installer's choice applies to every account.
+            if (!_underService)
+            {
+                menu.Items.Add(startupItem);
+            }
 
             if (_updateService != null)
             {
@@ -365,6 +371,25 @@ namespace RoomAgent
 
         private void OpenSetupUi()
         {
+            // Settings are shared by every account, so changing them needs an administrator.
+            if (_underService)
+            {
+                try
+                {
+                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath, "--setup")
+                    {
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    };
+                    System.Diagnostics.Process.Start(psi);
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    _logger.Warn("Setup was not opened: " + ex.Message);
+                }
+                return;
+            }
+
             try
             {
                 if (_setupWindow == null)

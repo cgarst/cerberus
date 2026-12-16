@@ -216,6 +216,8 @@ namespace RoomAgent.Tests
             Run("GpuSelectorFollowsGameProcess", TestGpuSelectorFollowsGameProcess);
             Run("GpuSelectorFollowsBusiestWithoutFlicker", TestGpuSelectorFollowsBusiestWithoutFlicker);
             Run("LivingRoomTransitionOrder", TestLivingRoomTransitionOrder);
+            Run("SecretsAreKeptOutOfSharedSettings", TestSecretsAreKeptOutOfSharedSettings);
+            Run("ServiceForwardsToSignedInApp", TestServiceForwardsToSignedInApp);
             Run("WindowsUpdateInstallContinuesPastFailure", TestWindowsUpdateInstallContinuesPastFailure);
             Run("OfficeTransitionOrder", TestOfficeTransitionOrder);
             Run("WakeGuardRevertsWithoutApi", TestWakeGuardRevertsWithoutApi);
@@ -330,6 +332,122 @@ namespace RoomAgent.Tests
             Assert(snapshot.Message == "Installed 1 of 2 updates.", "Unexpected message: " + snapshot.Message);
             Assert(snapshot.Error != null && snapshot.Error.Contains("boom"), "Expected the failure reason");
             Assert(snapshot.RebootRequired, "Expected restart required");
+        }
+
+        private static int FreePort()
+        {
+            System.Net.Sockets.TcpListener probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            return port;
+        }
+
+        private static void TestSecretsAreKeptOutOfSharedSettings()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cerberus-auth-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                string path = System.IO.Path.Combine(dir, "config.json");
+                AgentConfig config = CreateTestConfig();
+                AuthService.SetPassword(config, "secret");
+                config.Save(path);
+                System.IO.File.WriteAllText(AgentConfig.AuthPathFor(path), "{}");
+                config.Save(path);
+
+                Assert(!System.IO.File.ReadAllText(path).Contains(config.AuthPasswordHash), "Hash left in config.json");
+                Assert(AuthService.VerifyPassword(AgentConfig.Load(path), "secret"), "Password not read back from auth.json");
+            }
+            finally
+            {
+                System.IO.Directory.Delete(dir, true);
+            }
+        }
+
+        // The service side and a signed-in app, over a real pipe and real HTTP on localhost.
+        private static void TestServiceForwardsToSignedInApp()
+        {
+            FakeLogger logger = new FakeLogger();
+            System.Security.Principal.SecurityIdentifier self = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+            string pipe = "CerberusTest." + Guid.NewGuid().ToString("N");
+            uint session = (uint)System.Diagnostics.Process.GetCurrentProcess().SessionId;
+
+            AgentConfig serviceConfig = CreateTestConfig();
+            AuthService.SetPassword(serviceConfig, "secret");
+            AgentConfig appConfig = CreateTestConfig();
+            FakeSystemActions servicePower = new FakeSystemActions();
+            FakeSystemActions appActions = new FakeSystemActions();
+            WindowsUpdateService updates = new WindowsUpdateService(logger, new FakeWindowsUpdateClient());
+            string savedMode = null;
+
+            using (AgentRegistry registry = new AgentRegistry(logger, pipe, () => session))
+            using (RoomController controller = new RoomController(appConfig, appActions, new FakeIdleMonitor(), logger))
+            using (HttpServer service = new HttpServer(serviceConfig, null, logger, null, null, updates))
+            using (HttpServer app = new HttpServer(appConfig, controller, logger))
+            using (System.Net.Http.HttpClient http = new System.Net.Http.HttpClient())
+            {
+                registry.ConsoleModeChanged = (profile, mode) => savedMode = profile + "=" + mode;
+                registry.Start();
+                int servicePort = FreePort();
+                service.ListenPrefix = "http://localhost:" + servicePort + "/";
+                service.Gateway = new ServiceGateway(serviceConfig, registry, servicePower, updates, logger);
+                service.Start();
+                string url = "http://localhost:" + servicePort;
+
+                Func<System.Net.Http.HttpMethod, string, string, System.Net.Http.HttpResponseMessage> send = (method, path, token) =>
+                {
+                    System.Net.Http.HttpRequestMessage request = new System.Net.Http.HttpRequestMessage(method, url + path);
+                    if (token != null) request.Headers.Add("Authorization", "Bearer " + token);
+                    return http.SendAsync(request).GetAwaiter().GetResult();
+                };
+                Func<System.Net.Http.HttpResponseMessage, string> text = r => r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                System.Net.Http.HttpMethod get = System.Net.Http.HttpMethod.Get;
+                System.Net.Http.HttpMethod post = System.Net.Http.HttpMethod.Post;
+                string bearer = AuthService.IssueToken(serviceConfig);
+
+                Assert((int)send(get, "/api/health", null).StatusCode == 401, "Expected a token to be required");
+                Assert(text(send(get, "/api/health", bearer)).Contains("\"signedOut\":true"), "Expected signed-out health");
+                Assert((int)send(get, "/api/windows", bearer).StatusCode == 409, "Expected 409 with nobody signed in");
+
+                int appPort = FreePort();
+                app.ListenPrefix = "http://localhost:" + appPort + "/";
+                app.InternalSecret = "internal";
+                app.Start();
+                Assert((int)send(get, "/api/health", bearer).StatusCode == 200, "Service stopped answering");
+                Assert((int)http.GetAsync("http://localhost:" + appPort + "/api/health").GetAwaiter().GetResult().StatusCode == 403,
+                    "Expected the app to refuse callers without the secret");
+
+                using (AgentLink link = new AgentLink(appPort, "internal", logger, pipe, self))
+                {
+                    link.Start();
+                    Assert(SpinWait.SpinUntil(() => registry.Active != null, 8000), "App did not register");
+
+                    string health = text(send(get, "/api/health", bearer));
+                    Assert(!health.Contains("signedOut") && health.Contains("\"authEnabled\":true"), "Unexpected health: " + health);
+                    Assert((int)send(get, "/api/profiles", bearer).StatusCode == 200, "Expected profiles from the app");
+
+                    link.SaveConsoleMode("office", "off");
+                    Assert(SpinWait.SpinUntil(() => savedMode == "office=off", 5000), "Console mode was not passed to the service");
+
+                    registry.SetBusy(true);
+                    Assert(SpinWait.SpinUntil(() => link.Busy, 5000), "App did not learn that updates are installing");
+
+                    Assert((int)send(post, "/api/restart", bearer).StatusCode == 200, "Expected restart to be accepted");
+                    Assert(SpinWait.SpinUntil(() => appActions.Calls.Contains("restart"), 5000), "Expected the app to restart");
+                    Assert(!servicePower.Calls.Contains("restart"), "The service must not restart as well");
+
+                    using (System.Net.WebSockets.ClientWebSocket socket = new System.Net.WebSockets.ClientWebSocket())
+                    {
+                        socket.ConnectAsync(new Uri("ws://localhost:" + servicePort + "/api/input/ws?token=" + bearer), CancellationToken.None).GetAwaiter().GetResult();
+                        socket.CloseOutputAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).GetAwaiter().GetResult();
+                    }
+                }
+
+                Assert(SpinWait.SpinUntil(() => registry.Active == null, 8000), "App was not removed after disconnecting");
+                Assert((int)send(post, "/api/sleep", bearer).StatusCode == 200, "Expected sleep with nobody signed in");
+                Assert(SpinWait.SpinUntil(() => servicePower.Calls.Contains("sleep"), 5000), "Expected the service to sleep the PC");
+            }
         }
 
         private static void Assert(bool condition, string message)

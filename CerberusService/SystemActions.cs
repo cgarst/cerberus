@@ -165,7 +165,12 @@ namespace RoomAgent
                 Directory.CreateDirectory(directory);
                 // Earlier versions kept these beside the executable.
                 string oldPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, fileName);
-                if (!File.Exists(path) && File.Exists(oldPath))
+                bool isSystem;
+                using (System.Security.Principal.WindowsIdentity identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+                {
+                    isSystem = identity.IsSystem;
+                }
+                if (!isSystem && !File.Exists(path) && File.Exists(oldPath))
                 {
                     File.Move(oldPath, path);
                 }

@@ -265,6 +265,8 @@ export default function HomeScreen() {
 
   const heroTitle = !vm.pcOnline
     ? 'Offline'
+    : vm.health?.signedOut
+    ? 'Signed Out'
     : vm.health?.metrics?.frameAppName || 'Ready';
 
   return (

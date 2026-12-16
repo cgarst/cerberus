@@ -78,6 +78,7 @@ export interface HealthResponse {
   streamingReason?: string | null;
   idleSeconds?: number | null;
   locked?: boolean | null;
+  signedOut?: boolean | null;
   windowsUpdateSupported?: boolean | null;
   officeAvailable?: boolean | null;
   livingRoomAvailable?: boolean | null;

@@ -86,7 +86,9 @@ Before you install Cerberus, make sure you have:
 
 To install and run Cerberus:
 
-1. Download and run `CerberusServiceSetup-*-win-x64.exe` from [Releases](https://github.com/cgarst/cerberus/releases). The installer places the service in `Program Files\CerberusService`, stores `config.json` and `logs\` in `C:\ProgramData\CerberusService\`, and sets up the Windows Firewall rule, HTTP URL ACL, and optional logon autostart task.
+1. Download and run `CerberusServiceSetup-*-win-x64.exe` from [Releases](https://github.com/cgarst/cerberus/releases). The installer places the service in `Program Files\CerberusService`, stores `config.json` in `C:\ProgramData\CerberusService\`, and sets up the Windows Firewall rule, a Windows service, and optionally starting the tray app for every account at logon.
+
+   The service answers your phone from boot, so power controls and Windows Update work with nobody signed in. Profiles, windows, shortcuts and telemetry come from the tray app of whoever is on screen, and it runs with that account's normal rights: remote mouse and keyboard cannot type into programs running as administrator. Settings are shared by all accounts, and changing them on the PC asks for an administrator.
 2. Open **Setup & Profiles** from the Cerberus tray icon to configure your monitors and audio devices.
 3. *(Optional)* Install the mobile app on Android (`Cerberus-*-android.apk` or via [Obtainium](https://obtainium.imranr.dev/): [add Cerberus](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/cgarst/cerberus)) or iOS (`Cerberus-*-ios-unsigned.ipa` / SideStore) for Wake-on-LAN and native app access, or open `http://<pc-name>:8090` in any browser.
 

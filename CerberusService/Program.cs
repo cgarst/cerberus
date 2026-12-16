@@ -1,6 +1,12 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.ServiceProcess;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -78,7 +84,7 @@ namespace RoomAgent
             AgentConfig config;
             try
             {
-                config = LoadOrCreateConfig(configPath, configureMode && !explicitConfig);
+                config = LoadOrCreateConfig(configPath, configureMode);
             }
             catch
             {
@@ -100,6 +106,17 @@ namespace RoomAgent
                     return 0;
                 }
 
+                // Constructing this moves window state left by earlier versions into the user's
+                // folder, which needs these elevated rights. An update run by the service is
+                // not any user, so it leaves the files alone.
+                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                {
+                    if (!identity.IsSystem)
+                    {
+                        _ = new WindowsSystemActions(config, logger);
+                    }
+                }
+
                 string exePath = Environment.ProcessPath ?? System.Windows.Forms.Application.ExecutablePath;
                 StartupTaskManager.ConfigureSystem(config.Port, autostart, exePath, configDir, logger);
                 return 0;
@@ -115,6 +132,98 @@ namespace RoomAgent
             }
         }
 
+        private static bool IsElevated()
+        {
+            using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+            {
+                return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            }
+        }
+
+        private static int RelaunchElevated(string[] args)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo(Environment.ProcessPath)
+            {
+                UseShellExecute = true,
+                Verb = "runas"
+            };
+            foreach (string arg in args)
+            {
+                psi.ArgumentList.Add(arg);
+            }
+            try
+            {
+                Process.Start(psi);
+                return 0;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // The administrator prompt was declined.
+                return 1;
+            }
+        }
+
+        // The settings window, for an administrator. It saves the files the service watches.
+        private static int RunSetup(string configPath)
+        {
+            AgentConfig config = LoadOrCreateConfig(configPath, false);
+            config.ConfigPath = configPath;
+            FileLogger logger = new FileLogger(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath)), "logs"), false);
+            WindowsSystemActions actions = new WindowsSystemActions(config, logger);
+            using (RoomController controller = new RoomController(config, actions, new WindowsIdleMonitor(),
+                new XboxReceiverControllerMonitor(config.XboxReceiverDevicePrefixes), logger))
+            {
+                Application app = new Application
+                {
+                    ShutdownMode = ShutdownMode.OnMainWindowClose,
+                    ThemeMode = ThemeMode.System
+                };
+                SetupWindow window = new SetupWindow(config, controller, logger);
+                app.MainWindow = window;
+                window.Show();
+                app.Run();
+            }
+            return 0;
+        }
+
+        private static int FreeLoopbackPort()
+        {
+            TcpListener probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            return port;
+        }
+
+        // Listens on loopback only and tells the service where, with a secret for calling back.
+        private static AgentLink ConnectToService(AgentConfig config, string configPath, HttpServer server,
+            RoomController controller, ILogger logger)
+        {
+            int port = FreeLoopbackPort();
+            string secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            server.ListenPrefix = "http://localhost:" + port + "/";
+            server.InternalSecret = secret;
+
+            AgentLink link = new AgentLink(port, secret, logger);
+            link.ConfigChanged = () =>
+            {
+                try
+                {
+                    controller.ReloadConfigAsync(AgentConfig.Load(configPath), File.ReadAllText(configPath), save: false).GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    logger.Warn("Could not reload the configuration: " + ex.Message);
+                }
+            };
+            controller.PersistConsoleEnvironmentMode = link.SaveConsoleMode;
+            controller.IsSleepBlocked = () => link.Busy;
+            return link;
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern uint WTSGetActiveConsoleSessionId();
+
         [STAThread]
         private static int Main(string[] args)
         {
@@ -125,6 +234,8 @@ namespace RoomAgent
             bool unconfigureMode = false;
             bool autostart = false;
             bool demoSetupMode = false;
+            bool serviceMode = false;
+            bool setupMode = false;
             string configPath = ResolveDefaultConfigPath();
 
             for (int i = 0; i < args.Length; i++)
@@ -145,6 +256,14 @@ namespace RoomAgent
                 {
                     autostart = true;
                 }
+                else if (string.Equals(args[i], "--service", StringComparison.OrdinalIgnoreCase))
+                {
+                    serviceMode = true;
+                }
+                else if (string.Equals(args[i], "--setup", StringComparison.OrdinalIgnoreCase))
+                {
+                    setupMode = true;
+                }
                 else if (string.Equals(args[i], "--demo-setup", StringComparison.OrdinalIgnoreCase))
                 {
                     demoSetupMode = true;
@@ -156,8 +275,18 @@ namespace RoomAgent
                 }
             }
 
+            if (serviceMode)
+            {
+                ServiceBase.Run(new ServiceHost(configPath));
+                return 0;
+            }
+
             if (configureMode || unconfigureMode)
             {
+                if (!IsElevated())
+                {
+                    return RelaunchElevated(args);
+                }
                 return RunSetupCommand(configureMode, unconfigureMode, autostart, explicitConfig, configPath, consoleMode);
             }
 
@@ -193,6 +322,18 @@ namespace RoomAgent
                 return 0;
             }
 
+            // With the service installed this app runs with the user's normal rights. Without
+            // it (the standalone exe) it serves the network itself, which needs elevation.
+            bool underService = ServiceHost.IsInstalled();
+            if ((setupMode || !underService) && !IsElevated())
+            {
+                return RelaunchElevated(args);
+            }
+            if (setupMode)
+            {
+                return RunSetup(configPath);
+            }
+
             bool createdNew;
             using (Mutex singleInstance = new Mutex(true, "Local\\CerberusServiceSingleInstanceMutex", out createdNew))
             {
@@ -204,7 +345,7 @@ namespace RoomAgent
                 AgentConfig config;
                 try
                 {
-                    config = LoadOrCreateConfig(configPath, !explicitConfig);
+                    config = LoadOrCreateConfig(configPath, !explicitConfig && !underService);
                 }
                 catch (Exception ex)
                 {
@@ -219,6 +360,12 @@ namespace RoomAgent
                 string logDir = Path.IsPathRooted(config.LogDirectory)
                     ? config.LogDirectory
                     : Path.Combine(configDir, config.LogDirectory);
+
+                if (underService)
+                {
+                    // Each user logs to their own folder; the shared one is the service's.
+                    logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CerberusService", "logs");
+                }
 
                 FileLogger logger = new FileLogger(logDir, consoleMode);
                 logger.Info("CerberusService starting...");
@@ -242,7 +389,8 @@ namespace RoomAgent
                 using (RoomController controller = new RoomController(config, actions, idleMonitor, controllerMonitor, logger))
                 using (UpdateService updateService = new UpdateService(config, logger, requestShutdown))
                 using (HttpServer server = new HttpServer(config, controller, logger, systemMonitor, updateService))
-                using (TrayIconHost trayIcon = new TrayIconHost(config.Port, configPath, config, controller, logger, updateService))
+                using (TrayIconHost trayIcon = new TrayIconHost(config.Port, configPath, config, controller, logger, updateService, underService))
+                using (AgentLink link = underService ? ConnectToService(config, configPath, server, controller, logger) : null)
                 {
                     PowerModeChangedEventHandler powerHandler = delegate(object sender, PowerModeChangedEventArgs e)
                     {
@@ -277,6 +425,9 @@ namespace RoomAgent
 
                     SystemEvents.SessionEnding += sessionEndingHandler;
 
+                    int ownSession = Process.GetCurrentProcess().SessionId;
+                    Func<bool> onScreen = () => !underService || ownSession == (int)WTSGetActiveConsoleSessionId();
+
                     CancellationTokenSource idleCts = new CancellationTokenSource();
                     Task.Run(async () =>
                     {
@@ -285,6 +436,7 @@ namespace RoomAgent
                             try
                             {
                                 await Task.Delay(TimeSpan.FromSeconds(15), idleCts.Token).ConfigureAwait(false);
+                                if (!onScreen()) continue;
                                 await controller.CheckIdleAsync().ConfigureAwait(false);
                             }
                             catch (TaskCanceledException)
@@ -314,6 +466,7 @@ namespace RoomAgent
                             try
                             {
                                 await Task.Delay(pollMs, idleCts.Token).ConfigureAwait(false);
+                                if (!onScreen()) continue;
                                 await controller.CheckStreamingStateAsync().ConfigureAwait(false);
                                 await controller.CheckControllerTriggerAsync().ConfigureAwait(false);
                             }
@@ -341,6 +494,7 @@ namespace RoomAgent
                         };
 
                         server.Start();
+                        link?.Start();
                         Task.Run(async () =>
                         {
                             try

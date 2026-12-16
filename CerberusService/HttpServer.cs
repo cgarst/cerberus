@@ -35,6 +35,13 @@ namespace RoomAgent
         private CancellationTokenSource _cts;
         private bool _disposed;
 
+        // Service mode: forwards to the signed-in user's app.
+        internal ServiceGateway Gateway { get; set; }
+        // App mode: only the service, which holds this secret, may call.
+        internal string InternalSecret { get; set; }
+        // Overrides the default of every interface on the configured port.
+        internal string ListenPrefix { get; set; }
+
         public HttpServer(AgentConfig config, RoomController controller, ILogger logger, ISystemMonitor systemMonitor = null, UpdateService updateService = null, WindowsUpdateService windowsUpdate = null)
         {
             _windowsUpdate = windowsUpdate ?? new WindowsUpdateService(logger);
@@ -66,12 +73,21 @@ namespace RoomAgent
             _cts = new CancellationTokenSource();
             _listener = new HttpListener();
             _listeningPort = _config.Port;
-            _listener.Prefixes.Add(string.Format("http://+:{0}/", _listeningPort));
+            _listener.Prefixes.Add(ListenPrefix ?? string.Format("http://+:{0}/", _listeningPort));
             _listener.Start();
             _logger.Info(string.Format("HTTP server listening on port {0}", _listeningPort));
             HttpListener listener = _listener;
             CancellationToken token = _cts.Token;
             Task.Run(() => AcceptLoopAsync(listener, token));
+        }
+
+        internal void Restart()
+        {
+            lock (_listenerLock)
+            {
+                StopListenerLocked();
+                StartListenerLocked();
+            }
         }
 
         private void StopListenerLocked()
@@ -99,6 +115,12 @@ namespace RoomAgent
 
         private void OnConfigReloaded(object sender, EventArgs e)
         {
+            // Under the service, the app listens on its own loopback port.
+            if (InternalSecret != null)
+            {
+                return;
+            }
+
             int targetPort = _config.Port;
             lock (_listenerLock)
             {
@@ -169,6 +191,13 @@ namespace RoomAgent
                 string path = rawPath.TrimEnd('/').ToLowerInvariant();
                 if (string.IsNullOrEmpty(path)) path = "/";
 
+                bool fromService = InternalSecret != null;
+                if (fromService && !string.Equals(req.Headers[ServiceGateway.SecretHeader], InternalSecret, StringComparison.Ordinal))
+                {
+                    WriteJson(res, 403, "{\"error\":\"forbidden\"}");
+                    return;
+                }
+
                 if (method == "GET" && path == "/api/auth/status")
                 {
                     WriteJson(res, 200, JsonSerializer.Serialize(new Dictionary<string, object>
@@ -227,22 +256,25 @@ namespace RoomAgent
 
                 if (method == "GET" && path == "/api/input/ws")
                 {
-                    if (!AuthService.IsAuthEnabled(_config))
+                    if (!fromService)
                     {
-                        WriteJson(res, 403, "{\"error\":\"auth_required_for_remote_input\"}");
-                        return;
-                    }
+                        if (!AuthService.IsAuthEnabled(_config))
+                        {
+                            WriteJson(res, 403, "{\"error\":\"auth_required_for_remote_input\"}");
+                            return;
+                        }
 
-                    string wsToken = ExtractBearerToken(req.Headers["Authorization"]);
-                    if (string.IsNullOrWhiteSpace(wsToken))
-                    {
-                        wsToken = req.QueryString["token"] ?? "";
-                    }
-                    if (!AuthService.VerifyToken(_config, wsToken))
-                    {
-                        res.Headers["WWW-Authenticate"] = "Bearer";
-                        WriteJson(res, 401, "{\"error\":\"unauthorized\"}");
-                        return;
+                        string wsToken = ExtractBearerToken(req.Headers["Authorization"]);
+                        if (string.IsNullOrWhiteSpace(wsToken))
+                        {
+                            wsToken = req.QueryString["token"] ?? "";
+                        }
+                        if (!AuthService.VerifyToken(_config, wsToken))
+                        {
+                            res.Headers["WWW-Authenticate"] = "Bearer";
+                            WriteJson(res, 401, "{\"error\":\"unauthorized\"}");
+                            return;
+                        }
                     }
 
                     if (!req.IsWebSocketRequest)
@@ -251,11 +283,17 @@ namespace RoomAgent
                         return;
                     }
 
+                    if (Gateway != null)
+                    {
+                        await Gateway.RelayInputAsync(ctx, _cts != null ? _cts.Token : CancellationToken.None).ConfigureAwait(false);
+                        return;
+                    }
+
                     await HandleRemoteInputWebSocketAsync(ctx).ConfigureAwait(false);
                     return;
                 }
 
-                if (path.StartsWith("/api/", StringComparison.Ordinal) && AuthService.IsAuthEnabled(_config))
+                if (!fromService && path.StartsWith("/api/", StringComparison.Ordinal) && AuthService.IsAuthEnabled(_config))
                 {
                     string bearerToken = ExtractBearerToken(req.Headers["Authorization"]);
                     if (!AuthService.VerifyToken(_config, bearerToken))
@@ -264,6 +302,11 @@ namespace RoomAgent
                         WriteJson(res, 401, "{\"error\":\"unauthorized\"}");
                         return;
                     }
+                }
+
+                if (Gateway != null && await Gateway.TryHandleAsync(ctx, method, path).ConfigureAwait(false))
+                {
+                    return;
                 }
 
                 if (method == "GET" && (path == "/" || path == "/index.html"))
@@ -772,7 +815,7 @@ namespace RoomAgent
 
                 if (path == "/api/windows-update" || path.StartsWith("/api/windows-update/") || path == "/api/restart")
                 {
-                    if (!AuthService.IsAuthEnabled(_config))
+                    if (!fromService && !AuthService.IsAuthEnabled(_config))
                     {
                         WriteJson(res, 403, "{\"error\":\"auth_required_for_windows_update\"}");
                         return;
