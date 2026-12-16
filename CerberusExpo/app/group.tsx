@@ -1,0 +1,361 @@
+import React, { useState } from 'react';
+import {
+  Alert,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Redirect, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
+import { getServerLabel, ServerProfile } from '../src/state/storage';
+import {
+  canRun,
+  GroupAction,
+  PCStatus,
+  useGroupPCs,
+} from '../src/state/useGroupPCs';
+import { usePCRemote } from '../src/state/usePCRemote';
+import { Colors, Radii } from '../src/theme';
+import { triggerHaptic } from '../src/utils/haptics';
+
+interface ActionSpec {
+  id: GroupAction;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  /** Asked before running; omitted for harmless actions. */
+  confirm?: { title: string; body: string };
+}
+
+const POWER_ACTIONS: ActionSpec[] = [
+  { id: 'wake', label: 'WAKE', icon: 'power', color: Colors.steamGreenBright },
+  {
+    id: 'lock',
+    label: 'LOCK',
+    icon: 'lock-closed',
+    color: Colors.text,
+    confirm: { title: 'Lock', body: 'Unlocking has to be done at the PC.' },
+  },
+  {
+    id: 'sleep',
+    label: 'SLEEP',
+    icon: 'moon',
+    color: Colors.orange,
+    confirm: {
+      title: 'Sleep',
+      body: 'Each PC reverts to its default profile first.',
+    },
+  },
+  {
+    id: 'shutdown',
+    label: 'SHUT DOWN',
+    icon: 'power',
+    color: Colors.red,
+    confirm: {
+      title: 'Shut down',
+      body: 'Each PC reverts to its default profile first.',
+    },
+  },
+];
+
+const UPDATE_ACTIONS: ActionSpec[] = [
+  { id: 'checkUpdates', label: 'CHECK', icon: 'search', color: Colors.text },
+  {
+    id: 'installUpdates',
+    label: 'INSTALL',
+    icon: 'download-outline',
+    color: Colors.steamBlue,
+    confirm: {
+      title: 'Install updates on',
+      body: 'Sleep and shutdown are unavailable until the install finishes.',
+    },
+  },
+  {
+    id: 'restart',
+    label: 'RESTART',
+    icon: 'refresh',
+    color: Colors.orange,
+    confirm: {
+      title: 'Restart',
+      body: 'Unsaved work may stop the restart. Cerberus comes back only after Windows signs you in.',
+    },
+  },
+];
+
+function describe(server: ServerProfile, pc: PCStatus) {
+  if (pc.wakeDeadline) return { text: 'Waking…', color: Colors.orange };
+  switch (pc.connection) {
+    case 'checking':
+      return { text: 'Checking…', color: Colors.textSecondary };
+    case 'offline':
+      return !server.pcMac.trim()
+        ? { text: 'Offline · no MAC address saved', color: Colors.textMuted }
+        : { text: 'Offline', color: Colors.textMuted };
+    case 'signin':
+      return { text: 'Sign-in required', color: Colors.orange };
+    case 'error':
+      return { text: 'Error', color: Colors.red };
+    case 'online': {
+      const state = pc.health?.signedOut
+        ? 'Signed Out'
+        : pc.health?.streamingActive
+        ? 'Streaming'
+        : pc.health?.metrics?.frameAppName ||
+          pc.health?.activeProfileName ||
+          'Online';
+      return { text: state, color: Colors.steamGreenBright };
+    }
+  }
+}
+
+function describeUpdate(pc: PCStatus): string | null {
+  if (pc.connection !== 'online' || !pc.health) return null;
+  if (!pc.health.authEnabled) {
+    return 'Set a password in Setup on this PC to manage Windows Update.';
+  }
+  const status = pc.update;
+  if (!status) return null;
+  if (status.state === 'checking') return 'Checking for updates…';
+  if (status.state !== 'idle') {
+    const verb = status.state === 'installing' ? 'Installing' : 'Downloading';
+    return status.total
+      ? `${verb} update ${status.current} of ${status.total}…`
+      : 'Checking for updates…';
+  }
+  if (status.error) return `Windows Update: ${status.error}`;
+  if (status.rebootRequired) return 'Restart required to finish updates';
+  const count = status.updates.length;
+  if (count) return `${count} update${count === 1 ? '' : 's'} available`;
+  return status.lastCheckedUtc ? 'Windows is up to date' : 'Updates not checked';
+}
+
+/** Managing several PCs is for the mobile apps only. */
+export default function GroupRoute() {
+  return Platform.OS === 'web' ? <Redirect href="/" /> : <GroupScreen />;
+}
+
+function GroupScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { selectServer } = usePCRemote();
+  const { servers, getStatus, run } = useGroupPCs();
+  // PCs are selected unless unchecked, so newly added ones are included.
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const selected = servers.filter((s) => !excluded.includes(s.id));
+  const allSelected = selected.length === servers.length;
+
+  const request = (action: ActionSpec, targets: ServerProfile[]) => {
+    const ids = targets.map((s) => s.id);
+    triggerHaptic(action.confirm ? 'warning' : 'medium');
+    if (!action.confirm) {
+      run(action.id, ids);
+      return;
+    }
+
+    const who =
+      targets.length === 1
+        ? getServerLabel(targets[0])
+        : `${targets.length} PCs`;
+    const title = `${action.confirm.title} ${who}?`;
+    const names =
+      targets.length === 1
+        ? ''
+        : `${targets.map(getServerLabel).join(', ')}\n\n`;
+    const body = `${names}${action.confirm.body}`;
+    Alert.alert(title, body, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: action.label,
+        style: 'destructive',
+        onPress: () => run(action.id, ids),
+      },
+    ]);
+  };
+
+  const buttons = (
+    actions: ActionSpec[],
+    targets: ServerProfile[],
+    counted: boolean
+  ) => (
+    <View style={styles.actions}>
+      {actions.map((action) => {
+        const eligible = targets.filter((s) =>
+          canRun(action.id, s, getStatus(s.id))
+        );
+        const disabled = eligible.length === 0;
+        return (
+          <SteamPressable
+            key={action.id}
+            onPress={() => request(action, eligible)}
+            disabled={disabled}
+            accessibilityRole="button"
+            style={[styles.button, disabled && styles.disabled]}
+          >
+            <Ionicons name={action.icon} size={14} color={action.color} />
+            <Text style={[styles.buttonText, { color: action.color }]}>
+              {counted && !disabled
+                ? `${action.label} (${eligible.length})`
+                : action.label}
+            </Text>
+          </SteamPressable>
+        );
+      })}
+    </View>
+  );
+
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingBottom: 14 + insets.bottom,
+          paddingLeft: 14 + insets.left,
+          paddingRight: 14 + insets.right,
+        },
+      ]}
+    >
+      <SteamSurface featured>
+        <View style={styles.card}>
+          <View style={styles.header}>
+            <Text style={styles.title}>
+              {selected.length} of {servers.length} selected
+            </Text>
+            <SteamPressable
+              onPress={() => {
+                triggerHaptic('light');
+                setExcluded(allSelected ? servers.map((s) => s.id) : []);
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+            >
+              <Text style={styles.link}>
+                {allSelected ? 'Select none' : 'Select all'}
+              </Text>
+            </SteamPressable>
+          </View>
+          {buttons(POWER_ACTIONS, selected, true)}
+          <Text style={styles.sectionHeader}>WINDOWS UPDATE</Text>
+          {buttons(UPDATE_ACTIONS, selected, true)}
+        </View>
+      </SteamSurface>
+
+      {servers.map((server) => {
+        const pc = getStatus(server.id);
+        const checked = !excluded.includes(server.id);
+        const state = describe(server, pc);
+        const update = describeUpdate(pc);
+        return (
+          <SteamSurface key={server.id}>
+            <View style={styles.card}>
+              <View style={styles.header}>
+                <SteamPressable
+                  onPress={() => {
+                    triggerHaptic('light');
+                    setExcluded((prev) =>
+                      checked
+                        ? [...prev, server.id]
+                        : prev.filter((id) => id !== server.id)
+                    );
+                  }}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
+                  style={styles.identity}
+                >
+                  <Ionicons
+                    name={checked ? 'checkbox' : 'square-outline'}
+                    size={20}
+                    color={checked ? Colors.steamBlue : Colors.textSecondary}
+                  />
+                  <View style={styles.flexOne}>
+                    <Text style={styles.title} numberOfLines={1}>
+                      {getServerLabel(server)}
+                    </Text>
+                    <Text
+                      style={[styles.detail, { color: state.color }]}
+                      numberOfLines={1}
+                    >
+                      {state.text}
+                    </Text>
+                  </View>
+                </SteamPressable>
+                <SteamPressable
+                  onPress={() => {
+                    triggerHaptic('light');
+                    selectServer(server.id);
+                    router.back();
+                  }}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.link}>Open</Text>
+                </SteamPressable>
+              </View>
+
+              {buttons(POWER_ACTIONS, [server], false)}
+              {update ? <Text style={styles.detail}>{update}</Text> : null}
+              {pc.update ? buttons(UPDATE_ACTIONS, [server], false) : null}
+              {pc.notice ? <Text style={styles.detail}>{pc.notice}</Text> : null}
+              {pc.error ? <Text style={styles.error}>{pc.error}</Text> : null}
+            </View>
+          </SteamSurface>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: {
+    gap: 10,
+    paddingTop: 14,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
+  card: { padding: 14, gap: 10 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  identity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  flexOne: { flex: 1 },
+  title: { fontSize: 15, fontWeight: '700', color: Colors.textBright },
+  detail: { fontSize: 12, color: Colors.textSecondary },
+  error: { fontSize: 12, color: Colors.red },
+  link: { fontSize: 13, fontWeight: '600', color: Colors.steamBlue },
+  sectionHeader: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0.9,
+  },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  button: {
+    flexGrow: 1,
+    flexBasis: 'auto',
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 10,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  buttonText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6 },
+  disabled: { opacity: 0.4 },
+});

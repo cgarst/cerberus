@@ -44,6 +44,10 @@ export default function HomeScreen() {
   const isDesktop = width >= 1024;
   const isXL = width >= 1200;
   const [refreshing, setRefreshing] = useState(false);
+  const canManagePCs =
+    Platform.OS !== 'web' &&
+    !vm.isDemoMode &&
+    vm.servers.filter((s) => s.pcHost.trim()).length > 1;
 
   const runningGameName = vm.pcOnline ? vm.health?.metrics?.frameAppName : null;
   const backendHeroUrl = vm.pcOnline
@@ -461,6 +465,27 @@ export default function HomeScreen() {
               </SteamPressable>
             ) : null}
           </View>
+        ) : null}
+
+        {canManagePCs ? (
+          <SteamPressable
+            onPress={() => {
+              triggerHaptic('light');
+              router.push('/group');
+            }}
+            accessibilityRole="button"
+          >
+            <SteamSurface>
+              <View style={styles.updateRow}>
+                <Ionicons
+                  name="layers-outline"
+                  size={17}
+                  color={Colors.steamBlue}
+                />
+                <Text style={styles.navTileTitle}>Manage PCs</Text>
+              </View>
+            </SteamSurface>
+          </SteamPressable>
         ) : null}
 
         {vm.wakeInProgress ? (
