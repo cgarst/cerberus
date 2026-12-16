@@ -148,9 +148,33 @@ namespace RoomAgent
             : this(
                 config,
                 logger,
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "console-environment-state.json"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wallpaper-history.json"))
+                UserStatePath("console-environment-state.json", logger),
+                UserStatePath("wallpaper-history.json", logger))
         {
+        }
+
+        // Window positions and wallpapers belong to one Windows account, and standard
+        // accounts cannot write next to the installed executable.
+        private static string UserStatePath(string fileName, ILogger logger)
+        {
+            string directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CerberusService");
+            string path = Path.Combine(directory, fileName);
+            try
+            {
+                Directory.CreateDirectory(directory);
+                // Earlier versions kept these beside the executable.
+                string oldPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, fileName);
+                if (!File.Exists(path) && File.Exists(oldPath))
+                {
+                    File.Move(oldPath, path);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.Warn("Could not prepare " + path + ": " + ex.Message);
+            }
+            return path;
         }
 
         public WindowsSystemActions(AgentConfig config, ILogger logger, string stateFilePath, string wallpaperHistoryFilePath = null)
