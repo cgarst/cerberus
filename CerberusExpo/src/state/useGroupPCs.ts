@@ -157,7 +157,12 @@ export function useGroupPCs() {
             update = statusesRef.current[id]?.update ?? null;
           }
         }
-        patch(id, { update });
+        // "Update ... started" is out of date once the PC is idle again.
+        const notice = statusesRef.current[id]?.notice;
+        const finished =
+          update?.state === 'idle' &&
+          (notice === SENT.checkUpdates || notice === SENT.installUpdates);
+        patch(id, { update, ...(finished ? { notice: null } : null) });
       } catch (err) {
         const kind = err instanceof RoomAgentClientError ? err.kind : null;
         if (kind && kind !== 'unreachable') {

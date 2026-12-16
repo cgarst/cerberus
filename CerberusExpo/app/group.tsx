@@ -298,6 +298,12 @@ function GroupScreen() {
 
               {buttons(POWER_ACTIONS, [server], false)}
               {update ? <Text style={styles.detail}>{update}</Text> : null}
+              {pc.update?.updates.map((item) => (
+                <View key={item.id} style={styles.updateItem}>
+                  <Text style={styles.updateTitle}>{item.title}</Text>
+                  <Text style={styles.detail}>Up to {item.sizeMb} MB</Text>
+                </View>
+              ))}
               {pc.update ? buttons(UPDATE_ACTIONS, [server], false) : null}
               {pc.notice ? <Text style={styles.detail}>{pc.notice}</Text> : null}
               {pc.error ? <Text style={styles.error}>{pc.error}</Text> : null}
@@ -334,6 +340,15 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '700', color: Colors.textBright },
   detail: { fontSize: 12, color: Colors.textSecondary },
   error: { fontSize: 12, color: Colors.red },
+  updateItem: {
+    padding: 10,
+    gap: 2,
+    borderRadius: Radii.xs,
+    backgroundColor: Colors.sidebar,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  updateTitle: { fontSize: 13, color: Colors.text },
   link: { fontSize: 13, fontWeight: '600', color: Colors.steamBlue },
   sectionHeader: {
     fontSize: 11,

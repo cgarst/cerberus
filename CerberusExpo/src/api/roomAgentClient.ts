@@ -323,7 +323,10 @@ export class RoomAgentClient {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+    // The timeout covers the body too: a response that stalls after its headers
+    // would otherwise never settle, and pollers wait for each request to finish.
     let response: Response;
+    let rawText = '';
     try {
       response = await fetch(url, {
         method,
@@ -332,6 +335,7 @@ export class RoomAgentClient {
         cache: 'no-store',
         signal: controller.signal,
       });
+      if (response.status !== 401) rawText = await response.text();
     } catch (err) {
       const msg =
         err instanceof Error
@@ -348,7 +352,6 @@ export class RoomAgentClient {
       throw RoomAgentClientError.unauthorized();
     }
 
-    const rawText = await response.text();
     if (!response.ok) {
       let apiErrMsg = '';
       try {
