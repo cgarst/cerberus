@@ -43,6 +43,11 @@
                             ToolTip="Show QR code for DNS web address"
                             Click="QrDnsBtn_Click" />
                 </StackPanel>
+                <TextBlock x:Name="PublicNetworkWarningText"
+                           Visibility="Collapsed"
+                           Foreground="#D97706"
+                           TextWrapping="Wrap"
+                           Margin="0,6,12,0" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="RefreshBtn"

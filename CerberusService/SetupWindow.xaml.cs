@@ -65,6 +65,8 @@ namespace RoomAgent
             double maxInitialHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 24);
             MaxHeight = maxInitialHeight;
             Loaded += SetupWindow_Loaded;
+            // Rechecked on focus so the warning clears after changing it in Windows Settings.
+            Activated += delegate { UpdatePublicNetworkWarning(); };
             Closed += SetupWindow_Closed;
             if (_updateService != null)
             {
@@ -219,6 +221,16 @@ namespace RoomAgent
 
             WebAccessAddresses info = NetworkAddressHelper.GetWebAccessAddresses(port);
             HeaderDnsText.Text = info.PrimaryDnsUrl;
+        }
+
+        private void UpdatePublicNetworkWarning()
+        {
+            string network = string.IsNullOrWhiteSpace(_demoDnsUrl) ? NetworkAddressHelper.GetPublicNetworkName() : null;
+            PublicNetworkWarningText.Text = network == null
+                ? ""
+                : "Other devices can't connect: Windows treats the network \"" + network + "\" as Public. " +
+                  "If you trust it, set it to Private network in Windows Settings > Network & internet.";
+            PublicNetworkWarningText.Visibility = network == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void PortBox_TextChanged(object sender, TextChangedEventArgs e)

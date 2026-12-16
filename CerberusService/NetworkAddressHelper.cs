@@ -50,6 +50,31 @@ namespace RoomAgent
             return BuildWebAccessAddresses(port, hostName, domainName, ips);
         }
 
+        /// <summary>
+        /// Name of an internet-connected network that Windows treats as Public, where the
+        /// Private-only firewall rule does not apply. Null if there is none or it can't be read.
+        /// </summary>
+        public static string GetPublicNetworkName()
+        {
+            const int Connected = 1;
+            const int PublicCategory = 0;
+            try
+            {
+                Type type = Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B")); // NetworkListManager
+                dynamic manager = Activator.CreateInstance(type);
+                foreach (dynamic network in manager.GetNetworks(Connected))
+                {
+                    // Virtual adapters show up as Public networks without internet access.
+                    if ((bool)network.IsConnectedToInternet && (int)network.GetCategory() == PublicCategory)
+                    {
+                        return (string)network.GetName();
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
         public static WebAccessAddresses BuildWebAccessAddresses(int port, string hostName, string domainName, IEnumerable<string> ipv4Addresses)
         {
             int effectivePort = (port >= 1 && port <= 65535) ? port : 8090;
