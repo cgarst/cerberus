@@ -68,6 +68,21 @@ namespace RoomAgent
 
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
+        [ComImport, Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IVirtualDesktopManager
+        {
+            [PreserveSig]
+            int IsWindowOnCurrentVirtualDesktop(IntPtr topLevelWindow, out bool onCurrentDesktop);
+
+            [PreserveSig]
+            int GetWindowDesktopId(IntPtr topLevelWindow, out Guid desktopId);
+        }
+
+        [ComImport, Guid("aa509086-5ca9-4c25-8f95-589d3c07b48a")]
+        private class VirtualDesktopManagerClass
+        {
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         private struct LASTINPUTINFO
         {
@@ -865,6 +880,31 @@ namespace RoomAgent
             return (cloaked & ~DWM_CLOAKED_SHELL) != 0;
         }
 
+        /// <summary>
+        /// A closed or suspended UWP app (e.g. Settings) can leave behind a shell-cloaked
+        /// ApplicationFrameWindow. Unlike a real window on another virtual desktop, it belongs to none.
+        /// </summary>
+        internal static bool IsGhostFrameWindow(string className, int cloaked, Guid desktopId)
+        {
+            return (cloaked & DWM_CLOAKED_SHELL) != 0 &&
+                desktopId == Guid.Empty &&
+                string.Equals(className, "ApplicationFrameWindow", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryGetWindowDesktopId(IntPtr hWnd, out Guid desktopId)
+        {
+            desktopId = Guid.Empty;
+            try
+            {
+                IVirtualDesktopManager manager = (IVirtualDesktopManager)new VirtualDesktopManagerClass();
+                return manager.GetWindowDesktopId(hWnd, out desktopId) == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static bool TryGetTrackableWindowInfo(IntPtr hWnd, int selfPid, bool includeShellCloaked, out int pid, out string title)
         {
             pid = 0;
@@ -908,6 +948,13 @@ namespace RoomAgent
                 string.Equals(className, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(className, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(className, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            Guid desktopId;
+            if (cloaked != 0 && TryGetWindowDesktopId(hWnd, out desktopId) &&
+                IsGhostFrameWindow(className, cloaked, desktopId))
             {
                 return false;
             }

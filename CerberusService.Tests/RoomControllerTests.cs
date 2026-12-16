@@ -380,6 +380,15 @@ namespace RoomAgent.Tests
             FakeSystemActions appActions = new FakeSystemActions();
             WindowsUpdateService updates = new WindowsUpdateService(logger, new FakeWindowsUpdateClient());
             string savedMode = null;
+            FakeRemoteInputSender typed = new FakeRemoteInputSender();
+            int helpers = 0;
+            uint screen = 1;
+            // Stands in for the SYSTEM process the service starts on the physical screen.
+            Action<string, uint> launchHelper = (name, onSession) =>
+            {
+                Interlocked.Increment(ref helpers);
+                Task.Run(() => InputHelper.Run(name, typed, null, logger));
+            };
 
             using (AgentRegistry registry = new AgentRegistry(logger, pipe, () => session))
             using (RoomController controller = new RoomController(appConfig, appActions, new FakeIdleMonitor(), logger))
@@ -391,7 +400,7 @@ namespace RoomAgent.Tests
                 registry.Start();
                 int servicePort = FreePort();
                 service.ListenPrefix = "http://localhost:" + servicePort + "/";
-                service.Gateway = new ServiceGateway(serviceConfig, registry, servicePower, updates, logger);
+                service.Gateway = new ServiceGateway(serviceConfig, registry, servicePower, updates, logger, launchHelper, () => screen);
                 service.Start();
                 string url = "http://localhost:" + servicePort;
 
@@ -409,6 +418,21 @@ namespace RoomAgent.Tests
                 Assert((int)send(get, "/api/health", null).StatusCode == 401, "Expected a token to be required");
                 Assert(text(send(get, "/api/health", bearer)).Contains("\"signedOut\":true"), "Expected signed-out health");
                 Assert((int)send(get, "/api/windows", bearer).StatusCode == 409, "Expected 409 with nobody signed in");
+
+                using (System.Net.WebSockets.ClientWebSocket socket = new System.Net.WebSockets.ClientWebSocket())
+                {
+                    socket.ConnectAsync(new Uri("ws://localhost:" + servicePort + "/api/input/ws?token=" + bearer), CancellationToken.None).GetAwaiter().GetResult();
+                    Action<string> type = value => socket.SendAsync(
+                        new ArraySegment<byte>(System.Text.Encoding.UTF8.GetBytes("{\"t\":\"text\",\n\"s\":\"" + value + "\"}")),
+                        System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None).GetAwaiter().GetResult();
+                    type("before sign-in");
+                    Assert(SpinWait.SpinUntil(() => typed.Events.Count == 1, 5000), "Input did not reach the helper with nobody signed in");
+                    screen = 2;
+                    type("after switching");
+                    Assert(SpinWait.SpinUntil(() => typed.Events.Count == 2, 5000), "Input was lost after switching screens");
+                    Assert(helpers == 2, "Expected a new helper for the new screen");
+                    socket.CloseOutputAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).GetAwaiter().GetResult();
+                }
 
                 int appPort = FreePort();
                 app.ListenPrefix = "http://localhost:" + appPort + "/";
@@ -436,12 +460,6 @@ namespace RoomAgent.Tests
                     Assert((int)send(post, "/api/restart", bearer).StatusCode == 200, "Expected restart to be accepted");
                     Assert(SpinWait.SpinUntil(() => appActions.Calls.Contains("restart"), 5000), "Expected the app to restart");
                     Assert(!servicePower.Calls.Contains("restart"), "The service must not restart as well");
-
-                    using (System.Net.WebSockets.ClientWebSocket socket = new System.Net.WebSockets.ClientWebSocket())
-                    {
-                        socket.ConnectAsync(new Uri("ws://localhost:" + servicePort + "/api/input/ws?token=" + bearer), CancellationToken.None).GetAwaiter().GetResult();
-                        socket.CloseOutputAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).GetAwaiter().GetResult();
-                    }
                 }
 
                 Assert(SpinWait.SpinUntil(() => registry.Active == null, 8000), "App was not removed after disconnecting");
@@ -1827,6 +1845,13 @@ namespace RoomAgent.Tests
                 "Inherited-cloaked window should still be skipped when includeShellCloaked is true");
             Assert(NativeInterop.ShouldSkipCloakedWindow(NativeInterop.DWM_CLOAKED_APP | NativeInterop.DWM_CLOAKED_SHELL, true),
                 "App+Shell cloaked window should still be skipped when includeShellCloaked is true");
+
+            Assert(NativeInterop.IsGhostFrameWindow("ApplicationFrameWindow", NativeInterop.DWM_CLOAKED_SHELL, Guid.Empty),
+                "Cloaked frame window on no virtual desktop is a ghost");
+            Assert(!NativeInterop.IsGhostFrameWindow("ApplicationFrameWindow", NativeInterop.DWM_CLOAKED_SHELL, Guid.NewGuid()),
+                "Frame window on another virtual desktop is not a ghost");
+            Assert(!NativeInterop.IsGhostFrameWindow("Notepad", NativeInterop.DWM_CLOAKED_SHELL, Guid.Empty),
+                "Only UWP frame windows are treated as ghosts");
         }
 
         private static void TestRunIntegrationsOnConsoleEnvironmentSwitch()

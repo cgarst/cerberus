@@ -26,6 +26,7 @@ For local development, double-click [scripts/dev-install.cmd](scripts/dev-instal
 The installed layout is two processes from one executable:
 
 - The **service** (`--service`, runs as SYSTEM) owns the port, password, power actions and Windows Update.
+- The **input helper** (`--input-helper`, started by the service as SYSTEM on the physical screen) types remote mouse and keyboard input, including on the sign-in and lock screens.
 - The **tray app** (no flag, one per signed-in user, not elevated) listens on a loopback port and registers it with the service over the `CerberusService.Agents` named pipe. The service forwards everything else to the app in the active console session.
 
 Without the service installed, the executable asks for elevation and serves the network itself. The tray app keeps window state and logs in `%LOCALAPPDATA%\CerberusService\`; the password hash and token secret are in `auth.json`, readable only by administrators.

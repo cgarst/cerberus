@@ -236,6 +236,7 @@ namespace RoomAgent
             bool demoSetupMode = false;
             bool serviceMode = false;
             bool setupMode = false;
+            string inputPipe = null;
             string configPath = ResolveDefaultConfigPath();
 
             for (int i = 0; i < args.Length; i++)
@@ -260,6 +261,10 @@ namespace RoomAgent
                 {
                     serviceMode = true;
                 }
+                else if (string.Equals(args[i], "--input-helper", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    inputPipe = args[++i];
+                }
                 else if (string.Equals(args[i], "--setup", StringComparison.OrdinalIgnoreCase))
                 {
                     setupMode = true;
@@ -273,6 +278,14 @@ namespace RoomAgent
                     configPath = args[++i];
                     explicitConfig = true;
                 }
+            }
+
+            if (inputPipe != null)
+            {
+                string logDirectory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath)), "logs");
+                InputHelper.Run(inputPipe, new WindowsRemoteInputSender(), InputHelper.AttachToInputDesktop,
+                    new FileLogger(logDirectory, false));
+                return 0;
             }
 
             if (serviceMode)

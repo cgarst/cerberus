@@ -14,12 +14,14 @@ using System.Threading.Tasks;
 namespace RoomAgent
 {
     // The service's share of the API. It answers what must work with nobody signed in
-    // and forwards the rest to the app of the user on screen. HttpServer has already
+    // sends keyboard and mouse input to its own helper, and forwards the rest to the
+    // app of the user on screen. HttpServer has already
     // checked the caller's token before anything reaches this class.
     internal sealed class ServiceGateway
     {
         public const string SecretHeader = "X-Cerberus-Internal";
         private const int MaxConfigBytes = 1024 * 1024;
+        private const int MaxInputBytes = 16384;
 
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
         {
@@ -31,14 +33,19 @@ namespace RoomAgent
         private readonly ISystemActions _power;
         private readonly WindowsUpdateService _windowsUpdate;
         private readonly ILogger _logger;
+        private readonly Action<string, uint> _launchInputHelper;
+        private readonly Func<uint> _consoleSession;
         private readonly HttpClient _http = new HttpClient(new SocketsHttpHandler { UseProxy = false })
         {
             Timeout = TimeSpan.FromSeconds(60)
         };
 
         public ServiceGateway(AgentConfig config, AgentRegistry agents, ISystemActions power,
-            WindowsUpdateService windowsUpdate, ILogger logger)
+            WindowsUpdateService windowsUpdate, ILogger logger,
+            Action<string, uint> launchInputHelper = null, Func<uint> consoleSession = null)
         {
+            _launchInputHelper = launchInputHelper ?? InputHelper.LaunchOnScreen;
+            _consoleSession = consoleSession ?? InputHelper.ConsoleSession;
             _config = config;
             _agents = agents;
             _power = power;
@@ -69,6 +76,12 @@ namespace RoomAgent
             if (method == "GET" && path == "/api/health")
             {
                 await HealthAsync(req, res).ConfigureAwait(false);
+                return true;
+            }
+
+            if (method == "POST" && path == "/api/input")
+            {
+                await SendInputOnceAsync(req, res).ConfigureAwait(false);
                 return true;
             }
 
@@ -246,40 +259,74 @@ namespace RoomAgent
             }
         }
 
-        // Remote mouse and keyboard: pass messages to the app until the user on screen changes.
-        public async Task RelayInputAsync(HttpListenerContext ctx, CancellationToken token)
+        private async Task SendInputOnceAsync(HttpListenerRequest req, HttpListenerResponse res)
         {
-            AgentEndpoint agent = _agents.Active;
-            if (agent == null)
+            if (!AuthService.IsAuthEnabled(_config))
             {
-                Write(ctx.Response, 409, "{\"error\":\"Nobody is signed in on the PC.\"}");
+                Write(res, 403, "{\"error\":\"auth_required_for_remote_input\"}");
                 return;
             }
-
-            using (ClientWebSocket upstream = new ClientWebSocket())
+            string raw = ReadBody(req);
+            if (string.IsNullOrWhiteSpace(raw))
             {
-                upstream.Options.Proxy = null;
-                upstream.Options.SetRequestHeader(SecretHeader, agent.Secret);
-                await upstream.ConnectAsync(new Uri("ws://localhost:" + agent.Port + "/api/input/ws"), token).ConfigureAwait(false);
+                Write(res, 400, "{\"error\":\"empty_message\"}");
+                return;
+            }
+            using (InputHelper helper = await InputHelper.StartAsync(_consoleSession(), _launchInputHelper, CancellationToken.None).ConfigureAwait(false))
+            {
+                helper.Send(raw);
+            }
+            Write(res, 200, "{\"status\":\"ok\"}");
+        }
 
+        // Remote mouse and keyboard: pass each message to a helper on whatever screen is in front.
+        public async Task RelayInputAsync(HttpListenerContext ctx, CancellationToken token)
+        {
+            uint session = _consoleSession();
+            InputHelper helper = await InputHelper.StartAsync(session, _launchInputHelper, token).ConfigureAwait(false);
+            try
+            {
                 using (WebSocket client = (await ctx.AcceptWebSocketAsync(null).ConfigureAwait(false)).WebSocket)
+                using (MemoryStream message = new MemoryStream())
                 {
                     byte[] buffer = new byte[4096];
-                    try
+                    while (client.State == WebSocketState.Open)
                     {
-                        while (client.State == WebSocketState.Open)
+                        WebSocketReceiveResult result = await client.ReceiveAsync(new ArraySegment<byte>(buffer), token).ConfigureAwait(false);
+                        if (result.MessageType == WebSocketMessageType.Close)
                         {
-                            WebSocketReceiveResult result = await client.ReceiveAsync(new ArraySegment<byte>(buffer), token).ConfigureAwait(false);
-                            if (result.MessageType == WebSocketMessageType.Close || _agents.Active != agent) break;
-                            await upstream.SendAsync(new ArraySegment<byte>(buffer, 0, result.Count),
-                                result.MessageType, result.EndOfMessage, token).ConfigureAwait(false);
+                            await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", token).ConfigureAwait(false);
+                            break;
                         }
-                        await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", token).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is WebSocketException || ex is OperationCanceledException)
-                    {
+                        if (message.Length + result.Count > MaxInputBytes)
+                        {
+                            await client.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, "Message too big", token).ConfigureAwait(false);
+                            break;
+                        }
+                        message.Write(buffer, 0, result.Count);
+                        if (!result.EndOfMessage) continue;
+
+                        // Switching users moves the physical screen to another session.
+                        uint current = _consoleSession();
+                        if (current != session)
+                        {
+                            helper.Dispose();
+                            session = current;
+                            helper = await InputHelper.StartAsync(session, _launchInputHelper, token).ConfigureAwait(false);
+                        }
+                        helper.Send(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length));
+                        message.SetLength(0);
                     }
                 }
+            }
+            catch (Exception ex) when (ex is WebSocketException || ex is OperationCanceledException || ex is IOException)
+            {
+                // The app reconnects, which starts a new helper.
+                _logger.Warn("Remote input ended: " + ex.Message);
+            }
+            finally
+            {
+                helper.Dispose();
             }
         }
 
