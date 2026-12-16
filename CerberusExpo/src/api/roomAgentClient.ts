@@ -167,12 +167,7 @@ export class RoomAgentClient {
     profileId: string,
     consoleEnvironmentMode?: string
   ): Promise<void> {
-    const path =
-      profileId === 'living-room'
-        ? '/api/mode/living-room'
-        : profileId === 'office'
-        ? '/api/mode/office'
-        : `/api/profiles/${encodeURIComponent(profileId)}/activate`;
+    const path = `/api/mode/${encodeURIComponent(profileId)}`;
     const body = consoleEnvironmentMode ? { consoleEnvironmentMode } : undefined;
     await this.request<unknown>('POST', path, body, 25000);
   }

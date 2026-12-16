@@ -297,16 +297,12 @@ export function buildDemoHealth(params: {
     idleSeconds: 2,
     locked: false,
     windowsUpdateSupported: true,
-    officeAvailable: true,
-    livingRoomAvailable: true,
     audioDevice: streamingActive
       ? 'Steam Streaming Speakers'
       : mode === 'living-room'
       ? DEMO_SYSTEM_SPECS.livingRoomAudio
       : DEMO_SYSTEM_SPECS.officeAudio,
     consoleEnvironmentMode,
-    officeConsoleEnvironmentMode: 'off',
-    livingRoomConsoleEnvironmentMode: 'virtual-desktop',
     metrics: {
       cpuName: DEMO_SYSTEM_SPECS.cpuName,
       cpuPercent,

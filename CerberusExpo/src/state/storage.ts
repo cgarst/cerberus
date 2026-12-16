@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { PCConnectionConfig } from '../api/models';
+import { PCConnectionConfig, ProfileSummary } from '../api/models';
 
 const SERVERS_KEY = 'servers';
 const DEMO_MODE_KEY = 'demo_mode';
@@ -20,6 +20,8 @@ export interface ServerProfile extends PCConnectionConfig {
   id: string;
   /** Optional label; the host is shown when empty. */
   name: string;
+  /** Profiles the PC last reported, for use while it is unreachable. */
+  knownProfiles: ProfileSummary[];
 }
 
 export interface ServerStore {
@@ -53,6 +55,7 @@ export function createServer(id?: string): ServerProfile {
     broadcastIp: '255.255.255.255',
     bearerToken: '',
     wakeTimeoutSeconds: 90,
+    knownProfiles: [],
   };
 }
 
@@ -164,6 +167,12 @@ function parseServer(raw: unknown, fallback: ServerProfile): ServerProfile {
       Number.isFinite(timeout) && timeout >= 5 && timeout <= 180
         ? timeout
         : fallback.wakeTimeoutSeconds,
+    knownProfiles: Array.isArray(value.knownProfiles)
+      ? (value.knownProfiles as Partial<ProfileSummary>[]).filter(
+          (p): p is ProfileSummary =>
+            typeof p?.id === 'string' && typeof p.name === 'string'
+        )
+      : fallback.knownProfiles,
   };
 }
 

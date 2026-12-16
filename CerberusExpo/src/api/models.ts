@@ -25,8 +25,6 @@ export const OSD_MODES: {
   { id: 'radeon', shortLabel: 'Radeon', fullLabel: 'Radeon' },
 ];
 
-export type RoomMode = 'office' | 'living-room' | 'streaming';
-
 export interface ProfileSummary {
   id: string;
   name: string;
@@ -80,13 +78,8 @@ export interface HealthResponse {
   locked?: boolean | null;
   signedOut?: boolean | null;
   windowsUpdateSupported?: boolean | null;
-  officeAvailable?: boolean | null;
-  livingRoomAvailable?: boolean | null;
   audioDevice?: string | null;
-  consoleEnvironmentOnLivingRoom?: boolean | null;
   consoleEnvironmentMode?: string | null;
-  officeConsoleEnvironmentMode?: string | null;
-  livingRoomConsoleEnvironmentMode?: string | null;
   wolMac?: string | null;
   wolBroadcastIp?: string | null;
   metrics?: SystemMetrics | null;

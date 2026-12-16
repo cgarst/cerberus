@@ -25,12 +25,12 @@ const CONFIRMATIONS: Record<
   },
   sleep: {
     title: 'Put PC to sleep?',
-    body: 'If Living Room mode is active, CerberusService will revert to Office mode before sleeping.',
+    body: 'If another profile is active, CerberusService will revert to the default profile before sleeping.',
     action: 'Sleep Now',
   },
   shutdown: {
     title: 'Shut down PC?',
-    body: 'If Living Room mode is active, CerberusService will revert to Office mode before shutting down.',
+    body: 'If another profile is active, CerberusService will revert to the default profile before shutting down.',
     action: 'Shut Down',
   },
 };

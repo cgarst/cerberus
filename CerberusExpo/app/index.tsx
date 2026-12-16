@@ -15,7 +15,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CONSOLE_ENVIRONMENT_MODES, getBaseUrl, OSD_MODES, OsdMode } from '../src/api/models';
+import {
+  CONSOLE_ENVIRONMENT_MODES,
+  getBaseUrl,
+  OSD_MODES,
+  OsdMode,
+  ProfileSummary,
+} from '../src/api/models';
 import { PowerSection } from '../src/components/PowerSection';
 import { RoomModeCard } from '../src/components/RoomModeCard';
 import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
@@ -253,7 +259,7 @@ export default function HomeScreen() {
     ? ['#161b22', '#19202a', Colors.bg]
     : vm.isStreaming
     ? ['#221b33', '#1c2433', Colors.bg]
-    : vm.isLivingRoom
+    : vm.isNonDefaultActive
     ? ['#11283f', '#192638', Colors.bg]
     : ['#14281b', '#192533', Colors.bg];
 
@@ -460,6 +466,8 @@ export default function HomeScreen() {
         {vm.wakeInProgress ? (
           <WakingSection
             targetMode={vm.wakeTargetMode}
+            profiles={vm.profiles}
+            defaultProfile={vm.defaultProfile}
             onSwitchTarget={vm.switchWakeTarget}
             onCancel={vm.cancelWake}
           />
@@ -474,8 +482,10 @@ export default function HomeScreen() {
             pcHost={vm.pcHost}
             pcPort={vm.pcPort}
             busy={vm.busy}
-            onWakeLivingRoom={() => void vm.switchMode('living-room')}
-            onWakeOffice={() => void vm.switchMode('office')}
+            defaultProfile={vm.defaultProfile}
+            otherProfile={vm.nonDefaultProfiles[0]}
+            onWake={vm.wakePC}
+            onWakeProfile={(id) => void vm.switchMode(id)}
           />
         )}
       </View>
@@ -488,14 +498,18 @@ function OfflineSection({
   pcHost,
   pcPort,
   busy,
-  onWakeLivingRoom,
-  onWakeOffice,
+  defaultProfile,
+  otherProfile,
+  onWake,
+  onWakeProfile,
 }: {
   pcHost: string;
   pcPort: number;
   busy: boolean;
-  onWakeLivingRoom: () => void;
-  onWakeOffice: () => void;
+  defaultProfile?: ProfileSummary;
+  otherProfile?: ProfileSummary;
+  onWake: () => void;
+  onWakeProfile: (id: string) => void;
 }) {
   if (!isWakeOnLanSupported) {
     return (
@@ -531,7 +545,8 @@ function OfflineSection({
         <SteamPressable
           onPress={() => {
             triggerHaptic('medium');
-            onWakeLivingRoom();
+            if (otherProfile) onWakeProfile(otherProfile.id);
+            else onWake();
           }}
           disabled={busy}
           style={[styles.steamGreenWrap, busy && styles.disabled]}
@@ -542,22 +557,34 @@ function OfflineSection({
             end={{ x: 0, y: 1 }}
             style={styles.steamGreenBtn}
           >
-            <Ionicons name="play" size={16} color={Colors.textBright} />
-            <Text style={styles.steamGreenText}>WAKE & LIVING ROOM</Text>
+            <Ionicons
+              name={otherProfile ? 'play' : 'power'}
+              size={16}
+              color={Colors.textBright}
+            />
+            <Text style={styles.steamGreenText}>
+              {otherProfile
+                ? `WAKE & ${otherProfile.name.toUpperCase()}`
+                : 'WAKE PC'}
+            </Text>
           </LinearGradient>
         </SteamPressable>
 
-        <SteamPressable
-          onPress={() => {
-            triggerHaptic('light');
-            onWakeOffice();
-          }}
-          disabled={busy}
-          style={[styles.wakeOfficeBtn, busy && styles.disabled]}
-        >
-          <Ionicons name="desktop-outline" size={16} color={Colors.text} />
-          <Text style={styles.wakeOfficeText}>WAKE TO OFFICE ONLY</Text>
-        </SteamPressable>
+        {otherProfile && defaultProfile ? (
+          <SteamPressable
+            onPress={() => {
+              triggerHaptic('light');
+              onWakeProfile(defaultProfile.id);
+            }}
+            disabled={busy}
+            style={[styles.wakeSecondaryBtn, busy && styles.disabled]}
+          >
+            <Ionicons name="desktop-outline" size={16} color={Colors.text} />
+            <Text style={styles.wakeSecondaryText}>
+              WAKE TO {defaultProfile.name.toUpperCase()} ONLY
+            </Text>
+          </SteamPressable>
+        ) : null}
       </SteamSurface>
 
       <Text style={styles.targetCaption}>
@@ -569,14 +596,23 @@ function OfflineSection({
 
 function WakingSection({
   targetMode,
+  profiles,
+  defaultProfile,
   onSwitchTarget,
   onCancel,
 }: {
-  targetMode: string;
+  targetMode: string | null;
+  profiles: ProfileSummary[];
+  defaultProfile?: ProfileSummary;
   onSwitchTarget: (mode: string) => void;
   onCancel: () => void;
 }) {
-  const targetIsOffice = targetMode === 'office';
+  const target = profiles.find((p) => p.id === targetMode);
+  const alternative =
+    target &&
+    (target.id === defaultProfile?.id
+      ? profiles.find((p) => p.id !== target.id)
+      : defaultProfile);
   return (
     <View style={styles.offlineContainer}>
       <SteamSurface
@@ -590,9 +626,7 @@ function WakingSection({
           </View>
           <View style={styles.flexOne}>
             <Text style={styles.cardHeadline}>
-              {targetIsOffice
-                ? 'WAKING FOR OFFICE…'
-                : 'WAKING FOR LIVING ROOM…'}
+              {target ? `WAKING FOR ${target.name.toUpperCase()}…` : 'WAKING PC…'}
             </Text>
             <Text style={styles.cardSub}>
               Magic packet sent · waiting for CerberusService
@@ -601,19 +635,19 @@ function WakingSection({
         </View>
       </SteamSurface>
 
-      <SteamPressable
-        onPress={() => {
-          triggerHaptic('light');
-          onSwitchTarget(targetIsOffice ? 'living-room' : 'office');
-        }}
-        style={styles.wakeOfficeBtn}
-      >
-        <Text style={styles.wakeOfficeText}>
-          {targetIsOffice
-            ? 'SWITCH TARGET TO LIVING ROOM'
-            : 'SWITCH TARGET TO OFFICE'}
-        </Text>
-      </SteamPressable>
+      {alternative ? (
+        <SteamPressable
+          onPress={() => {
+            triggerHaptic('light');
+            onSwitchTarget(alternative.id);
+          }}
+          style={styles.wakeSecondaryBtn}
+        >
+          <Text style={styles.wakeSecondaryText}>
+            SWITCH TARGET TO {alternative.name.toUpperCase()}
+          </Text>
+        </SteamPressable>
+      ) : null}
 
       <SteamPressable
         onPress={() => {
@@ -807,7 +841,7 @@ function OnlineSection({
           activeProfile={vm.activeProfile}
           nonDefaultProfiles={vm.nonDefaultProfiles}
           isStreaming={vm.isStreaming}
-          isLivingRoom={vm.isLivingRoom}
+          isNonDefaultActive={vm.isNonDefaultActive}
           busy={vm.busy}
           pcHost={vm.pcHost}
           onSwitchMode={(m) => void vm.switchMode(m)}
@@ -841,7 +875,7 @@ function OnlineSection({
           activeProfile={vm.activeProfile}
           nonDefaultProfiles={vm.nonDefaultProfiles}
           isStreaming={vm.isStreaming}
-          isLivingRoom={vm.isLivingRoom}
+          isNonDefaultActive={vm.isNonDefaultActive}
           busy={vm.busy}
           pcHost={vm.pcHost}
           compact
@@ -891,7 +925,7 @@ function OnlineSection({
         activeProfile={vm.activeProfile}
         nonDefaultProfiles={vm.nonDefaultProfiles}
         isStreaming={vm.isStreaming}
-        isLivingRoom={vm.isLivingRoom}
+        isNonDefaultActive={vm.isNonDefaultActive}
         busy={vm.busy}
         pcHost={vm.pcHost}
         compact
@@ -1192,7 +1226,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     lineHeight: 17,
   },
-  wakeOfficeBtn: {
+  wakeSecondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1204,7 +1238,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderStrong,
   },
-  wakeOfficeText: {
+  wakeSecondaryText: {
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.6,

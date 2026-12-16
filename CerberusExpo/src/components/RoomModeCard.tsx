@@ -9,11 +9,11 @@ import { SteamPressable, SteamSurface } from './SteamSurface';
 
 interface RoomModeCardProps {
   health: HealthResponse | null;
-  defaultProfile: ProfileSummary;
-  activeProfile: ProfileSummary;
+  defaultProfile: ProfileSummary | undefined;
+  activeProfile: ProfileSummary | undefined;
   nonDefaultProfiles: ProfileSummary[];
   isStreaming: boolean;
-  isLivingRoom: boolean;
+  isNonDefaultActive: boolean;
   busy: boolean;
   pcHost?: string;
   compact?: boolean;
@@ -77,7 +77,7 @@ export function RoomModeCard({
   activeProfile,
   nonDefaultProfiles,
   isStreaming,
-  isLivingRoom,
+  isNonDefaultActive,
   busy,
   pcHost,
   compact = false,
@@ -85,6 +85,9 @@ export function RoomModeCard({
   onStopStreaming,
   onCancelPending,
 }: RoomModeCardProps) {
+  // A PC that hasn't reported any profiles has nothing to switch between.
+  if (!defaultProfile || !activeProfile) return null;
+
   const defaultUnavailable = defaultProfile.available === false;
   const primaryTarget =
     nonDefaultProfiles.find((p) => p.available !== false) ??
@@ -181,7 +184,7 @@ export function RoomModeCard({
     );
   }
 
-  if (isLivingRoom) {
+  if (isNonDefaultActive) {
     const otherRooms = nonDefaultProfiles.filter(
       (p) => p.id.toLowerCase() !== activeProfile.id.toLowerCase()
     );
@@ -190,7 +193,7 @@ export function RoomModeCard({
       <SteamSurface
         glass
         tintColor="rgba(26, 159, 255, 0.16)"
-        style={[styles.playBarCard, styles.livingBorder]}
+        style={[styles.playBarCard, styles.activeBorder]}
       >
         <View
           style={[
@@ -372,7 +375,7 @@ const styles = StyleSheet.create({
   streamingBorder: {
     borderColor: Colors.purpleBorder,
   },
-  livingBorder: {
+  activeBorder: {
     borderColor: Colors.steamBlueBorder,
   },
   playBarInner: {

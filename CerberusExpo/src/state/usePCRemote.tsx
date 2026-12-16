@@ -87,7 +87,7 @@ interface PCRemoteContextValue {
   windows: OpenWindow[];
   busy: boolean;
   wakeInProgress: boolean;
-  wakeTargetMode: string;
+  wakeTargetMode: string | null;
   lastError: string | null;
   clearError: () => void;
   serverUpdateAdvisory: ServerUpdateAdvisory | null;
@@ -107,11 +107,11 @@ interface PCRemoteContextValue {
   signOut: () => void;
 
   profiles: ProfileSummary[];
-  defaultProfile: ProfileSummary;
-  activeProfile: ProfileSummary;
+  defaultProfile: ProfileSummary | undefined;
+  activeProfile: ProfileSummary | undefined;
   nonDefaultProfiles: ProfileSummary[];
   isStreaming: boolean;
-  isLivingRoom: boolean;
+  isNonDefaultActive: boolean;
   currentConsoleEnvironmentMode: ConsoleEnvironmentMode;
   statusChipText: string;
 
@@ -122,6 +122,8 @@ interface PCRemoteContextValue {
   switchWakeTarget: (mode: string) => void;
   cancelWake: () => void;
   wakeOnly: () => Promise<void>;
+  /** Wakes the PC and waits for it, without switching profiles. */
+  wakePC: () => void;
   stopStreaming: (targetMode: string) => Promise<void>;
   setConsoleEnvironmentMode: (mode: ConsoleEnvironmentMode) => Promise<void>;
   setOsdMode: (next: OsdMode) => Promise<void>;
@@ -172,7 +174,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [windows, setWindows] = useState<OpenWindow[]>([]);
   const [busy, setBusy] = useState(false);
   const [wakeInProgress, setWakeInProgress] = useState(false);
-  const [wakeTargetMode, setWakeTargetMode] = useState<string>('living-room');
+  const [wakeTargetMode, setWakeTargetMode] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -300,6 +302,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       if (key === 'pcHost') {
         next.pcMac = '';
         next.broadcastIp = '255.255.255.255';
+      }
+      if (hostOrPortChanged) {
+        next.knownProfiles = [];
       }
 
       const nextStore = {
@@ -467,6 +472,29 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     return req;
   }, [getConfig]);
 
+  /** Saves the PC's profiles so they can be offered while it is asleep. */
+  const rememberProfiles = useCallback(
+    (result: HealthResponse) => {
+      if (!result.profiles) return;
+      const known = result.profiles.map(({ id, name }) => ({
+        id,
+        name,
+        isDefault:
+          id.toLowerCase() === result.defaultProfileId?.toLowerCase(),
+      }));
+      const id = storeRef.current.activeServerId;
+      const server = storeRef.current.servers.find((s) => s.id === id);
+      if (
+        !server ||
+        JSON.stringify(server.knownProfiles) === JSON.stringify(known)
+      ) {
+        return;
+      }
+      updateServer(id, 'knownProfiles', known);
+    },
+    [updateServer]
+  );
+
   const refreshStatusInternal = useCallback(async (): Promise<boolean> => {
     if (settingsRef.current.isDemoMode) return true;
     if (statusInFlightRef.current) return statusInFlightRef.current;
@@ -505,6 +533,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         setAuthRequired(false);
         setAuthError(null);
         setHealth(result);
+        rememberProfiles(result);
         const healthVersion = result.version?.trim();
         if (healthVersion) {
           updateProbeDoneRef.current = true;
@@ -610,7 +639,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
 
     statusInFlightRef.current = req;
     return req;
-  }, [fetchShortcuts, fetchWindows, getConfig, updateSetting]);
+  }, [fetchShortcuts, fetchWindows, getConfig, updateSetting, rememberProfiles]);
 
   const refreshStatus = useCallback(async () => {
     await refreshStatusInternal();
@@ -737,7 +766,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   );
 
   const startWakeAndSwitch = useCallback(
-    (targetMode: string) => {
+    (targetMode: string | null) => {
       setWakeTargetMode(targetMode);
       wakeTargetRef.current = targetMode;
       setLastError(null);
@@ -794,9 +823,10 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           }
 
           try {
-            await new RoomAgentClient(getConfig()).switchMode(
-              wakeTargetRef.current
-            );
+            const target = wakeTargetRef.current;
+            if (target) {
+              await new RoomAgentClient(getConfig()).switchMode(target);
+            }
             if (cancelled()) return;
             wakeActiveRef.current = false;
             setWakeInProgress(false);
@@ -887,6 +917,11 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     wakeActiveRef.current = false;
     setWakeInProgress(false);
   }, []);
+
+  const wakePC = useCallback(
+    () => startWakeAndSwitch(null),
+    [startWakeAndSwitch]
+  );
 
   const wakeOnly = useCallback(async () => {
     const session = sessionRef.current;
@@ -1138,32 +1173,15 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     );
   }, [getConfig, performAction]);
 
-  const profiles: ProfileSummary[] = useMemo(() => {
-    const raw = health?.profiles;
-    if (raw && raw.length > 0) {
-      return raw;
-    }
-    return [
-      {
-        id: 'office',
-        name: 'Office',
-        isDefault: true,
-        available: health?.officeAvailable ?? true,
-        consoleEnvironmentMode: health?.officeConsoleEnvironmentMode ?? 'off',
-      },
-      {
-        id: 'living-room',
-        name: 'Living Room',
-        isDefault: false,
-        available: health?.livingRoomAvailable ?? true,
-        consoleEnvironmentMode:
-          health?.livingRoomConsoleEnvironmentMode ?? 'virtual-desktop',
-      },
-    ];
-  }, [health]);
+  // While the PC is unreachable, fall back to what it last reported.
+  const knownProfiles = activeServer.knownProfiles;
+  const profiles: ProfileSummary[] = useMemo(
+    () => health?.profiles ?? knownProfiles,
+    [health, knownProfiles]
+  );
 
   const defaultProfileId = health?.defaultProfileId;
-  const defaultProfile: ProfileSummary = useMemo(() => {
+  const defaultProfile: ProfileSummary | undefined = useMemo(() => {
     const byId = defaultProfileId
       ? profiles.find(
           (p) => p.id.toLowerCase() === defaultProfileId.toLowerCase()
@@ -1175,15 +1193,15 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const activeProfileIdRaw = health?.activeProfileId;
   const healthModeRaw = health?.mode;
   const underlyingModeRaw = health?.underlyingMode;
-  const activeProfile: ProfileSummary = useMemo(() => {
+  const activeProfile: ProfileSummary | undefined = useMemo(() => {
     const activeId =
       activeProfileIdRaw ||
       (healthModeRaw && healthModeRaw !== 'streaming'
         ? healthModeRaw
         : underlyingModeRaw) ||
-      defaultProfile.id;
+      defaultProfile?.id;
     return (
-      profiles.find((p) => p.id.toLowerCase() === activeId.toLowerCase()) ??
+      profiles.find((p) => p.id.toLowerCase() === activeId?.toLowerCase()) ??
       defaultProfile
     );
   }, [
@@ -1197,17 +1215,17 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const nonDefaultProfiles = useMemo(
     () =>
       profiles.filter(
-        (p) => p.id.toLowerCase() !== defaultProfile.id.toLowerCase()
+        (p) => p.id.toLowerCase() !== defaultProfile?.id.toLowerCase()
       ),
-    [defaultProfile.id, profiles]
+    [defaultProfile, profiles]
   );
 
   const isStreaming =
     pcOnline && (Boolean(health?.streamingActive) || health?.mode === 'streaming');
-  const isLivingRoom =
+  const isNonDefaultActive =
     pcOnline &&
     !isStreaming &&
-    activeProfile.id.toLowerCase() !== defaultProfile.id.toLowerCase();
+    activeProfile?.id.toLowerCase() !== defaultProfile?.id.toLowerCase();
 
   const currentConsoleEnvironmentMode: ConsoleEnvironmentMode = useMemo(() => {
     const raw = health?.consoleEnvironmentMode;
@@ -1228,7 +1246,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     if (pcOnline) {
       if (health?.signedOut) return 'Signed Out';
       if (isStreaming) return 'Streaming';
-      return activeProfile.name || health?.activeProfileName || 'Online';
+      return activeProfile?.name || health?.activeProfileName || 'Online';
     }
     return 'Asleep';
   }, [
@@ -1236,7 +1254,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     hasCompletedInitialCheck,
     pcOnline,
     isStreaming,
-    activeProfile.name,
+    activeProfile?.name,
     health?.activeProfileName,
     health?.signedOut,
   ]);
@@ -1518,7 +1536,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     activeProfile,
     nonDefaultProfiles,
     isStreaming,
-    isLivingRoom,
+    isNonDefaultActive,
     currentConsoleEnvironmentMode,
     statusChipText,
     refreshNow,
@@ -1528,6 +1546,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     switchWakeTarget,
     cancelWake,
     wakeOnly,
+    wakePC,
     stopStreaming,
     setConsoleEnvironmentMode,
     setOsdMode,
