@@ -294,18 +294,10 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       const server = current.servers.find((s) => s.id === id);
       if (!server || server[key] === value) return;
 
+      // A new address is usually the same PC, so its sign-in and Wake-on-LAN
+      // details stay. A token the new target rejects is dropped on the 401.
       const next: ServerProfile = { ...server, [key]: value };
       const hostOrPortChanged = key === 'pcHost' || key === 'pcPort';
-      if (hostOrPortChanged) {
-        next.bearerToken = '';
-      }
-      if (key === 'pcHost') {
-        next.pcMac = '';
-        next.broadcastIp = '255.255.255.255';
-      }
-      if (hostOrPortChanged) {
-        next.knownProfiles = [];
-      }
 
       const nextStore = {
         ...current,
