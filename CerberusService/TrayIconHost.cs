@@ -262,7 +262,8 @@ namespace RoomAgent
         private void ApplyUpdateStateToTray(UpdateStateSnapshot snapshot)
         {
             UpdateTrayUpdateItem(snapshot);
-            if (snapshot.Status == UpdateStatus.UpdateAvailable &&
+            if (!_restricted &&
+                snapshot.Status == UpdateStatus.UpdateAvailable &&
                 snapshot.AvailableUpdate != null &&
                 !string.Equals(_lastNotifiedUpdateVersion, snapshot.AvailableUpdate.Version, StringComparison.OrdinalIgnoreCase))
             {
