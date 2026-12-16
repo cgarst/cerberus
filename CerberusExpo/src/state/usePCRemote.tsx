@@ -576,7 +576,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         ) {
           updateSetting('broadcastIp', wolBroadcastIp);
         }
-        if (!shortcutsLoadedRef.current) {
+        if (result.signedOut) {
+          // Drop the lists, and load them again once someone signs in.
+          shortcutsLoadedRef.current = false;
+          setShortcuts([]);
+          setWindows([]);
+        } else if (!shortcutsLoadedRef.current) {
           shortcutsLoadedRef.current = true;
           void fetchShortcuts();
           void fetchWindows();

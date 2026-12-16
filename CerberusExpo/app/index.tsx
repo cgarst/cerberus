@@ -699,7 +699,10 @@ function OnlineSection({
   const vm = usePCRemote();
   const router = useRouter();
 
-  const desktopSection = (
+  // With nobody signed in there is no desktop to arrange, launch on or list.
+  const signedOut = Boolean(vm.health?.signedOut);
+
+  const desktopSection = signedOut ? null : (
     <View style={styles.section}>
       <Text style={styles.sectionHeader}>CONSOLE ENVIRONMENT</Text>
 
@@ -737,7 +740,7 @@ function OnlineSection({
     </View>
   );
 
-  const desktopTilesSection = !isWide ? (
+  const desktopTilesSection = !isWide && !signedOut ? (
     <View style={styles.section}>
       <Text style={styles.sectionHeader}>DESKTOP</Text>
       <View style={styles.tilesRow}>
@@ -913,7 +916,7 @@ function OnlineSection({
           <View style={[styles.onlineColumn, styles.tabletLeftCol]}>
             {desktopSection}
             {osdSection}
-            <WindowsPanel inline />
+            {signedOut ? null : <WindowsPanel inline />}
             {windowsUpdateRow}
             <PowerSection
               busy={vm.busy}
@@ -934,7 +937,7 @@ function OnlineSection({
           ) : null}
         </View>
 
-        <ShortcutsPanel inline columns={3} />
+        {signedOut ? null : <ShortcutsPanel inline columns={3} />}
       </View>
     );
   }
@@ -963,7 +966,7 @@ function OnlineSection({
         <View style={[styles.onlineColumn, { width: leftWidth }]}>
           {desktopSection}
           {osdSection}
-          <WindowsPanel inline />
+          {signedOut ? null : <WindowsPanel inline />}
           {windowsUpdateRow}
           <PowerSection
             busy={vm.busy}
@@ -983,7 +986,9 @@ function OnlineSection({
               alwaysShowGameStats
             />
           ) : null}
-          <ShortcutsPanel inline columns={isXL ? 4 : 3} />
+          {signedOut ? null : (
+            <ShortcutsPanel inline columns={isXL ? 4 : 3} />
+          )}
         </View>
       </View>
     </View>
