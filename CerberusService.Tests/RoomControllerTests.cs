@@ -178,6 +178,32 @@ namespace RoomAgent.Tests
         }
         public void SleepComputer() { Calls.Add("sleep"); }
         public void ShutdownComputer() { Calls.Add("shutdown"); }
+        public bool LockWorkstation() { Calls.Add("lock"); return true; }
+        public void RestartComputer() { Calls.Add("restart"); }
+    }
+
+    internal class FakeWindowsUpdateClient : IWindowsUpdateClient
+    {
+        public string FailingId;
+        public readonly ManualResetEventSlim Release = new ManualResetEventSlim(true);
+        public readonly List<string> Installed = new List<string>();
+
+        public List<WindowsUpdateItem> Search()
+        {
+            Release.Wait(5000);
+            return new List<WindowsUpdateItem>
+            {
+                new WindowsUpdateItem { Id = "a", Title = "Update A" },
+                new WindowsUpdateItem { Id = "b", Title = "Update B" }
+            };
+        }
+        public void Download(string id) { }
+        public void Install(string id)
+        {
+            if (id == FailingId) throw new InvalidOperationException("boom");
+            Installed.Add(id);
+        }
+        public bool IsRebootRequired() { return Installed.Count > 0; }
     }
 
     internal static class Program
@@ -190,6 +216,7 @@ namespace RoomAgent.Tests
             Run("GpuSelectorFollowsGameProcess", TestGpuSelectorFollowsGameProcess);
             Run("GpuSelectorFollowsBusiestWithoutFlicker", TestGpuSelectorFollowsBusiestWithoutFlicker);
             Run("LivingRoomTransitionOrder", TestLivingRoomTransitionOrder);
+            Run("WindowsUpdateInstallContinuesPastFailure", TestWindowsUpdateInstallContinuesPastFailure);
             Run("OfficeTransitionOrder", TestOfficeTransitionOrder);
             Run("WakeGuardRevertsWithoutApi", TestWakeGuardRevertsWithoutApi);
             Run("WakeGuardCancelledByApi", TestWakeGuardCancelledByApi);
@@ -283,6 +310,26 @@ namespace RoomAgent.Tests
                 _failed++;
                 Console.WriteLine("[FAIL] " + name + " -> " + ex.Message);
             }
+        }
+
+        private static void TestWindowsUpdateInstallContinuesPastFailure()
+        {
+            FakeWindowsUpdateClient client = new FakeWindowsUpdateClient { FailingId = "a" };
+            WindowsUpdateService service = new WindowsUpdateService(new FakeLogger(), client);
+            client.Release.Reset();
+
+            Assert(service.StartInstall(), "Expected install to start");
+            Assert(service.IsInstalling, "Expected installing state");
+            Assert(!service.StartCheck(), "Expected a second job to be refused");
+            client.Release.Set();
+            Assert(SpinWait.SpinUntil(() => service.GetSnapshot().State == "idle", 5000), "Expected job to finish");
+
+            WindowsUpdateSnapshot snapshot = service.GetSnapshot();
+            Assert(client.Installed.Count == 1 && client.Installed[0] == "b", "Expected only B installed");
+            Assert(snapshot.Updates.Count == 1 && snapshot.Updates[0].Id == "a", "Expected A still pending");
+            Assert(snapshot.Message == "Installed 1 of 2 updates.", "Unexpected message: " + snapshot.Message);
+            Assert(snapshot.Error != null && snapshot.Error.Contains("boom"), "Expected the failure reason");
+            Assert(snapshot.RebootRequired, "Expected restart required");
         }
 
         private static void Assert(bool condition, string message)

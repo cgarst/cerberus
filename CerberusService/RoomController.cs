@@ -469,6 +469,7 @@ namespace RoomAgent
                 !string.Equals(reason, "session-ending", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(reason, "api-sleep", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(reason, "api-shutdown", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(reason, "api-restart", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(reason, "idle-timeout", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(reason, "wake-guard-timeout", StringComparison.OrdinalIgnoreCase);
 
@@ -706,6 +707,30 @@ namespace RoomAgent
             _actions.ShutdownComputer();
         }
 
+        // Set from Windows session events; reported to clients in /api/health.
+        public bool IsSessionLocked { get; set; }
+
+        public bool LockWorkstation()
+        {
+            return _actions.LockWorkstation();
+        }
+
+        public async Task RestartAsync()
+        {
+            try
+            {
+                await SwitchToDefaultProfileAsync("api-restart").ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Restart pre-switch to default profile failed (" + ex.Message + "); proceeding with restart.");
+            }
+            _actions.RestartComputer();
+        }
+
+        // Set while updates install, so idle handling does not put the PC to sleep.
+        public Func<bool> IsSleepBlocked { get; set; }
+
         public void OnPowerSuspend()
         {
             CancelWakeGuard();
@@ -887,7 +912,7 @@ namespace RoomAgent
             {
                 _logger.Info(string.Format("Idle threshold reached ({0:F1} min); reverting to default profile.", idle.TotalMinutes));
                 await SwitchToDefaultProfileAsync("idle-timeout").ConfigureAwait(false);
-                if (_config.IdleSleepAfterRevert)
+                if (_config.IdleSleepAfterRevert && !(IsSleepBlocked != null && IsSleepBlocked()))
                 {
                     _actions.SleepComputer();
                 }

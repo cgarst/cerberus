@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using System.Threading;
 using System.Threading.Tasks;
@@ -101,6 +102,8 @@ namespace RoomAgent
         bool StopStreamingSession();
         void SleepComputer();
         void ShutdownComputer();
+        bool LockWorkstation();
+        void RestartComputer();
     }
 
     public class WindowsSystemActions : ISystemActions
@@ -1709,6 +1712,29 @@ namespace RoomAgent
             {
                 _logger.Warn("SetSuspendState returned false.");
             }
+        }
+
+        public bool LockWorkstation()
+        {
+            _logger.Info("Locking workstation.");
+            bool ok = NativeInterop.LockWorkStation();
+            if (!ok)
+            {
+                _logger.Warn("LockWorkStation failed (Win32 error " + Marshal.GetLastWin32Error() + ").");
+            }
+            return ok;
+        }
+
+        public void RestartComputer()
+        {
+            _logger.Info("Restarting computer.");
+            // /g asks Windows to sign the user back in (and lock), so Cerberus starts again.
+            ProcessStartInfo psi = new ProcessStartInfo("shutdown.exe", "/g /t 0")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            Process.Start(psi);
         }
 
         public void ShutdownComputer()

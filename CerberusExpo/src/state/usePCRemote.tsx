@@ -125,6 +125,7 @@ interface PCRemoteContextValue {
   stopStreaming: (targetMode: string) => Promise<void>;
   setConsoleEnvironmentMode: (mode: ConsoleEnvironmentMode) => Promise<void>;
   setOsdMode: (next: OsdMode) => Promise<void>;
+  lockPC: () => Promise<void>;
   sleepPC: () => Promise<void>;
   shutdownPC: () => Promise<void>;
   fetchShortcuts: () => Promise<void>;
@@ -1025,6 +1026,14 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     [getConfig]
   );
 
+  const lockPC = useCallback(async () => {
+    if (settingsRef.current.isDemoMode) {
+      setHealth((prev) => (prev ? { ...prev, locked: true } : prev));
+      return;
+    }
+    await performAction(() => new RoomAgentClient(getConfig()).lockPC());
+  }, [getConfig, performAction]);
+
   const sleepPC = useCallback(async () => {
     if (settingsRef.current.isDemoMode) {
       setPcOnline(false);
@@ -1520,6 +1529,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     stopStreaming,
     setConsoleEnvironmentMode,
     setOsdMode,
+    lockPC,
     sleepPC,
     shutdownPC,
     fetchShortcuts,

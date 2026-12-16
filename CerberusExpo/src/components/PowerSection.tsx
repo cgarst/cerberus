@@ -12,53 +12,78 @@ import { Colors, Radii } from '../theme';
 import { triggerHaptic } from '../utils/haptics';
 import { SteamPressable, SteamSurface } from './SteamSurface';
 
+type ConfirmKind = 'lock' | 'sleep' | 'shutdown';
+
+const CONFIRMATIONS: Record<
+  ConfirmKind,
+  { title: string; body: string; action: string }
+> = {
+  lock: {
+    title: 'Lock PC?',
+    body: 'You will need to unlock it at the PC.',
+    action: 'Lock Now',
+  },
+  sleep: {
+    title: 'Put PC to sleep?',
+    body: 'If Living Room mode is active, CerberusService will revert to Office mode before sleeping.',
+    action: 'Sleep Now',
+  },
+  shutdown: {
+    title: 'Shut down PC?',
+    body: 'If Living Room mode is active, CerberusService will revert to Office mode before shutting down.',
+    action: 'Shut Down',
+  },
+};
+
 interface PowerSectionProps {
   busy: boolean;
+  /** Undefined when the server is too old to support locking. */
+  locked?: boolean | null;
+  onLock: () => void;
   onSleep: () => void;
   onShutdown: () => void;
 }
 
 export function PowerSection({
   busy,
+  locked,
+  onLock,
   onSleep,
   onShutdown,
 }: PowerSectionProps) {
-  const [confirmKind, setConfirmKind] = useState<'sleep' | 'shutdown' | null>(
-    null
-  );
+  const [confirmKind, setConfirmKind] = useState<ConfirmKind | null>(null);
 
-  const requestConfirm = (kind: 'sleep' | 'shutdown') => {
+  const handlers = { lock: onLock, sleep: onSleep, shutdown: onShutdown };
+
+  const requestConfirm = (kind: ConfirmKind) => {
     triggerHaptic('warning');
     if (Platform.OS === 'web') {
       setConfirmKind(kind);
       return;
     }
 
-    if (kind === 'sleep') {
-      Alert.alert(
-        'Put PC to sleep?',
-        'If Living Room mode is active, CerberusService will revert to Office mode before sleeping.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Sleep Now', style: 'destructive', onPress: onSleep },
-        ]
-      );
-    } else {
-      Alert.alert(
-        'Shut down PC?',
-        'If Living Room mode is active, CerberusService will revert to Office mode before shutting down.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Shut Down', style: 'destructive', onPress: onShutdown },
-        ]
-      );
-    }
+    const { title, body, action } = CONFIRMATIONS[kind];
+    Alert.alert(title, body, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: action, style: 'destructive', onPress: handlers[kind] },
+    ]);
   };
 
   return (
     <View style={styles.section}>
       <Text style={styles.sectionHeader}>POWER</Text>
       <View style={styles.row}>
+        {typeof locked === 'boolean' && (
+          <SteamPressable
+            onPress={() => requestConfirm('lock')}
+            disabled={busy || locked}
+            style={[styles.lockBtn, (busy || locked) && styles.disabled]}
+          >
+            <Ionicons name="lock-closed" size={15} color={Colors.text} />
+            <Text style={styles.lockText}>{locked ? 'LOCKED' : 'LOCK'}</Text>
+          </SteamPressable>
+        )}
+
         <SteamPressable
           onPress={() => requestConfirm('sleep')}
           disabled={busy}
@@ -90,12 +115,10 @@ export function PowerSection({
           <SteamSurface glass featured style={styles.modalCard}>
             <View style={styles.modalInner}>
               <Text style={styles.modalTitle}>
-                {confirmKind === 'sleep' ? 'Put PC to sleep?' : 'Shut down PC?'}
+                {confirmKind && CONFIRMATIONS[confirmKind].title}
               </Text>
               <Text style={styles.modalBody}>
-                {confirmKind === 'sleep'
-                  ? 'If Living Room mode is active, CerberusService will revert to Office mode before sleeping.'
-                  : 'If Living Room mode is active, CerberusService will revert to Office mode before shutting down.'}
+                {confirmKind && CONFIRMATIONS[confirmKind].body}
               </Text>
               <View style={styles.modalActions}>
                 <SteamPressable
@@ -108,13 +131,12 @@ export function PowerSection({
                   onPress={() => {
                     const k = confirmKind;
                     setConfirmKind(null);
-                    if (k === 'sleep') onSleep();
-                    else if (k === 'shutdown') onShutdown();
+                    if (k) handlers[k]();
                   }}
                   style={styles.modalDestructiveBtn}
                 >
                   <Text style={styles.modalDestructiveText}>
-                    {confirmKind === 'sleep' ? 'Sleep Now' : 'Shut Down'}
+                    {confirmKind && CONFIRMATIONS[confirmKind].action}
                   </Text>
                 </SteamPressable>
               </View>
@@ -140,6 +162,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   disabled: { opacity: 0.45 },
+  lockBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 11,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  lockText: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    color: Colors.text,
+  },
   sleepBtn: {
     flex: 1,
     flexDirection: 'row',

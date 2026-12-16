@@ -77,6 +77,8 @@ export interface HealthResponse {
   streamingDisplay?: string | null;
   streamingReason?: string | null;
   idleSeconds?: number | null;
+  locked?: boolean | null;
+  windowsUpdateSupported?: boolean | null;
   officeAvailable?: boolean | null;
   livingRoomAvailable?: boolean | null;
   audioDevice?: string | null;
@@ -87,6 +89,17 @@ export interface HealthResponse {
   wolMac?: string | null;
   wolBroadcastIp?: string | null;
   metrics?: SystemMetrics | null;
+}
+
+export interface WindowsUpdateStatus {
+  state: 'idle' | 'checking' | 'downloading' | 'installing';
+  updates: { id: string; title: string; sizeMb: number }[];
+  current: number;
+  total: number;
+  rebootRequired: boolean;
+  lastCheckedUtc?: string | null;
+  message?: string | null;
+  error?: string | null;
 }
 
 export interface DesktopShortcut {

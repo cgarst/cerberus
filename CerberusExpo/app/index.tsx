@@ -729,6 +729,22 @@ function OnlineSection({
     </View>
   ) : null;
 
+  const windowsUpdateRow = vm.health?.windowsUpdateSupported ? (
+    <SteamPressable
+      onPress={() => {
+        triggerHaptic('light');
+        router.push('/updates');
+      }}
+    >
+      <SteamSurface>
+        <View style={styles.updateRow}>
+          <Ionicons name="download-outline" size={17} color={Colors.steamBlue} />
+          <Text style={styles.navTileTitle}>Windows Update</Text>
+        </View>
+      </SteamSurface>
+    </SteamPressable>
+  ) : null;
+
   const osdEnabled = vm.health?.metrics?.osdEnabled;
   const availableOsdIds = vm.health?.metrics?.availableOsdModes;
   const visibleOsdModes = availableOsdIds
@@ -802,8 +818,11 @@ function OnlineSection({
         {desktopSection}
         {desktopTilesSection}
         {osdSection}
+        {windowsUpdateRow}
         <PowerSection
           busy={vm.busy}
+          locked={vm.health?.locked}
+          onLock={() => void vm.lockPC()}
           onSleep={() => void vm.sleepPC()}
           onShutdown={() => void vm.shutdownPC()}
         />
@@ -834,8 +853,11 @@ function OnlineSection({
             {desktopSection}
             {osdSection}
             <WindowsPanel inline />
+            {windowsUpdateRow}
             <PowerSection
               busy={vm.busy}
+              locked={vm.health?.locked}
+              onLock={() => void vm.lockPC()}
               onSleep={() => void vm.sleepPC()}
               onShutdown={() => void vm.shutdownPC()}
             />
@@ -881,8 +903,11 @@ function OnlineSection({
           {desktopSection}
           {osdSection}
           <WindowsPanel inline />
+          {windowsUpdateRow}
           <PowerSection
             busy={vm.busy}
+            locked={vm.health?.locked}
+            onLock={() => void vm.lockPC()}
             onSleep={() => void vm.sleepPC()}
             onShutdown={() => void vm.shutdownPC()}
           />
@@ -1012,6 +1037,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.7,
     color: Colors.textSecondary,
+  },
+  updateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    padding: 12,
   },
   heroTitleBlock: {
     gap: 2,

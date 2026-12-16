@@ -285,6 +285,9 @@ namespace RoomAgent
         [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")]
         private static extern uint XInputGetState_1_4(uint dwUserIndex, ref XINPUT_STATE pState);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        internal static extern bool LockWorkStation();
+
         [DllImport("powrprof.dll", SetLastError = true)]
         private static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
 

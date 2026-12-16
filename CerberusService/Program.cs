@@ -257,6 +257,18 @@ namespace RoomAgent
                     };
 
                     SystemEvents.PowerModeChanged += powerHandler;
+                    SessionSwitchEventHandler sessionSwitchHandler = delegate(object sender, SessionSwitchEventArgs e)
+                    {
+                        if (e.Reason == SessionSwitchReason.SessionLock)
+                        {
+                            controller.IsSessionLocked = true;
+                        }
+                        else if (e.Reason == SessionSwitchReason.SessionUnlock)
+                        {
+                            controller.IsSessionLocked = false;
+                        }
+                    };
+                    SystemEvents.SessionSwitch += sessionSwitchHandler;
 
                     SessionEndingEventHandler sessionEndingHandler = delegate(object sender, SessionEndingEventArgs e)
                     {
@@ -374,6 +386,7 @@ namespace RoomAgent
                         idleCts.Cancel();
                         idleCts.Dispose();
                         SystemEvents.PowerModeChanged -= powerHandler;
+                        SystemEvents.SessionSwitch -= sessionSwitchHandler;
                         SystemEvents.SessionEnding -= sessionEndingHandler;
                         logger.Info("CerberusService stopped.");
                     }

@@ -62,6 +62,7 @@ export default function RootLayout() {
             options={{ title: 'Desktop Shortcuts' }}
           />
           <Stack.Screen name="windows" options={{ title: 'Open Windows' }} />
+          <Stack.Screen name="updates" options={{ title: 'Windows Update' }} />
           <Stack.Screen
             name="remote"
             options={{ title: 'Remote Input', gestureEnabled: false }}

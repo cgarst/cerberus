@@ -27,6 +27,7 @@ namespace RoomAgent
         private readonly ISystemMonitor _systemMonitor;
         private readonly UpdateService _updateService;
         private readonly AuthService _auth = new AuthService();
+        private readonly WindowsUpdateService _windowsUpdate;
         private readonly IRemoteInputSender _remoteInputSender = new WindowsRemoteInputSender();
         private readonly object _listenerLock = new object();
         private HttpListener _listener;
@@ -34,8 +35,13 @@ namespace RoomAgent
         private CancellationTokenSource _cts;
         private bool _disposed;
 
-        public HttpServer(AgentConfig config, RoomController controller, ILogger logger, ISystemMonitor systemMonitor = null, UpdateService updateService = null)
+        public HttpServer(AgentConfig config, RoomController controller, ILogger logger, ISystemMonitor systemMonitor = null, UpdateService updateService = null, WindowsUpdateService windowsUpdate = null)
         {
+            _windowsUpdate = windowsUpdate ?? new WindowsUpdateService(logger);
+            if (controller != null)
+            {
+                controller.IsSleepBlocked = () => _windowsUpdate.IsInstalling;
+            }
             _config = config;
             _controller = controller;
             _logger = logger;
@@ -505,6 +511,8 @@ namespace RoomAgent
                         { "streamingDisplay", streamingActive ? (streaming.DisplayName ?? "") : "" },
                         { "streamingReason", streamingActive ? (streaming.Reason ?? "") : "" },
                         { "idleSeconds", idleSec },
+                        { "locked", _controller.IsSessionLocked },
+                        { "windowsUpdateSupported", true },
                         { "officeAvailable", officeAvail },
                         { "livingRoomAvailable", livingAvail },
                         { "audioDevice", audioDevice ?? "" },
@@ -759,6 +767,34 @@ namespace RoomAgent
                         { "consoleEnvironmentMode", _controller.ActiveConsoleEnvironmentMode }
                     }, JsonOptions);
                     WriteJson(res, 200, body);
+                    return;
+                }
+
+                if (path == "/api/windows-update" || path.StartsWith("/api/windows-update/") || path == "/api/restart")
+                {
+                    if (!AuthService.IsAuthEnabled(_config))
+                    {
+                        WriteJson(res, 403, "{\"error\":\"auth_required_for_windows_update\"}");
+                        return;
+                    }
+                    HandleWindowsUpdateRequest(res, method, path);
+                    return;
+                }
+
+                if (method == "POST" && (path == "/api/sleep" || path == "/api/shutdown") && _windowsUpdate.IsInstalling)
+                {
+                    WriteJson(res, 409, "{\"error\":\"Windows updates are installing.\"}");
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/lock")
+                {
+                    if (!_controller.LockWorkstation())
+                    {
+                        WriteJson(res, 500, "{\"error\":\"lock_failed\"}");
+                        return;
+                    }
+                    WriteJson(res, 200, "{\"status\":\"ok\",\"action\":\"lock\"}");
                     return;
                 }
 
@@ -1153,6 +1189,60 @@ namespace RoomAgent
             {
                 return null;
             }
+        }
+
+        private void HandleWindowsUpdateRequest(HttpListenerResponse res, string method, string path)
+        {
+            if (method == "GET" && path == "/api/windows-update")
+            {
+                JsonSerializerOptions camelCase = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+                WriteJson(res, 200, JsonSerializer.Serialize(_windowsUpdate.GetSnapshot(), camelCase));
+                return;
+            }
+
+            bool started;
+            if (method == "POST" && path == "/api/windows-update/check")
+            {
+                started = _windowsUpdate.StartCheck();
+            }
+            else if (method == "POST" && path == "/api/windows-update/install")
+            {
+                started = _windowsUpdate.StartInstall();
+            }
+            else if (method == "POST" && path == "/api/restart")
+            {
+                if (_windowsUpdate.IsInstalling)
+                {
+                    WriteJson(res, 409, "{\"error\":\"Windows updates are installing.\"}");
+                    return;
+                }
+                WriteJson(res, 200, "{\"status\":\"ok\",\"action\":\"restart\"}");
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(300).ConfigureAwait(false);
+                        await _controller.RestartAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Error("Error executing restart action", ex);
+                    }
+                });
+                return;
+            }
+            else
+            {
+                WriteJson(res, 404, "{\"error\":\"not_found\"}");
+                return;
+            }
+
+            if (!started)
+            {
+                WriteJson(res, 409, "{\"error\":\"Windows Update is already busy.\"}");
+                return;
+            }
+            WriteJson(res, 202, "{\"status\":\"started\"}");
         }
 
         private static string GetString(Dictionary<string, object> dict, string key)

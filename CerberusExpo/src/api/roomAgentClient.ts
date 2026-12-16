@@ -10,6 +10,7 @@ import {
   ShortcutsResponse,
   UpdateStatusResponse,
   WindowsResponse,
+  WindowsUpdateStatus,
 } from './models';
 
 export type RoomAgentErrorKind =
@@ -207,6 +208,26 @@ export class RoomAgentClient {
       { mode },
       5000
     );
+  }
+
+  async fetchWindowsUpdate(): Promise<WindowsUpdateStatus> {
+    return this.request<WindowsUpdateStatus>('GET', '/api/windows-update', undefined, 10000);
+  }
+
+  async checkWindowsUpdate(): Promise<void> {
+    await this.request<unknown>('POST', '/api/windows-update/check', undefined, 5000);
+  }
+
+  async installWindowsUpdates(): Promise<void> {
+    await this.request<unknown>('POST', '/api/windows-update/install', undefined, 5000);
+  }
+
+  async restartPC(): Promise<void> {
+    await this.request<unknown>('POST', '/api/restart', undefined, 5000);
+  }
+
+  async lockPC(): Promise<void> {
+    await this.request<unknown>('POST', '/api/lock', undefined, 5000);
   }
 
   async sleepPC(): Promise<void> {

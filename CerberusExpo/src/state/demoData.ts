@@ -4,6 +4,7 @@ import {
   HealthResponse,
   OpenWindow,
   OsdMode,
+  WindowsUpdateStatus,
 } from '../api/models';
 
 /** Build a crisp inline SVG badge data URL for demo shortcuts and windows. */
@@ -294,6 +295,8 @@ export function buildDemoHealth(params: {
       ? 'SudoMaker Virtual Display Adapter'
       : null,
     idleSeconds: 2,
+    locked: false,
+    windowsUpdateSupported: true,
     officeAvailable: true,
     livingRoomAvailable: true,
     audioDevice: streamingActive
@@ -331,3 +334,15 @@ export function buildDemoHealth(params: {
     },
   };
 }
+
+export const DEMO_WINDOWS_UPDATE: WindowsUpdateStatus = {
+  state: 'idle',
+  updates: [
+    { id: 'demo-1', title: 'Cumulative Update for Windows 11 (demo)', sizeMb: 712.4 },
+    { id: 'demo-2', title: 'Security Intelligence Update for Microsoft Defender (demo)', sizeMb: 118.2 },
+  ],
+  current: 0,
+  total: 0,
+  rebootRequired: false,
+  lastCheckedUtc: '2026-01-01T12:00:00Z',
+};
