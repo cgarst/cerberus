@@ -91,11 +91,10 @@ export default function RemoteInputScreen() {
     isDemoRef.current = vm.isDemoMode;
   }, [vm.isDemoMode]);
 
-  // Sub-pixel accumulators and batched frame state for 60Hz pointer streaming
+  // Sub-pixel accumulators: whole units are sent, fractions carry to the next event
   const pendingDxRef = useRef(0);
   const pendingDyRef = useRef(0);
   const pendingScrollYRef = useRef(0);
-  const rafIdRef = useRef<number | null>(null);
 
   const gestureMetaRef = useRef({
     startTime: 0,
@@ -131,10 +130,6 @@ export default function RemoteInputScreen() {
       }
       client.disconnect();
       clientRef.current = null;
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
     };
   }, [
     vm.isDemoMode,
@@ -147,7 +142,6 @@ export default function RemoteInputScreen() {
   ]);
 
   const flushMotion = useCallback(() => {
-    rafIdRef.current = null;
     if (isDemoRef.current) {
       pendingDxRef.current = 0;
       pendingDyRef.current = 0;
@@ -172,11 +166,6 @@ export default function RemoteInputScreen() {
       client.sendScroll(0, intScroll);
     }
   }, []);
-
-  const scheduleFlush = useCallback(() => {
-    if (rafIdRef.current !== null) return;
-    rafIdRef.current = requestAnimationFrame(flushMotion);
-  }, [flushMotion]);
 
   const getTouchCentroid = (evt: GestureResponderEvent) => {
     const touches = evt.nativeEvent.touches;
@@ -241,12 +230,12 @@ export default function RemoteInputScreen() {
       pendingDxRef.current += rawDx * mult;
       pendingDyRef.current += rawDy * mult;
     }
-    scheduleFlush();
+    // Send on every touch event: batching per frame delivers uneven steps
+    flushMotion();
   };
 
   const handleTrackpadRelease = () => {
     setTouchActive(false);
-    flushMotion();
 
     const meta = gestureMetaRef.current;
     const elapsed = Date.now() - meta.startTime;
@@ -269,7 +258,6 @@ export default function RemoteInputScreen() {
 
   const handleTrackpadTerminate = () => {
     setTouchActive(false);
-    flushMotion();
   };
 
   const cycleSensitivity = () => {
