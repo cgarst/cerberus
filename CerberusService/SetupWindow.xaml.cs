@@ -227,20 +227,38 @@ namespace RoomAgent
             UpdateWebAccessDisplay();
         }
 
+        // Set when this window may not write the settings itself: saving then asks an
+        // elevated copy of the program to do it, and the password cannot be read here.
+        private Func<SetupChange, Task> _saveElevated;
+        private bool? _passwordSet;
+        private bool _clearPassword;
+        private bool _revokeTokens;
+
+        internal void UseElevatedSave(Func<SetupChange, Task> save, bool? passwordSet)
+        {
+            _saveElevated = save;
+            _passwordSet = passwordSet;
+            UpdateAuthStatusDisplay();
+        }
+
         private void UpdateAuthStatusDisplay()
         {
-            bool enabled = AuthService.IsAuthEnabled(_workingConfig);
-            AuthStatusText.Text = enabled
-                ? "Status: Enabled (password required for new clients)"
-                : "Status: Disabled (open LAN access)";
-            ClearAuthBtn.IsEnabled = enabled;
-            RevokeTokensBtn.IsEnabled = enabled;
+            bool? enabled = _saveElevated == null ? AuthService.IsAuthEnabled(_workingConfig)
+                : _clearPassword ? false : _passwordSet;
+            AuthStatusText.Text = enabled == null
+                ? "Status: Unknown (the Cerberus service did not answer)"
+                : enabled.Value
+                    ? "Status: Enabled (password required for new clients)"
+                    : "Status: Disabled (open LAN access)";
+            ClearAuthBtn.IsEnabled = enabled != false;
+            RevokeTokensBtn.IsEnabled = enabled != false;
         }
 
         private void ClearAuthBtn_Click(object sender, RoutedEventArgs e)
         {
             if (_workingConfig == null) return;
             AuthService.ClearPassword(_workingConfig);
+            _clearPassword = true;
             AuthPasswordBox.Password = "";
             UpdateAuthStatusDisplay();
             SetStatus("Password protection cleared. Click Save to apply.", false);
@@ -250,6 +268,7 @@ namespace RoomAgent
         {
             if (_workingConfig == null) return;
             AuthService.RotateTokenSecret(_workingConfig);
+            _revokeTokens = true;
             SetStatus("Existing device tokens marked for revocation. Click Save to apply.", false);
         }
 
@@ -1581,7 +1600,7 @@ namespace RoomAgent
                 _workingConfig.StreamingRevertConsoleEnvironmentOnEnd = StreamingRevertConsoleEnvironmentChk.IsChecked == true;
 
                 string newPassword = AuthPasswordBox.Password;
-                if (!string.IsNullOrEmpty(newPassword))
+                if (_saveElevated == null && !string.IsNullOrEmpty(newPassword))
                 {
                     AuthService.SetPassword(_workingConfig, newPassword);
                     AuthPasswordBox.Password = "";
@@ -1589,7 +1608,27 @@ namespace RoomAgent
 
                 string rawJson = JsonSerializer.Serialize(_workingConfig, JsonOptions);
                 AgentConfig toApply = JsonSerializer.Deserialize<AgentConfig>(rawJson, JsonOptions);
-                await _controller.ReloadConfigAsync(toApply, rawJson);
+                if (_saveElevated == null)
+                {
+                    await _controller.ReloadConfigAsync(toApply, rawJson);
+                }
+                else
+                {
+                    SetStatus("Waiting for administrator approval...", false);
+                    await _saveElevated(new SetupChange
+                    {
+                        ConfigJson = rawJson,
+                        NewPassword = newPassword,
+                        ClearPassword = _clearPassword,
+                        RevokeTokens = _revokeTokens
+                    });
+                    await _controller.ReloadConfigAsync(toApply, rawJson, save: false);
+                    if (!string.IsNullOrEmpty(newPassword)) _passwordSet = true;
+                    else if (_clearPassword) _passwordSet = false;
+                    _clearPassword = false;
+                    _revokeTokens = false;
+                    AuthPasswordBox.Password = "";
+                }
 
                 ReloadFromLive();
                 SetStatus("Configuration saved and applied.", false);

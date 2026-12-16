@@ -218,6 +218,7 @@ namespace RoomAgent.Tests
             Run("LivingRoomTransitionOrder", TestLivingRoomTransitionOrder);
             Run("SecretsAreKeptOutOfSharedSettings", TestSecretsAreKeptOutOfSharedSettings);
             Run("ServiceForwardsToSignedInApp", TestServiceForwardsToSignedInApp);
+            Run("SetupSavesThroughElevatedCopy", TestSetupSavesThroughElevatedCopy);
             Run("WindowsUpdateInstallContinuesPastFailure", TestWindowsUpdateInstallContinuesPastFailure);
             Run("OfficeTransitionOrder", TestOfficeTransitionOrder);
             Run("WakeGuardRevertsWithoutApi", TestWakeGuardRevertsWithoutApi);
@@ -358,6 +359,46 @@ namespace RoomAgent.Tests
 
                 Assert(!System.IO.File.ReadAllText(path).Contains(config.AuthPasswordHash), "Hash left in config.json");
                 Assert(AuthService.VerifyPassword(AgentConfig.Load(path), "secret"), "Password not read back from auth.json");
+            }
+            finally
+            {
+                System.IO.Directory.Delete(dir, true);
+            }
+        }
+
+        private static void TestSetupSavesThroughElevatedCopy()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cerberus-setup-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                string path = System.IO.Path.Combine(dir, "config.json");
+                AgentConfig config = CreateTestConfig();
+                AuthService.SetPassword(config, "old");
+                System.IO.File.WriteAllText(AgentConfig.AuthPathFor(path), "{}");
+                config.Save(path);
+                // Stands in for the elevated process.
+                Action<string> launch = pipe => Task.Run(() => SetupSave.ApplyFromPipe(pipe, path));
+
+                // The window has no password fields to send back.
+                AgentConfig edited = AgentConfig.Load(path);
+                edited.Port = 9001;
+                AuthService.ClearPassword(edited);
+                SetupChange change = new SetupChange { ConfigJson = System.Text.Json.JsonSerializer.Serialize(edited) };
+                SetupSave.SaveAsync(change, launch).GetAwaiter().GetResult();
+                AgentConfig saved = AgentConfig.Load(path);
+                Assert(saved.Port == 9001, "Change was not saved");
+                Assert(AuthService.VerifyPassword(saved, "old"), "Saving settings must keep the password");
+
+                change.NewPassword = "new";
+                SetupSave.SaveAsync(change, launch).GetAwaiter().GetResult();
+                Assert(AuthService.VerifyPassword(AgentConfig.Load(path), "new"), "Password was not changed");
+
+                change.ConfigJson = "not json";
+                bool failed = false;
+                try { SetupSave.SaveAsync(change, launch).GetAwaiter().GetResult(); }
+                catch (InvalidOperationException) { failed = true; }
+                Assert(failed, "A failed save must be reported");
             }
             finally
             {

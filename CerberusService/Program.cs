@@ -163,29 +163,6 @@ namespace RoomAgent
             }
         }
 
-        // The settings window, for an administrator. It saves the files the service watches.
-        private static int RunSetup(string configPath)
-        {
-            AgentConfig config = LoadOrCreateConfig(configPath, false);
-            config.ConfigPath = configPath;
-            FileLogger logger = new FileLogger(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath)), "logs"), false);
-            WindowsSystemActions actions = new WindowsSystemActions(config, logger);
-            using (RoomController controller = new RoomController(config, actions, new WindowsIdleMonitor(),
-                new XboxReceiverControllerMonitor(config.XboxReceiverDevicePrefixes), logger))
-            {
-                Application app = new Application
-                {
-                    ShutdownMode = ShutdownMode.OnMainWindowClose,
-                    ThemeMode = ThemeMode.System
-                };
-                SetupWindow window = new SetupWindow(config, controller, logger);
-                app.MainWindow = window;
-                window.Show();
-                app.Run();
-            }
-            return 0;
-        }
-
         private static int FreeLoopbackPort()
         {
             TcpListener probe = new TcpListener(IPAddress.Loopback, 0);
@@ -235,7 +212,7 @@ namespace RoomAgent
             bool autostart = false;
             bool demoSetupMode = false;
             bool serviceMode = false;
-            bool setupMode = false;
+            string setupPipe = null;
             string inputPipe = null;
             string configPath = ResolveDefaultConfigPath();
 
@@ -265,9 +242,9 @@ namespace RoomAgent
                 {
                     inputPipe = args[++i];
                 }
-                else if (string.Equals(args[i], "--setup", StringComparison.OrdinalIgnoreCase))
+                else if (string.Equals(args[i], "--apply-setup", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
-                    setupMode = true;
+                    setupPipe = args[++i];
                 }
                 else if (string.Equals(args[i], "--demo-setup", StringComparison.OrdinalIgnoreCase))
                 {
@@ -338,13 +315,14 @@ namespace RoomAgent
             // With the service installed this app runs with the user's normal rights. Without
             // it (the standalone exe) it serves the network itself, which needs elevation.
             bool underService = ServiceHost.IsInstalled();
-            if ((setupMode || !underService) && !IsElevated())
+            if (setupPipe != null)
+            {
+                // Started elevated by the Setup window to save its changes.
+                return IsElevated() ? SetupSave.ApplyFromPipe(setupPipe, configPath) : 1;
+            }
+            if (!underService && !IsElevated())
             {
                 return RelaunchElevated(args);
-            }
-            if (setupMode)
-            {
-                return RunSetup(configPath);
             }
 
             bool createdNew;

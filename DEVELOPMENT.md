@@ -35,7 +35,7 @@ The tray app enforces a single instance per user session. The executable support
 - `--console`: mirror logs to stdout
 - `--config <path>`: explicit config path (defaults to `config.json` next to the `.exe` if present, otherwise `C:\ProgramData\CerberusService\config.json`)
 - `--configure [--autostart]` / `--unconfigure`: install or remove the service, firewall rule, folder permissions and all-users logon task (the executable must be under `Program Files`)
-- `--setup`: open Setup & Profiles with administrator rights
+- `--apply-setup <pipe>`: used by the Setup window to save with administrator rights
 - `--demo-setup`: launch the WPF Setup & Profiles window with safe demo values
 
 ## Exporting the web UI and demo mode

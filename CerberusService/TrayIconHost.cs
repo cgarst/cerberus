@@ -19,6 +19,8 @@ namespace RoomAgent
         private int _port;
         private readonly string _configPath;
         private readonly bool _underService;
+        // Under the service, standard accounts get the icon but none of its controls.
+        private bool _restricted;
         private readonly AgentConfig _config;
         private readonly RoomController _controller;
         private readonly ILogger _logger;
@@ -39,6 +41,7 @@ namespace RoomAgent
             _port = port;
             _configPath = configPath;
             _underService = underService;
+            _restricted = underService && !SetupSave.IsAdministratorAccount();
             _config = config;
             _controller = controller;
             _logger = logger;
@@ -69,7 +72,7 @@ namespace RoomAgent
 
             _notifyIcon.BalloonTipClicked += async delegate(object sender, EventArgs e)
             {
-                if (_updateService == null) return;
+                if (_updateService == null || _restricted) return;
                 UpdateStateSnapshot snap = _updateService.GetSnapshot();
                 if (snap.Status == UpdateStatus.UpdateAvailable && snap.AvailableUpdate != null)
                 {
@@ -79,6 +82,7 @@ namespace RoomAgent
 
             _notifyIcon.DoubleClick += delegate(object sender, EventArgs e)
             {
+                if (_restricted) return;
                 OpenSetupUi();
             };
         }
@@ -225,6 +229,13 @@ namespace RoomAgent
             };
             menu.Items.Add(exitItem);
 
+            if (_restricted)
+            {
+                // Runs after the handlers above, which may have re-enabled an item.
+                menu.Opening += delegate(object sender, CancelEventArgs e) { DisableItems(menu); };
+                DisableItems(menu);
+            }
+
             return menu;
         }
 
@@ -369,32 +380,28 @@ namespace RoomAgent
             }
         }
 
+        private static void DisableItems(ContextMenuStrip menu)
+        {
+            foreach (ToolStripItem item in menu.Items)
+            {
+                item.Enabled = false;
+            }
+        }
+
         private void OpenSetupUi()
         {
-            // Settings are shared by every account, so changing them needs an administrator.
-            if (_underService)
-            {
-                try
-                {
-                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath, "--setup")
-                    {
-                        UseShellExecute = true,
-                        Verb = "runas"
-                    };
-                    System.Diagnostics.Process.Start(psi);
-                }
-                catch (System.ComponentModel.Win32Exception ex)
-                {
-                    _logger.Warn("Setup was not opened: " + ex.Message);
-                }
-                return;
-            }
-
             try
             {
                 if (_setupWindow == null)
                 {
                     _setupWindow = new SetupWindow(_config, _controller, _logger, updateService: _updateService);
+                    if (_underService)
+                    {
+                        // Settings are shared by every account, so saving needs an administrator.
+                        _setupWindow.UseElevatedSave(
+                            change => SetupSave.SaveAsync(change, SetupSave.LaunchElevated),
+                            SetupSave.IsPasswordSet(_config.Port));
+                    }
                     _setupWindow.Closed += delegate { _setupWindow = null; };
                     _setupWindow.Show();
                 }
