@@ -63,6 +63,10 @@ export interface ServerUpdateAdvisory {
   canInstallUpdate: boolean;
 }
 
+export type ConnectionTestResult =
+  | { status: 'ok' | 'sign_in' | 'password_not_set' }
+  | { status: 'failed'; error: string };
+
 interface PCRemoteContextValue {
   settingsLoaded: boolean;
   pcHost: string;
@@ -115,6 +119,7 @@ interface PCRemoteContextValue {
   passwordNotSet: boolean;
   authError: string | null;
   authSubmitting: boolean;
+  testConnection: () => Promise<ConnectionTestResult | null>;
   connectHost: (
     host: string,
     port: number
@@ -1519,6 +1524,39 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     !settings.isDemoMode &&
     settings.pcHost.trim().length === 0;
 
+  /**
+   * Asks the current PC to answer now, without the tolerance polling has for a
+   * missed reply. Null means the target changed while waiting.
+   */
+  const testConnection = useCallback(async (): Promise<ConnectionTestResult | null> => {
+    if (settingsRef.current.isDemoMode) return { status: 'ok' };
+    if (!settingsRef.current.pcHost.trim()) {
+      return { status: 'failed', error: 'Enter your PC IP address or hostname.' };
+    }
+
+    const session = sessionRef.current;
+    let result: ConnectionTestResult = { status: 'ok' };
+    try {
+      await new RoomAgentClient(getConfig()).fetchHealth(4000);
+    } catch (err) {
+      const kind = err instanceof RoomAgentClientError ? err.kind : null;
+      if (kind === 'unauthorized') {
+        result = { status: 'sign_in' };
+      } else if (kind === 'password_not_set') {
+        result = { status: 'password_not_set' };
+      } else {
+        result = {
+          status: 'failed',
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    }
+    if (session !== sessionRef.current) return null;
+    // Brings the rest of the app, including the sign-in prompt, up to date.
+    if (result.status !== 'failed') await refreshStatusInternal();
+    return session === sessionRef.current ? result : null;
+  }, [getConfig, refreshStatusInternal]);
+
   const connectHost = useCallback(
     async (
       host: string,
@@ -1632,6 +1670,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     passwordNotSet,
     authError,
     authSubmitting,
+    testConnection,
     connectHost,
     login,
     signOut,

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform } from 'react-native';
+import { useRouter } from 'expo-router';
 import { normalizeHostInput } from '../api/models';
 import { getServerLabel, ServerProfile } from './storage';
 import { usePCRemote } from './usePCRemote';
+import { triggerHaptic } from '../utils/haptics';
 
 function confirmRemove(server: ServerProfile, onConfirm: () => void) {
   const title = 'Remove Server';
@@ -22,6 +24,7 @@ function confirmRemove(server: ServerProfile, onConfirm: () => void) {
  */
 export function useSettingsForm() {
   const vm = usePCRemote();
+  const router = useRouter();
   // The form edits the server it was opened for. Screens remount it (by key)
   // when the active server changes, and late commits still land on this one.
   const [serverId] = useState(vm.activeServerId);
@@ -54,6 +57,55 @@ export function useSettingsForm() {
     setPortText(String(normalized.port));
     return normalized;
   }, [server?.pcPort, serverId, vm]);
+
+  const [testing, setTesting] = useState(false);
+  // Kept with the address it was for, so editing the address hides it.
+  const [tested, setTested] = useState<{
+    target: string;
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  /** Call after commitHostAndPort, passing what it returned. */
+  const testConnection = useCallback(
+    async ({ host, port }: { host: string; port: number }) => {
+      setTesting(true);
+      setTested(null);
+      const result = await vm.testConnection();
+      if (!mountedRef.current) return;
+      setTesting(false);
+      if (!result) return;
+
+      const messages = {
+        ok: vm.isDemoMode ? 'Demo PC is responding.' : 'PC is responding.',
+        sign_in: 'PC is responding. Sign-in required.',
+        password_not_set: 'PC is responding, but has no password set.',
+      };
+      setTested({
+        target: `${host}:${port}`,
+        ok: result.status !== 'failed',
+        message: result.status === 'failed' ? result.error : messages[result.status],
+      });
+      triggerHaptic(result.status === 'ok' ? 'success' : 'warning');
+
+      // The sign-in prompt stays hidden while Settings is open, so close it.
+      if (result.status === 'sign_in' || result.status === 'password_not_set') {
+        if (router.canGoBack()) router.back();
+        else router.replace('/');
+      }
+    },
+    [router, vm]
+  );
+
+  const testResult =
+    tested && tested.target === `${vm.pcHost}:${vm.pcPort}` ? tested : null;
 
   const commitRef = useRef(commitHostAndPort);
   useEffect(() => {
@@ -110,5 +162,8 @@ export function useSettingsForm() {
     timeoutText,
     handleTimeoutChange,
     commitHostAndPort,
+    testing,
+    testResult,
+    testConnection,
   };
 }

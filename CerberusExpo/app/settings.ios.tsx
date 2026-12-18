@@ -185,6 +185,28 @@ function SettingsForm() {
               </Text>
             </LabeledContent>
 
+            <Button
+              systemImage="antenna.radiowaves.left.and.right"
+              label={form.testing ? 'Testing…' : 'Test Connection'}
+              onPress={() => {
+                if (form.testing) return;
+                triggerHaptic('light');
+                const normalized = form.commitHostAndPort();
+                hostState.set(normalized.host);
+                portState.set(String(normalized.port));
+                void form.testConnection(normalized);
+              }}
+            />
+            {form.testResult ? (
+              <Text
+                modifiers={[
+                  foregroundStyle(form.testResult.ok ? 'green' : 'red'),
+                ]}
+              >
+                {form.testResult.message}
+              </Text>
+            ) : null}
+
             {isSignedIn ? (
               <Button
                 systemImage="rectangle.portrait.and.arrow.right"

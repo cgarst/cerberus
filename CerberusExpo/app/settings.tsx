@@ -41,6 +41,9 @@ function SettingsForm() {
     timeoutText,
     handleTimeoutChange,
     commitHostAndPort,
+    testing,
+    testResult,
+    testConnection,
   } = useSettingsForm();
 
   useLayoutEffect(() => {
@@ -186,6 +189,30 @@ function SettingsForm() {
                   : 'Not signed in'}
               </Text>
             </View>
+            <View style={styles.divider} />
+            <SteamPressable
+              onPress={() => {
+                triggerHaptic('light');
+                void testConnection(commitHostAndPort());
+              }}
+              disabled={testing}
+              style={styles.wolButton}
+            >
+              <Ionicons name="pulse" size={18} color={Colors.steamBlue} />
+              <Text style={styles.wolButtonText}>
+                {testing ? 'Testing…' : 'Test Connection'}
+              </Text>
+            </SteamPressable>
+            {testResult ? (
+              <Text
+                style={[
+                  styles.testResult,
+                  { color: testResult.ok ? Colors.steamGreenBright : Colors.red },
+                ]}
+              >
+                {testResult.message}
+              </Text>
+            ) : null}
             {vm.bearerToken.trim().length > 0 ? (
               <>
                 <View style={styles.divider} />
@@ -380,6 +407,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: Colors.steamBlue,
+  },
+  testResult: {
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 14,
+    paddingBottom: 12,
   },
   removeText: {
     fontSize: 14,

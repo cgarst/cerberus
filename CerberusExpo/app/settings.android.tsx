@@ -228,6 +228,28 @@ function SettingsForm() {
               </ListItem.SupportingContent>
             </ListItem>
 
+            <Button
+              enabled={!form.testing}
+              onClick={() => {
+                triggerHaptic('light');
+                const normalized = form.commitHostAndPort();
+                hostState.set(normalized.host);
+                portState.set(String(normalized.port));
+                void form.testConnection(normalized);
+              }}
+              modifiers={[fillMaxWidth()]}
+            >
+              <Text>{form.testing ? 'Testing…' : 'Test Connection'}</Text>
+            </Button>
+            {form.testResult ? (
+              <Text
+                color={form.testResult.ok ? Colors.steamGreenBright : Colors.red}
+                style={{ typography: 'bodySmall' }}
+              >
+                {form.testResult.message}
+              </Text>
+            ) : null}
+
             {isSignedIn ? (
               <Button
                 onClick={() => {
