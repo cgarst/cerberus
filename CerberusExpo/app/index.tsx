@@ -227,16 +227,19 @@ export default function HomeScreen() {
               color={remoteInputEnabled ? Colors.text : Colors.textMuted}
             />
           </SteamPressable>
-          <SteamPressable
-            onPress={() => {
-              triggerHaptic('light');
-              void vm.refreshNow();
-            }}
-            hitSlop={10}
-            style={styles.headerBtn}
-          >
-            <Ionicons name="refresh" size={18} color={Colors.text} />
-          </SteamPressable>
+          {/* Native clients refresh by pulling down. */}
+          {Platform.OS === 'web' && (
+            <SteamPressable
+              onPress={() => {
+                triggerHaptic('light');
+                void vm.refreshNow();
+              }}
+              hitSlop={10}
+              style={styles.headerBtn}
+            >
+              <Ionicons name="refresh" size={18} color={Colors.text} />
+            </SteamPressable>
+          )}
           <SteamPressable
             onPress={() => {
               triggerHaptic('light');
@@ -302,14 +305,6 @@ export default function HomeScreen() {
               accessibilityLabel="Remote Input"
               tintColor={remoteInputEnabled ? undefined : Colors.textMuted}
               onPress={handleOpenRemoteInput}
-            />
-            <Stack.Toolbar.Button
-              icon="arrow.clockwise"
-              accessibilityLabel="Refresh"
-              onPress={() => {
-                triggerHaptic('light');
-                void vm.refreshNow();
-              }}
             />
             <Stack.Toolbar.Button
               icon="gearshape"

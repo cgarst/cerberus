@@ -82,6 +82,16 @@ export function ShortcutsPanel({
     </SteamPressable>
   );
 
+  const emptyMessage = (
+    <Text style={styles.emptyText}>
+      {!vm.pcOnline
+        ? 'PC offline'
+        : vm.shortcuts.length === 0
+        ? 'No desktop shortcuts found'
+        : 'No matching shortcuts'}
+    </Text>
+  );
+
   const innerContent = (
     <>
       <View style={styles.headerRow}>
@@ -111,7 +121,7 @@ export function ShortcutsPanel({
             </SteamPressable>
           ) : null}
         </View>
-        {inline ? (
+        {inline && Platform.OS === 'web' ? (
           <SteamPressable
             onPress={() => {
               triggerHaptic('light');
@@ -129,16 +139,10 @@ export function ShortcutsPanel({
         ) : null}
       </View>
 
-      {!vm.pcOnline ? (
-        <Text style={styles.emptyText}>PC offline</Text>
-      ) : filtered.length === 0 ? (
-        <Text style={styles.emptyText}>
-          {vm.shortcuts.length === 0
-            ? 'No desktop shortcuts found'
-            : 'No matching shortcuts'}
-        </Text>
-      ) : inline ? (
-        columns > 1 ? (
+      {inline ? (
+        !vm.pcOnline || filtered.length === 0 ? (
+          emptyMessage
+        ) : columns > 1 ? (
           <View style={styles.inlineList}>
             {rows.map((rowItems, rowIndex) => (
               <View key={`row-${rowIndex}`} style={styles.gridRow}>
@@ -161,8 +165,10 @@ export function ShortcutsPanel({
           </View>
         )
       ) : (
+        // Always a list, so an empty or offline screen can still be pulled.
         <FlatList
-          data={filtered}
+          data={vm.pcOnline ? filtered : []}
+          ListEmptyComponent={emptyMessage}
           keyExtractor={(item) => item.path}
           contentContainerStyle={[
             styles.listContent,

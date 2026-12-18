@@ -1,7 +1,7 @@
 import React, { useCallback, useLayoutEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
 import { SteamPressable } from '../src/components/SteamSurface';
@@ -16,7 +16,8 @@ export default function ShortcutsScreen() {
   const router = useRouter();
 
   useLayoutEffect(() => {
-    if (Platform.OS === 'ios') return;
+    // Native clients refresh by pulling down.
+    if (Platform.OS !== 'web') return;
     navigation.setOptions({
       headerRight: () => (
         <SteamPressable
@@ -55,34 +56,19 @@ export default function ShortcutsScreen() {
   );
 
   return (
-    <>
-      {Platform.OS === 'ios' && (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            icon="arrow.clockwise"
-            accessibilityLabel="Refresh"
-            disabled={vm.busy || !vm.pcOnline}
-            onPress={() => {
-              triggerHaptic('light');
-              void vm.fetchShortcuts();
-            }}
-          />
-        </Stack.Toolbar>
-      )}
-      <View style={styles.screen}>
-        <View
-          style={[
-            styles.inner,
-            {
-              paddingLeft: 14 + insets.left,
-              paddingRight: 14 + insets.right,
-            },
-          ]}
-        >
-          <ShortcutsPanel />
-        </View>
+    <View style={styles.screen}>
+      <View
+        style={[
+          styles.inner,
+          {
+            paddingLeft: 14 + insets.left,
+            paddingRight: 14 + insets.right,
+          },
+        ]}
+      >
+        <ShortcutsPanel />
       </View>
-    </>
+    </View>
   );
 }
 
@@ -100,15 +86,11 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   headerBtn: {
-    padding: Platform.OS === 'ios' ? 4 : 6,
-    ...(Platform.OS !== 'ios'
-      ? {
-          borderRadius: Radii.sm,
-          backgroundColor: Colors.surfaceElevated,
-          borderWidth: 1,
-          borderColor: Colors.border,
-        }
-      : null),
+    padding: 6,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   disabled: { opacity: 0.45 },
 });

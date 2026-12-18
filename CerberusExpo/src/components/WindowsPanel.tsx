@@ -79,6 +79,12 @@ export function WindowsPanel({ inline = false }: { inline?: boolean }) {
     </View>
   );
 
+  const emptyMessage = (
+    <Text style={styles.emptyText}>
+      {!vm.pcOnline ? 'PC offline' : 'No open windows'}
+    </Text>
+  );
+
   const innerContent = (
     <>
       {inline ? (
@@ -114,20 +120,22 @@ export function WindowsPanel({ inline = false }: { inline?: boolean }) {
             >
               <Text style={styles.miniDestructiveText}>Close All</Text>
             </SteamPressable>
-            <SteamPressable
-              onPress={() => {
-                triggerHaptic('light');
-                void vm.fetchWindows();
-              }}
-              disabled={vm.busy || !vm.pcOnline}
-              hitSlop={8}
-              style={[
-                styles.miniActionBtn,
-                (vm.busy || !vm.pcOnline) && styles.disabled,
-              ]}
-            >
-              <Ionicons name="refresh" size={13} color={Colors.textSecondary} />
-            </SteamPressable>
+            {Platform.OS === 'web' && (
+              <SteamPressable
+                onPress={() => {
+                  triggerHaptic('light');
+                  void vm.fetchWindows();
+                }}
+                disabled={vm.busy || !vm.pcOnline}
+                hitSlop={8}
+                style={[
+                  styles.miniActionBtn,
+                  (vm.busy || !vm.pcOnline) && styles.disabled,
+                ]}
+              >
+                <Ionicons name="refresh" size={13} color={Colors.textSecondary} />
+              </SteamPressable>
+            )}
           </View>
         </View>
       ) : vm.pcOnline ? (
@@ -166,17 +174,19 @@ export function WindowsPanel({ inline = false }: { inline?: boolean }) {
         </View>
       ) : null}
 
-      {!vm.pcOnline ? (
-        <Text style={styles.emptyText}>PC offline</Text>
-      ) : vm.windows.length === 0 ? (
-        <Text style={styles.emptyText}>No open windows</Text>
-      ) : inline ? (
-        <View style={styles.inlineList}>
-          {vm.windows.map(renderWindowItem)}
-        </View>
+      {inline ? (
+        !vm.pcOnline || vm.windows.length === 0 ? (
+          emptyMessage
+        ) : (
+          <View style={styles.inlineList}>
+            {vm.windows.map(renderWindowItem)}
+          </View>
+        )
       ) : (
+        // Always a list, so an empty or offline screen can still be pulled.
         <FlatList
-          data={vm.windows}
+          data={vm.pcOnline ? vm.windows : []}
+          ListEmptyComponent={emptyMessage}
           keyExtractor={(item) => String(item.hwnd)}
           contentContainerStyle={[
             styles.listContent,
