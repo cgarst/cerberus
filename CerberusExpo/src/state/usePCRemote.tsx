@@ -1327,6 +1327,8 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       let status = (checkSnap.Status ?? checkSnap.status ?? '').toLowerCase();
 
       if (status === 'uptodate') {
+        // Nothing can be installed, so asking for an update is no use.
+        setUpdateAdvisoryDismissed(true);
         setLastError('No newer CerberusService release is published yet.');
         return;
       }

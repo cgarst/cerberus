@@ -28,7 +28,13 @@ if (-not $SkipWebExport -and (Test-Path $ExpoDir)) {
     if ($NpmCmd) {
         Write-Host "Exporting Expo Web UI..."
         Push-Location $ExpoDir
+        # The web UI compares its version with the service's, so both get the same one.
+        $AppJson = Join-Path $ExpoDir "app.json"
+        $OriginalAppJson = [IO.File]::ReadAllText($AppJson)
         try {
+            if (-not [string]::IsNullOrWhiteSpace($Version)) {
+                [IO.File]::WriteAllText($AppJson, ($OriginalAppJson -replace '("version":\s*")[^"]*"', "`${1}$Version`""))
+            }
             if (-not (Test-Path (Join-Path $ExpoDir "node_modules"))) {
                 Write-Host "Installing CerberusExpo npm dependencies..."
                 & $NpmCmd.Source ci
@@ -46,6 +52,7 @@ if (-not $SkipWebExport -and (Test-Path $ExpoDir)) {
                 throw "Expo web export failed with exit code $LASTEXITCODE"
             }
         } finally {
+            [IO.File]::WriteAllText($AppJson, $OriginalAppJson)
             Pop-Location
         }
         $DistDir = Join-Path $ExpoDir "dist"

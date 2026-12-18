@@ -40,7 +40,25 @@ platform :ios do
     install_provisioning_profile(path: profile)
     profile_name = FastlaneCore::ProvisioningProfile.parse(profile).fetch("Name")
 
+    # The app compares its version with the PC service's, so it carries the name of the
+    # newest alpha release in this history. A bare 1.0.0 would rank above every alpha.
+    app_json = File.join(app_dir, "app.json")
+    original_app_json = File.read(app_json)
+    config = JSON.parse(original_app_json)
+    base_version = config["expo"]["version"]
+    tag = `git -C "#{root}" describe --tags --abbrev=0 --match "v#{base_version}-alpha.*"`.strip
+    UI.user_error!("No v#{base_version}-alpha.* tag found; fetch the tags and full history") if tag.empty?
+    config["expo"]["version"] = tag.delete_prefix("v")
+    File.write(app_json, JSON.pretty_generate(config) + "\n")
+
     Dir.chdir(app_dir) { sh("CI=1 npx expo prebuild --platform ios --clean") }
+
+    # App Store Connect only takes a numeric version.
+    set_info_plist_value(
+      path: File.join(ios_dir, "Cerberus/Info.plist"),
+      key: "CFBundleShortVersionString",
+      value: base_version
+    )
 
     # App Store Connect wants a higher build number for every upload of one version; a UTC timestamp only rises.
     build_number = Time.now.utc.strftime("%y%j%H%M")
@@ -73,6 +91,8 @@ platform :ios do
         provisioningProfiles: { APP_IDENTIFIER => profile_name }
       }
     )
+
+    File.write(app_json, original_app_json)
 
     next if options[:skip_upload].to_s == "true"
 
