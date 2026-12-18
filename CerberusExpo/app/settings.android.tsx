@@ -357,34 +357,30 @@ function SettingsForm() {
           </>
         ) : null}
 
-        {vm.servers.length > 1 ? (
-          <>
-            <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
-              BROADCAST
+        <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
+          BROADCAST
+        </Text>
+        <Card modifiers={[fillMaxWidth()]}>
+          <Column modifiers={[fillMaxWidth(), paddingAll(16)]} verticalArrangement={{ spacedBy: 12 }}>
+            <OutlinedTextField
+              value={durationState}
+              singleLine
+              onValueChange={handleDurationChange}
+              keyboardOptions={{
+                keyboardType: 'number',
+                imeAction: 'done',
+              }}
+              modifiers={[fillMaxWidth()]}
+            >
+              <OutlinedTextField.Label>
+                <Text>Duration (Seconds)</Text>
+              </OutlinedTextField.Label>
+            </OutlinedTextField>
+            <Text color={Colors.textSecondary} style={{ typography: 'bodySmall' }}>
+              How long a broadcast message stays on screen, from 3 to 300 seconds.
             </Text>
-            <Card modifiers={[fillMaxWidth()]}>
-              <Column modifiers={[fillMaxWidth(), paddingAll(16)]} verticalArrangement={{ spacedBy: 12 }}>
-                <OutlinedTextField
-                  value={durationState}
-                  singleLine
-                  onValueChange={handleDurationChange}
-                  keyboardOptions={{
-                    keyboardType: 'number',
-                    imeAction: 'done',
-                  }}
-                  modifiers={[fillMaxWidth()]}
-                >
-                  <OutlinedTextField.Label>
-                    <Text>Duration (Seconds)</Text>
-                  </OutlinedTextField.Label>
-                </OutlinedTextField>
-                <Text color={Colors.textSecondary} style={{ typography: 'bodySmall' }}>
-                  How long a message from Manage PCs stays on screen, from 3 to 300 seconds.
-                </Text>
-              </Column>
-            </Card>
-          </>
-        ) : null}
+          </Column>
+        </Card>
 
         <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
           DISPLAY

@@ -750,12 +750,13 @@ function OnlineSection({
     </View>
   ) : null;
 
-  const windowsUpdateRow = vm.health?.windowsUpdateSupported ? (
+  const windowsUpdateTile = vm.health?.windowsUpdateSupported ? (
     <SteamPressable
       onPress={() => {
         triggerHaptic('light');
         router.push('/updates');
       }}
+      style={styles.navTilePressable}
     >
       <SteamSurface>
         <View style={styles.updateRow}>
@@ -765,6 +766,33 @@ function OnlineSection({
       </SteamSurface>
     </SteamPressable>
   ) : null;
+
+  const locked = Boolean(vm.health?.locked);
+  const broadcastTile = vm.health?.broadcastSupported ? (
+    <SteamPressable
+      onPress={() => {
+        triggerHaptic('light');
+        router.push('/broadcast');
+      }}
+      disabled={locked}
+      style={[styles.navTilePressable, locked && styles.disabled]}
+    >
+      <SteamSurface>
+        <View style={styles.updateRow}>
+          <Ionicons name="megaphone-outline" size={17} color={Colors.steamBlue} />
+          <Text style={styles.navTileTitle}>Broadcast</Text>
+        </View>
+      </SteamSurface>
+    </SteamPressable>
+  ) : null;
+
+  const toolsRow =
+    windowsUpdateTile || broadcastTile ? (
+      <View style={styles.tilesRow}>
+        {windowsUpdateTile}
+        {broadcastTile}
+      </View>
+    ) : null;
 
   const osdEnabled = vm.health?.metrics?.osdEnabled;
   const availableOsdIds = vm.health?.metrics?.availableOsdModes;
@@ -839,7 +867,7 @@ function OnlineSection({
         {desktopSection}
         {desktopTilesSection}
         {osdSection}
-        {windowsUpdateRow}
+        {toolsRow}
         <PowerSection
           busy={vm.busy}
           locked={vm.health?.locked}
@@ -874,7 +902,7 @@ function OnlineSection({
             {desktopSection}
             {osdSection}
             {signedOut ? null : <WindowsPanel inline />}
-            {windowsUpdateRow}
+            {toolsRow}
             <PowerSection
               busy={vm.busy}
               locked={vm.health?.locked}
@@ -924,7 +952,7 @@ function OnlineSection({
           {desktopSection}
           {osdSection}
           {signedOut ? null : <WindowsPanel inline />}
-          {windowsUpdateRow}
+          {toolsRow}
           <PowerSection
             busy={vm.busy}
             locked={vm.health?.locked}

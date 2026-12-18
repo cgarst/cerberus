@@ -288,24 +288,22 @@ function SettingsForm() {
             </Section>
           ) : null}
 
-          {vm.servers.length > 1 ? (
-            <Section
-              title="Broadcast"
-              footer={<Text>How long a message from Manage PCs stays on screen, from 3 to 300 seconds.</Text>}
-            >
-              <LabeledContent label="Duration (s)">
-                <TextField
-                  text={durationState}
-                  placeholder="10"
-                  onTextChange={handleDurationChange}
-                  modifiers={[
-                    keyboardType('ascii-capable-number-pad'),
-                    multilineTextAlignment('trailing'),
-                  ]}
-                />
-              </LabeledContent>
-            </Section>
-          ) : null}
+          <Section
+            title="Broadcast"
+            footer={<Text>How long a broadcast message stays on screen, from 3 to 300 seconds.</Text>}
+          >
+            <LabeledContent label="Duration (s)">
+              <TextField
+                text={durationState}
+                placeholder="10"
+                onTextChange={handleDurationChange}
+                modifiers={[
+                  keyboardType('ascii-capable-number-pad'),
+                  multilineTextAlignment('trailing'),
+                ]}
+              />
+            </LabeledContent>
+          </Section>
 
           <Section title="Display">
             <Toggle

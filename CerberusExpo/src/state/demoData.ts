@@ -297,6 +297,7 @@ export function buildDemoHealth(params: {
     idleSeconds: 2,
     locked: false,
     windowsUpdateSupported: true,
+    broadcastSupported: true,
     audioDevice: streamingActive
       ? 'Steam Streaming Speakers'
       : mode === 'living-room'
