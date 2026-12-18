@@ -52,7 +52,7 @@ namespace RoomAgent.Tests
         public void ShowDesktopIcons() { Calls.Add("icons:show"); }
         public void EnterXboxMode() { Calls.Add("xbox:enter"); }
         public void ExitXboxMode() { Calls.Add("xbox:exit"); }
-        public void MoveCursorToLowerRightCorner() { Calls.Add("cursor:lower-right"); }
+        public void MoveCursorToRightEdge() { Calls.Add("cursor:right-edge"); }
         public bool HasPendingConsoleEnvironmentRevert() { return PendingConsoleEnvironmentRevert; }
         public void MinimizeAllWindows() { Calls.Add("minimize-all"); }
         public void RestoreMinimizedWindows() { Calls.Add("minimize-all:restore"); }
@@ -155,6 +155,9 @@ namespace RoomAgent.Tests
         public void CloseSteamWindow() { Calls.Add("steam:close-window"); }
         public void CloseApplications(string[] appNames) { Calls.Add("close-apps:" + string.Join(",", appNames)); }
         public void LaunchApp(string target) { Calls.Add("app:launch:" + target); }
+        public ICollection<long> GetOpenWindowHandles() { return new long[0]; }
+        public void FocusNewWindows(ICollection<long> existingWindows, ICollection<string> ignoredProcessNames) { Calls.Add("app:focus:ignore=" + string.Join(",", ignoredProcessNames)); }
+        public void CancelWindowFocus() { }
         public void CloseWindowWhenReady(string processName, string exactTitle = null) { Calls.Add("close-window-when-ready:" + processName + (string.IsNullOrEmpty(exactTitle) ? "" : ":" + exactTitle)); }
         public void StartHueSync() { Calls.Add("huesync:start"); }
         public void StopHueSync() { Calls.Add("huesync:stop"); }
@@ -285,7 +288,7 @@ namespace RoomAgent.Tests
             Run("StreamingConsoleEnvironmentRevertDisabledKeepsMode", TestStreamingConsoleEnvironmentRevertDisabledKeepsMode);
             Run("StreamingConsoleEnvironmentInheritAndStopStreamingRevert", TestStreamingConsoleEnvironmentInheritAndStopStreamingRevert);
             Run("UpdateServiceVersioningAndManifest", TestUpdateServiceVersioningAndManifest);
-            Run("ConsoleEnvironmentMovesCursorToLowerRightCorner", TestConsoleEnvironmentMovesCursorToLowerRightCorner);
+            Run("ConsoleEnvironmentMovesCursorToRightEdge", TestConsoleEnvironmentMovesCursorToRightEdge);
             Run("RemoteInputProcessorParsesAndClampsPayloads", TestRemoteInputProcessorParsesAndClampsPayloads);
             Run("OsdModeMutuallyExclusiveTransitions", TestOsdModeMutuallyExclusiveTransitions);
             Run("PendingSwitchExecutesWhenMonitorBecomesAvailable", TestPendingSwitchExecutesWhenMonitorBecomesAvailable);
@@ -608,7 +611,7 @@ namespace RoomAgent.Tests
                 Assert(actions.Calls[3] == "display:LG TV SSCR2@3840x2160:120:hdr=True", "Expected display switch fourth");
                 Assert(actions.Calls[4] == "verify:LG TV SSCR2|LG TV SSCR2", "Expected verify fifth");
                 Assert(actions.Calls[5] == "taskbar:hide", "Expected hide taskbar sixth");
-                Assert(actions.Calls[6] == "cursor:lower-right", "Expected cursor move to lower-right seventh");
+                Assert(actions.Calls[6] == "cursor:right-edge", "Expected cursor move to right edge seventh");
                 Assert(actions.Calls[7] == "steam:open", "Expected Steam Big Picture eighth");
             }
         }
@@ -2256,7 +2259,7 @@ namespace RoomAgent.Tests
                 LaunchAppEntry[] initial = new[]
                 {
                     new LaunchAppEntry { Path = "steam://open/bigpicture", CloseWindowWhenReady = false },
-                    new LaunchAppEntry { Path = @"C:\Program Files\Hue Sync\HueSync.exe", CloseWindowWhenReady = true, WindowTitle = "Philips Hue Sync" }
+                    new LaunchAppEntry { Path = @"C:\Test\CerberusTestHelper.exe", CloseWindowWhenReady = true, WindowTitle = "Philips Hue Sync" }
                 };
 
                 object[] serialized = AppLauncherIntegration.SerializeLaunchEntries(initial);
@@ -2280,9 +2283,14 @@ namespace RoomAgent.Tests
                 EnvironmentConfig reloadedProfile = reloaded.GetProfile("office");
                 LaunchAppEntry[] parsed = AppLauncherIntegration.GetLaunchEntries(reloadedProfile);
 
+                FakeSystemActions actions = new FakeSystemActions();
+                new AppLauncherIntegration().OnAfterProfileEntered(reloadedProfile, reloadedProfile, new IntegrationContext(reloaded, actions, new FakeLogger()));
+                Assert(actions.Calls.Contains("app:launch:steam://open/bigpicture"), "Expected URI launch");
+                Assert(actions.Calls[actions.Calls.Count - 1] == "app:focus:ignore=CerberusTestHelper", "Expected focus after launching, ignoring the window being closed");
+
                 Assert(parsed.Length == 2, "Expected 2 parsed entries after reload, got " + parsed.Length);
                 Assert(parsed[0].Path == "steam://open/bigpicture" && !parsed[0].CloseWindowWhenReady, "Expected first entry to round-trip as plain launch");
-                Assert(parsed[1].Path == @"C:\Program Files\Hue Sync\HueSync.exe", "Expected second entry path to round-trip");
+                Assert(parsed[1].Path == @"C:\Test\CerberusTestHelper.exe", "Expected second entry path to round-trip");
                 Assert(parsed[1].CloseWindowWhenReady, "Expected second entry CloseWindowWhenReady to be true");
                 Assert(parsed[1].WindowTitle == "Philips Hue Sync", "Expected second entry WindowTitle to round-trip");
             }
@@ -2667,7 +2675,7 @@ namespace RoomAgent.Tests
             Assert(channels["alpha"].Sha256 == "abcd", "Manifest alpha sha256 mismatch");
         }
 
-        private static void TestConsoleEnvironmentMovesCursorToLowerRightCorner()
+        private static void TestConsoleEnvironmentMovesCursorToRightEdge()
         {
             string[] activeModes = new[] { "virtual-desktop", "xbox", "minimize-all" };
             for (int i = 0; i < activeModes.Length; i++)
@@ -2680,18 +2688,18 @@ namespace RoomAgent.Tests
                 using (RoomController ctrl = new RoomController(cfg, actions, idle, new FakeLogger()))
                 {
                     ctrl.SwitchToLivingRoomAsync(true).GetAwaiter().GetResult();
-                    Assert(actions.Calls.Contains("cursor:lower-right"), "Expected cursor move when entering " + mode);
+                    Assert(actions.Calls.Contains("cursor:right-edge"), "Expected cursor move when entering " + mode);
                     int displayIdx = actions.Calls.IndexOf("display:LG TV SSCR2@3840x2160:120:hdr=True");
-                    int cursorIdx = actions.Calls.IndexOf("cursor:lower-right");
+                    int cursorIdx = actions.Calls.IndexOf("cursor:right-edge");
                     Assert(cursorIdx > displayIdx, "Expected cursor move after display switch for " + mode);
 
                     actions.Calls.Clear();
                     ctrl.SetConsoleEnvironmentModeAsync("off").GetAwaiter().GetResult();
-                    Assert(!actions.Calls.Contains("cursor:lower-right"), "Did not expect cursor move when setting console environment off");
+                    Assert(!actions.Calls.Contains("cursor:right-edge"), "Did not expect cursor move when setting console environment off");
 
                     actions.Calls.Clear();
                     ctrl.SetConsoleEnvironmentModeAsync(mode).GetAwaiter().GetResult();
-                    Assert(actions.Calls.Contains("cursor:lower-right"), "Expected cursor move when switching console environment in-place to " + mode);
+                    Assert(actions.Calls.Contains("cursor:right-edge"), "Expected cursor move when switching console environment in-place to " + mode);
                 }
             }
         }

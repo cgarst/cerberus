@@ -1182,7 +1182,7 @@ namespace RoomAgent
 
             if (!IsNormalDesktopMode(consoleMode))
             {
-                _actions.MoveCursorToLowerRightCorner();
+                _actions.MoveCursorToRightEdge();
             }
         }
 

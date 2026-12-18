@@ -37,6 +37,7 @@ namespace RoomAgent
         public void OnBeforeProfileSwitch(EnvironmentConfig targetProfile, EnvironmentConfig previousProfile, IntegrationContext context)
         {
             // App closing is handled via profile.CloseApps.
+            context.Actions.CancelWindowFocus();
         }
 
         public void OnAfterProfileEntered(EnvironmentConfig activeProfile, EnvironmentConfig previousProfile, IntegrationContext context)
@@ -51,6 +52,10 @@ namespace RoomAgent
             {
                 return;
             }
+
+            ICollection<long> existingWindows = context.Actions.GetOpenWindowHandles();
+            List<string> closingProcesses = new List<string>();
+            bool launchedForFocus = false;
 
             for (int i = 0; i < apps.Length; i++)
             {
@@ -72,11 +77,17 @@ namespace RoomAgent
                     context.Actions.LaunchApp(target);
                     context.Logger.Info("AppLauncher: started '" + target + "'.");
 
+                    if (!entry.CloseWindowWhenReady)
+                    {
+                        launchedForFocus = true;
+                    }
+
                     if (entry.CloseWindowWhenReady && !target.Contains("://"))
                     {
                         string processName = Path.GetFileNameWithoutExtension(target);
                         if (!string.IsNullOrWhiteSpace(processName))
                         {
+                            closingProcesses.Add(processName);
                             context.Actions.CloseWindowWhenReady(processName, entry.WindowTitle);
                         }
                     }
@@ -85,6 +96,11 @@ namespace RoomAgent
                 {
                     context.Logger.Warn("AppLauncher: failed to launch '" + target + "': " + ex.Message);
                 }
+            }
+
+            if (launchedForFocus)
+            {
+                context.Actions.FocusNewWindows(existingWindows, closingProcesses);
             }
         }
 

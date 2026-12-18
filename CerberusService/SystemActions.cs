@@ -68,7 +68,7 @@ namespace RoomAgent
         void ShowDesktopIcons();
         void EnterXboxMode();
         void ExitXboxMode();
-        void MoveCursorToLowerRightCorner();
+        void MoveCursorToRightEdge();
         bool HasPendingConsoleEnvironmentRevert();
         void MinimizeAllWindows();
         void RestoreMinimizedWindows();
@@ -96,6 +96,9 @@ namespace RoomAgent
         void CloseApplications(string[] appNames);
         void LaunchApp(string target);
         void CloseWindowWhenReady(string processName, string exactTitle = null);
+        ICollection<long> GetOpenWindowHandles();
+        void FocusNewWindows(ICollection<long> existingWindows, ICollection<string> ignoredProcessNames);
+        void CancelWindowFocus();
         void StartHueSync();
         void StopHueSync();
         StreamingSessionInfo GetStreamingSessionInfo();
@@ -602,17 +605,17 @@ namespace RoomAgent
             return entries ?? new List<WallpaperHistoryEntry>();
         }
 
-        public void MoveCursorToLowerRightCorner()
+        public void MoveCursorToRightEdge()
         {
             int x, y;
-            bool ok = NativeInterop.MoveCursorToLowerRightCorner(out x, out y);
+            bool ok = NativeInterop.MoveCursorToRightEdge(out x, out y);
             if (ok)
             {
-                _logger.Info("MoveCursorToLowerRightCorner -> True (" + x + ", " + y + ")");
+                _logger.Info("MoveCursorToRightEdge -> True (" + x + ", " + y + ")");
             }
             else
             {
-                _logger.Warn("MoveCursorToLowerRightCorner -> False (" + x + ", " + y + ")");
+                _logger.Warn("MoveCursorToRightEdge -> False (" + x + ", " + y + ")");
             }
         }
 
@@ -1494,6 +1497,67 @@ namespace RoomAgent
                 return;
             }
             Task.Run(() => CloseProcessWindowWhenReady(processName, exactTitle));
+        }
+
+        private CancellationTokenSource _windowFocusCancellation;
+
+        public ICollection<long> GetOpenWindowHandles()
+        {
+            HashSet<long> handles = new HashSet<long>();
+            foreach (OpenWindowInfo window in NativeInterop.EnumerateOpenWindows(includeShellCloaked: true))
+            {
+                handles.Add(window.Hwnd);
+            }
+            return handles;
+        }
+
+        // A launch string can be a path or a URI, so the only common sign of what it opened is a new window.
+        public void FocusNewWindows(ICollection<long> existingWindows, ICollection<string> ignoredProcessNames)
+        {
+            CancelWindowFocus();
+            CancellationTokenSource cancellation = new CancellationTokenSource();
+            _windowFocusCancellation = cancellation;
+            CancellationToken token = cancellation.Token;
+            HashSet<long> seen = new HashSet<long>(existingWindows);
+            HashSet<string> ignored = new HashSet<string>(ignoredProcessNames, StringComparer.OrdinalIgnoreCase);
+            Task.Run(() => FocusNewWindowsAsTheyAppear(seen, ignored, token));
+        }
+
+        public void CancelWindowFocus()
+        {
+            _windowFocusCancellation?.Cancel();
+            _windowFocusCancellation = null;
+        }
+
+        private void FocusNewWindowsAsTheyAppear(HashSet<long> seen, HashSet<string> ignored, CancellationToken token)
+        {
+            try
+            {
+                // Keep watching after the first one: a splash screen may give way to the main window.
+                DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+                while (DateTime.UtcNow < deadline && !token.WaitHandle.WaitOne(500))
+                {
+                    List<OpenWindowInfo> added = NativeInterop.EnumerateOpenWindows(includeShellCloaked: false)
+                        .FindAll(w => !seen.Contains(w.Hwnd) && !ignored.Contains(w.ProcessName));
+                    if (added.Count == 0 || token.IsCancellationRequested)
+                    {
+                        continue;
+                    }
+
+                    // Windows are listed front to back, so the first is the one in front.
+                    bool focused = NativeInterop.FocusWindowByHandle(added[0].Hwnd);
+                    _logger.Info("Focused new window \"" + added[0].Title + "\" (" + added[0].ProcessName + ") -> " + focused);
+                    if (focused)
+                    {
+                        // A refused window stays unseen so it is tried again.
+                        added.ForEach(w => seen.Add(w.Hwnd));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Failed to focus a launched window: " + ex.Message);
+            }
         }
 
         private void CloseProcessWindowWhenReady(string processName, string exactTitle)

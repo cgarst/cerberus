@@ -3140,7 +3140,7 @@ namespace RoomAgent
 
         #endregion
 
-        public static bool MoveCursorToLowerRightCorner(out int x, out int y)
+        public static bool MoveCursorToRightEdge(out int x, out int y)
         {
             int width = GetSystemMetrics(SM_CXSCREEN);
             int height = GetSystemMetrics(SM_CYSCREEN);
@@ -3152,7 +3152,8 @@ namespace RoomAgent
             }
 
             x = width - 1;
-            y = height - 1;
+            // Halfway up: the bottom edge would reveal an auto-hidden taskbar.
+            y = height / 2;
             return SetCursorPos(x, y);
         }
 
