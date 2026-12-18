@@ -149,6 +149,7 @@ interface PCRemoteContextValue {
   setConsoleEnvironmentMode: (mode: ConsoleEnvironmentMode) => Promise<void>;
   setOsdMode: (next: OsdMode) => Promise<void>;
   lockPC: () => Promise<void>;
+  setGameFrozen: (frozen: boolean) => Promise<void>;
   sleepPC: () => Promise<void>;
   shutdownPC: () => Promise<void>;
   fetchShortcuts: () => Promise<void>;
@@ -252,6 +253,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const demoActiveGameRef = useRef<string | null>(
     demoIdle ? null : DEMO_ACTIVE_GAME
   );
+  const demoFrozenRef = useRef(false);
   const demoHistoryRef = useRef(buildDemoSeed());
 
   useEffect(() => {
@@ -487,6 +489,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         consoleEnvironmentMode: demoConsoleEnvRef.current,
         osdMode: demoOsdRef.current,
         activeGame: demoActiveGameRef.current,
+        gameFrozen: demoFrozenRef.current,
         fpsHistory: hist.fps,
         ftHistory: hist.ft,
       })
@@ -1140,6 +1143,21 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     [getConfig]
   );
 
+  const setGameFrozen = useCallback(
+    async (frozen: boolean) => {
+      if (settingsRef.current.isDemoMode) {
+        demoFrozenRef.current = frozen;
+        applyDemoTick();
+        return;
+      }
+      await performAction(() => {
+        const client = new RoomAgentClient(getConfig());
+        return frozen ? client.freezeGame() : client.resumeGame();
+      });
+    },
+    [applyDemoTick, getConfig, performAction]
+  );
+
   const lockPC = useCallback(async () => {
     if (settingsRef.current.isDemoMode) {
       setHealth((prev) => (prev ? { ...prev, locked: true } : prev));
@@ -1172,6 +1190,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         const entry = DEMO_SHORTCUTS.find((s) => s.path === shortcut.path);
         if (entry?.isGame) {
           demoActiveGameRef.current = entry.name;
+          demoFrozenRef.current = false;
           setWindows((prev) => {
             const nonGame = prev.filter(
               (w) =>
@@ -1219,6 +1238,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         setWindows((prev) => prev.filter((w) => w.hwnd !== win.hwnd));
         if (win.title === demoActiveGameRef.current) {
           demoActiveGameRef.current = null;
+          demoFrozenRef.current = false;
           applyDemoTick();
         }
         return;
@@ -1694,6 +1714,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     setConsoleEnvironmentMode,
     setOsdMode,
     lockPC,
+    setGameFrozen,
     sleepPC,
     shutdownPC,
     fetchShortcuts,

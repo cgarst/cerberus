@@ -177,6 +177,7 @@ namespace RoomAgent
             await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                _actions.ResumeFrozenGame(false);
                 _wasStreamingActive = true;
 
                 string targetMode = !string.IsNullOrWhiteSpace(consoleEnvironmentModeOverride)
@@ -351,6 +352,41 @@ namespace RoomAgent
             return _actions.OpenTaskView();
         }
 
+        public FrozenGame GetFrozenGame()
+        {
+            return _actions.GetFrozenGame();
+        }
+
+        // Returns why the game could not be frozen, or null once it is.
+        public async Task<string> FreezeGameAsync(int pid, string name, string heroUrl)
+        {
+            // Not while a profile switch is moving windows around.
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                string error;
+                return _actions.TryFreezeGame(pid, name, heroUrl, out error) ? null : error;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        public async Task ResumeGameAsync()
+        {
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                _actions.ResumeFrozenGame(true);
+                _idleMonitor.Reset();
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
         public bool? GetOsdEnabled()
         {
             return _actions.GetOsdEnabled();
@@ -403,6 +439,7 @@ namespace RoomAgent
             await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                _actions.ResumeFrozenGame(false);
                 string currentActive = ActiveConsoleEnvironmentMode;
                 if (!string.Equals(_config.GetRoomConsoleEnvironmentMode(_activeProfileId), targetMode, StringComparison.OrdinalIgnoreCase))
                 {
@@ -483,6 +520,7 @@ namespace RoomAgent
             await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                _actions.ResumeFrozenGame(false);
                 await StopStreamingIfActiveLockedAsync("switching to " + targetProfile.Name).ConfigureAwait(false);
                 _wasStreamingActive = false;
                 _streamingConsoleOverrideActive = false;
@@ -743,6 +781,7 @@ namespace RoomAgent
 
         public void OnPowerSuspend()
         {
+            _actions.ResumeFrozenGame(false);
             CancelWakeGuard();
             CancelPendingSwitch();
             if (!IsDefaultProfile(_activeProfileId))
@@ -761,6 +800,7 @@ namespace RoomAgent
 
         public void OnSessionEnding(string reason)
         {
+            _actions.ResumeFrozenGame(false);
             CancelWakeGuard();
             CancelPendingSwitch();
             if (!IsDefaultProfile(_activeProfileId))
@@ -788,6 +828,7 @@ namespace RoomAgent
             await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                _actions.ResumeFrozenGame(false);
                 EnvironmentConfig defaultProfile = _config.GetDefaultProfile();
                 string defaultConsoleMode = _config.GetRoomConsoleEnvironmentMode(defaultProfile != null ? defaultProfile.Id : "office");
                 if (string.Equals(defaultConsoleMode, "off", StringComparison.OrdinalIgnoreCase) &&
@@ -1452,6 +1493,7 @@ namespace RoomAgent
 
         public void Dispose()
         {
+            _actions.ResumeFrozenGame(false);
             CancelWakeGuard();
             CancelPendingSwitch();
             _gate.Dispose();

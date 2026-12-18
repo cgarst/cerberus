@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -87,6 +88,21 @@ namespace RoomAgent.Tests
         {
             Calls.Add("task-view");
             return true;
+        }
+        public FrozenGame Frozen;
+        public FrozenGame GetFrozenGame() { return Frozen; }
+        public bool TryFreezeGame(int pid, string name, string heroUrl, out string error)
+        {
+            Calls.Add("game:freeze:" + pid);
+            Frozen = new FrozenGame { Pid = pid, Name = name, HeroUrl = heroUrl };
+            error = null;
+            return true;
+        }
+        public void ResumeFrozenGame(bool focus)
+        {
+            if (Frozen == null) return;
+            Calls.Add("game:resume");
+            Frozen = null;
         }
         public bool OsdEnabled = true;
         public string OsdMode = "afterburner";
@@ -305,6 +321,9 @@ namespace RoomAgent.Tests
             Run("ReconcileStartupStateArmsPendingWaitWhenDefaultMonitorUnavailable", TestReconcileStartupStateArmsPendingWaitWhenDefaultMonitorUnavailable);
             Run("ReconcileStartupStateAppliesDefaultDevicesWhenMismatchOnStartup", TestReconcileStartupStateAppliesDefaultDevicesWhenMismatchOnStartup);
             Run("EndStreamingRestoresActiveProfileAudioAndDisplay", TestEndStreamingRestoresActiveProfileAudioAndDisplay);
+
+            Run("FrozenGameResumesBeforeRoomAndPowerChanges", TestFrozenGameResumesBeforeRoomAndPowerChanges);
+            Run("GameFreezerSuspendsAndRecoversProcess", TestGameFreezerSuspendsAndRecoversProcess);
 
             Console.WriteLine(string.Format("Tests complete: {0} passed, {1} failed", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -719,6 +738,78 @@ namespace RoomAgent.Tests
                 ctrl.SwitchToLivingRoomAsync(true).GetAwaiter().GetResult();
                 ctrl.OnPowerSuspend();
                 Assert(ctrl.CurrentMode == RoomMode.Office, "Expected suspend to revert to Office");
+            }
+        }
+
+        private static void TestFrozenGameResumesBeforeRoomAndPowerChanges()
+        {
+            FakeSystemActions actions = new FakeSystemActions();
+            RoomController ctrl = new RoomController(CreateTestConfig(), actions, new FakeIdleMonitor(), new FakeLogger());
+            Action<string, Action> resumes = (what, change) =>
+            {
+                Assert(ctrl.FreezeGameAsync(42, "Game", null).GetAwaiter().GetResult() == null, "Expected freeze to succeed");
+                change();
+                Assert(ctrl.GetFrozenGame() == null, "Expected " + what + " to resume the game");
+            };
+            resumes("resume", () => ctrl.ResumeGameAsync().GetAwaiter().GetResult());
+            resumes("a profile switch", () => ctrl.SwitchToLivingRoomAsync(true).GetAwaiter().GetResult());
+            resumes("a console mode change", () => ctrl.SetConsoleEnvironmentModeAsync("off").GetAwaiter().GetResult());
+            resumes("a stream starting", () => ctrl.StartStreamingEnvironmentAsync().GetAwaiter().GetResult());
+            resumes("sleep", () => ctrl.SleepAsync().GetAwaiter().GetResult());
+            // The default profile is active now, where these two switch nothing.
+            resumes("a power suspend", ctrl.OnPowerSuspend);
+            resumes("sign-out", () => ctrl.OnSessionEnding("test"));
+            resumes("startup", () => ctrl.ReconcileStartupStateAsync().GetAwaiter().GetResult());
+            resumes("exit", ctrl.Dispose);
+        }
+
+        private static bool IsSuspended(System.Diagnostics.Process process)
+        {
+            process.Refresh();
+            foreach (System.Diagnostics.ProcessThread thread in process.Threads)
+            {
+                if (thread.ThreadState != System.Diagnostics.ThreadState.Wait ||
+                    thread.WaitReason != System.Diagnostics.ThreadWaitReason.Suspended)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static void TestGameFreezerSuspendsAndRecoversProcess()
+        {
+            string state = Path.Combine(Path.GetTempPath(), "cerberus-frozen-" + Guid.NewGuid().ToString("N") + ".json");
+            System.Diagnostics.Process game = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true });
+            try
+            {
+                Thread.Sleep(500);
+                string error;
+                GameFreezer freezer = new GameFreezer(state, new FakeLogger());
+                Assert(!freezer.TryFreeze(Environment.ProcessId, "self", null, out error), "Must not freeze itself");
+                Assert(freezer.TryFreeze(game.Id, "Ping", null, out error), "Freeze failed: " + error);
+                Assert(IsSuspended(game), "Expected every thread to be suspended");
+                Assert(freezer.TryFreeze(game.Id, "Ping", null, out error), "Freezing again should be harmless");
+
+                // As after a crash: a new instance picks the frozen game up from disk.
+                GameFreezer restarted = new GameFreezer(state, new FakeLogger());
+                Assert(restarted.Current != null && restarted.Current.Pid == game.Id, "Expected the frozen game to be remembered");
+                Assert(restarted.Resume() != null, "Resume failed");
+                Thread.Sleep(200);
+                Assert(!IsSuspended(game), "One resume should undo the freeze");
+                Assert(restarted.Current == null && !File.Exists(state), "Expected the state to be cleared");
+
+                Assert(restarted.TryFreeze(game.Id, "Ping", null, out error), "Second freeze failed: " + error);
+                game.Kill();
+                game.WaitForExit();
+                Assert(restarted.Current == null, "An ended game is no longer frozen");
+            }
+            finally
+            {
+                try { game.Kill(); } catch (InvalidOperationException) { }
+                game.Dispose();
+                File.Delete(state);
             }
         }
 

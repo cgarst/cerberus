@@ -231,6 +231,7 @@ export function buildDemoHealth(params: {
   consoleEnvironmentMode: ConsoleEnvironmentMode;
   osdMode: OsdMode;
   activeGame: string | null;
+  gameFrozen?: boolean;
   fpsHistory: number[];
   ftHistory: number[];
 }): HealthResponse {
@@ -241,11 +242,13 @@ export function buildDemoHealth(params: {
     consoleEnvironmentMode,
     osdMode,
     activeGame,
+    gameFrozen = false,
     fpsHistory,
     ftHistory,
   } = params;
 
-  const isGameActive = Boolean(activeGame);
+  // A frozen game renders no frames and uses no CPU or GPU time.
+  const isGameActive = Boolean(activeGame) && !gameFrozen;
   const nextFps = isGameActive
     ? fpsHistory[fpsHistory.length - 1] ?? 116
     : null;
@@ -264,8 +267,8 @@ export function buildDemoHealth(params: {
     ? Math.round(68 + Math.sin(tick / 8) * 2)
     : 39;
   const gpuHotspotTempC = isGameActive ? gpuTempC + 13 : 44;
-  const gpuVramUsedGb = isGameActive ? 11.8 : 1.9;
-  const ramUsedGb = isGameActive ? 17.4 : 11.2;
+  const gpuVramUsedGb = activeGame ? 11.8 : 1.9;
+  const ramUsedGb = activeGame ? 17.4 : 11.2;
 
   return {
     status: 'ok',
@@ -298,6 +301,8 @@ export function buildDemoHealth(params: {
     locked: false,
     windowsUpdateSupported: true,
     broadcastSupported: true,
+    gameFreezeSupported: true,
+    frozenGame: gameFrozen && activeGame ? { name: activeGame } : null,
     audioDevice: streamingActive
       ? 'Steam Streaming Speakers'
       : mode === 'living-room'
@@ -323,7 +328,7 @@ export function buildDemoHealth(params: {
       frametimeMs: nextFt,
       fpsHistory: isGameActive ? fpsHistory : [],
       frametimeHistoryMs: isGameActive ? ftHistory : [],
-      frameAppName: activeGame,
+      frameAppName: isGameActive ? activeGame : null,
       frameAppIcon: null,
       osdEnabled: osdMode !== 'off',
       osdMode,

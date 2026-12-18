@@ -77,6 +77,8 @@ export interface HealthResponse {
   idleSeconds?: number | null;
   locked?: boolean | null;
   signedOut?: boolean | null;
+  gameFreezeSupported?: boolean | null;
+  frozenGame?: { name: string; heroUrl?: string | null } | null;
   windowsUpdateSupported?: boolean | null;
   broadcastSupported?: boolean | null;
   audioDevice?: string | null;

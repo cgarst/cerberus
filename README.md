@@ -65,6 +65,8 @@ While you play, your phone or tablet stays useful as a companion dashboard with 
 
 The dashboard banner shows the running game's art from your Steam library. When there is none on the PC (for example, a game installed outside Steam), the service searches the Steam store for the game's title, taken from its executable and folder names, and downloads the art of an exact match to `C:\ProgramData\CerberusService\art\`.
 
+The banner also has a **Freeze** button, which minimizes the running game and suspends it so it stops using CPU and GPU time; **Resume** brings it back. It still holds its memory. Switching rooms, sleeping, shutting down, restarting, signing out or starting a stream resumes it first. Online games will disconnect, and games that run as administrator or use anti-cheat may not allow freezing. Detecting the game requires RivaTuner Statistics Server.
+
 <p align="center">
   <img src="docs/screenshots/phone-streaming.png" alt="Cerberus Streaming Session View" width="275" />
 </p>

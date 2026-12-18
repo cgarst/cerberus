@@ -81,6 +81,10 @@ namespace RoomAgent
         bool MaximizeWindow(long hwnd);
         bool CloseWindow(long hwnd);
         bool OpenTaskView();
+        FrozenGame GetFrozenGame();
+        bool TryFreezeGame(int pid, string name, string heroUrl, out string error);
+        // focus brings the game back to the front, for when the user asked for it.
+        void ResumeFrozenGame(bool focus);
         bool? GetOsdEnabled();
         bool TrySetOsdEnabled(bool enabled, out bool currentState);
         string GetOsdMode();
@@ -196,6 +200,41 @@ namespace RoomAgent
                     ? Path.Combine(Path.GetDirectoryName(stateFilePath) ?? AppDomain.CurrentDomain.BaseDirectory, "wallpaper-history.json")
                     : null);
             LoadPersistedState();
+            _gameFreezer = new GameFreezer(
+                string.IsNullOrWhiteSpace(stateFilePath)
+                    ? null
+                    : Path.Combine(Path.GetDirectoryName(stateFilePath) ?? AppDomain.CurrentDomain.BaseDirectory, "frozen-game.json"),
+                logger);
+        }
+
+        private readonly GameFreezer _gameFreezer;
+
+        public FrozenGame GetFrozenGame()
+        {
+            return _gameFreezer.Current;
+        }
+
+        public bool TryFreezeGame(int pid, string name, string heroUrl, out string error)
+        {
+            return _gameFreezer.TryFreeze(pid, name, heroUrl, out error);
+        }
+
+        public void ResumeFrozenGame(bool focus)
+        {
+            FrozenGame game = _gameFreezer.Resume();
+            if (focus && game != null && game.Windows.Count > 0)
+            {
+                NativeInterop.FocusWindowByHandle(game.Windows[0]);
+            }
+        }
+
+        // A frozen window answers nothing, so acting on one resumes its game first.
+        private void ResumeIfFrozenWindow(long hwnd)
+        {
+            if (_gameFreezer.OwnsWindow(hwnd))
+            {
+                _gameFreezer.Resume();
+            }
         }
 
         public bool HasPendingConsoleEnvironmentRevert()
@@ -1024,6 +1063,7 @@ namespace RoomAgent
 
         public bool FocusWindow(long hwnd)
         {
+            ResumeIfFrozenWindow(hwnd);
             bool ok = NativeInterop.FocusWindowByHandle(hwnd);
             _logger.Info("FocusWindow (hwnd=" + hwnd + ") -> " + ok);
             return ok;
@@ -1031,6 +1071,7 @@ namespace RoomAgent
 
         public bool MaximizeWindow(long hwnd)
         {
+            ResumeIfFrozenWindow(hwnd);
             bool ok = NativeInterop.MaximizeWindowByHandle(hwnd);
             _logger.Info("MaximizeWindow (hwnd=" + hwnd + ") -> " + ok);
             return ok;
@@ -1038,6 +1079,7 @@ namespace RoomAgent
 
         public bool CloseWindow(long hwnd)
         {
+            ResumeIfFrozenWindow(hwnd);
             bool ok = NativeInterop.CloseWindowByHandle(hwnd);
             _logger.Info("CloseWindow (hwnd=" + hwnd + ") -> " + ok);
             return ok;

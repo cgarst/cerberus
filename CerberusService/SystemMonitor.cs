@@ -33,6 +33,7 @@ namespace RoomAgent
         public string FrameAppName { get; set; }
         public string FrameAppIcon { get; set; }
         public string FrameAppHeroUrl { get; set; }
+        public int FrameAppProcessId { get; set; }
         public bool? OsdEnabled { get; set; }
         public string OsdMode { get; set; }
         public string[] AvailableOsdModes { get; set; }
@@ -124,6 +125,7 @@ namespace RoomAgent
                     FrameAppName = _latest.FrameAppName,
                     FrameAppIcon = _latest.FrameAppIcon,
                     FrameAppHeroUrl = _latest.FrameAppHeroUrl,
+                    FrameAppProcessId = _latest.FrameAppProcessId,
                     OsdEnabled = liveOsdEnabled ?? _latest.OsdEnabled,
                     OsdMode = liveOsdMode ?? _latest.OsdMode,
                     AvailableOsdModes = liveAvailableOsdModes ?? _latest.AvailableOsdModes
@@ -183,6 +185,7 @@ namespace RoomAgent
                     next.FrameAppName = appName;
                     next.FrameAppIcon = appIcon;
                     next.FrameAppHeroUrl = appHeroUrl;
+                    next.FrameAppProcessId = (int)_gameProcessId;
                 }
                 else if (_ringCount > 0)
                 {

@@ -550,6 +550,7 @@ namespace RoomAgent
                         { "locked", _controller.IsSessionLocked },
                         { "windowsUpdateSupported", true },
                         { "broadcastSupported", true },
+                        { "gameFreezeSupported", true },
                         { "officeAvailable", officeAvail },
                         { "livingRoomAvailable", livingAvail },
                         { "audioDevice", audioDevice ?? "" },
@@ -561,6 +562,15 @@ namespace RoomAgent
                         { "wolMac", wolInfo != null ? (wolInfo.MacAddress ?? "") : "" },
                         { "wolBroadcastIp", wolInfo != null ? (wolInfo.BroadcastIp ?? "") : "" }
                     };
+                    FrozenGame frozen = _controller.GetFrozenGame();
+                    if (frozen != null)
+                    {
+                        healthPayload["frozenGame"] = new Dictionary<string, object>
+                        {
+                            { "name", frozen.Name },
+                            { "heroUrl", frozen.HeroUrl }
+                        };
+                    }
                     if (_systemMonitor != null)
                     {
                         SystemMetricsSnapshot metrics = _systemMonitor.GetSnapshot();
@@ -1026,6 +1036,33 @@ namespace RoomAgent
                     }
 
                     WriteJson(res, 200, "{\"status\":\"ok\",\"maximized\":1}");
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/game/freeze")
+                {
+                    SystemMetricsSnapshot metrics = _systemMonitor?.GetSnapshot();
+                    string error = metrics == null || metrics.FrameAppProcessId == 0
+                        ? "No game is running."
+                        : await _controller.FreezeGameAsync(metrics.FrameAppProcessId, metrics.FrameAppName, metrics.FrameAppHeroUrl).ConfigureAwait(false);
+                    if (error != null)
+                    {
+                        WriteJson(res, 409, JsonSerializer.Serialize(new Dictionary<string, object> { { "error", error } }, JsonOptions));
+                        return;
+                    }
+                    WriteJson(res, 200, "{\"status\":\"ok\"}");
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/game/resume")
+                {
+                    await _controller.ResumeGameAsync().ConfigureAwait(false);
+                    if (_controller.GetFrozenGame() != null)
+                    {
+                        WriteJson(res, 500, "{\"error\":\"The game could not be resumed.\"}");
+                        return;
+                    }
+                    WriteJson(res, 200, "{\"status\":\"ok\"}");
                     return;
                 }
 

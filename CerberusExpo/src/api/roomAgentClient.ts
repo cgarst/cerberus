@@ -247,6 +247,14 @@ export class RoomAgentClient {
     await this.request<unknown>('POST', '/api/broadcast', { message, seconds }, 5000);
   }
 
+  async freezeGame(): Promise<void> {
+    await this.request<unknown>('POST', '/api/game/freeze', undefined, 8000);
+  }
+
+  async resumeGame(): Promise<void> {
+    await this.request<unknown>('POST', '/api/game/resume', undefined, 8000);
+  }
+
   async lockPC(): Promise<void> {
     await this.request<unknown>('POST', '/api/lock', undefined, 5000);
   }

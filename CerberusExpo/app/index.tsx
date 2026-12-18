@@ -50,10 +50,19 @@ export default function HomeScreen() {
     !vm.isDemoMode &&
     vm.servers.filter((s) => s.pcHost.trim()).length > 1;
 
-  const runningGameName = vm.pcOnline ? vm.health?.metrics?.frameAppName : null;
-  const backendHeroUrl = vm.pcOnline
-    ? vm.health?.metrics?.frameAppHeroUrl
+  // A frozen game stays on the banner, though it no longer renders any frames.
+  const frozenGame = vm.pcOnline ? vm.health?.frozenGame : null;
+  const runningGameName = vm.pcOnline
+    ? frozenGame?.name ?? vm.health?.metrics?.frameAppName
     : null;
+  const backendHeroUrl = vm.pcOnline
+    ? frozenGame
+      ? frozenGame.heroUrl
+      : vm.health?.metrics?.frameAppHeroUrl
+    : null;
+  const canFreezeGame = Boolean(
+    runningGameName && vm.health?.gameFreezeSupported && !vm.health.signedOut
+  );
   const [failedHeroKey, setFailedHeroKey] = useState<string | null>(null);
   const [webAuthHeroUri, setWebAuthHeroUri] = useState<{
     sourceKey: string;
@@ -279,7 +288,7 @@ export default function HomeScreen() {
     ? 'Offline'
     : vm.health?.signedOut
     ? 'Signed Out'
-    : vm.health?.metrics?.frameAppName || 'Ready';
+    : runningGameName || 'Ready';
 
   return (
     <>
@@ -394,20 +403,47 @@ export default function HomeScreen() {
               displayHeroUri ? styles.heroGradientWithArt : null,
             ]}
           >
-            {vm.isDemoMode ? (
+            {vm.isDemoMode || frozenGame ? (
               <View style={styles.heroTopRow}>
                 <View style={styles.heroTags}>
-                  <View style={styles.heroTag}>
-                    <Text style={styles.heroTagText}>DEMO</Text>
-                  </View>
+                  {frozenGame ? (
+                    <View style={styles.heroTag}>
+                      <Text style={styles.heroTagText}>FROZEN</Text>
+                    </View>
+                  ) : null}
+                  {vm.isDemoMode ? (
+                    <View style={styles.heroTag}>
+                      <Text style={styles.heroTagText}>DEMO</Text>
+                    </View>
+                  ) : null}
                 </View>
               </View>
             ) : null}
 
             <View style={styles.heroTitleBlock}>
-              <Text style={styles.heroTitle} numberOfLines={1}>
+              <Text style={styles.heroTitle} numberOfLines={2}>
                 {heroTitle}
               </Text>
+              {canFreezeGame ? (
+                <SteamPressable
+                  disabled={vm.busy}
+                  onPress={() => {
+                    triggerHaptic('medium');
+                    void vm.setGameFrozen(!frozenGame);
+                  }}
+                  accessibilityRole="button"
+                  style={[styles.freezeBtn, vm.busy && styles.disabled]}
+                >
+                  <Ionicons
+                    name={frozenGame ? 'play' : 'snow-outline'}
+                    size={14}
+                    color={Colors.textBright}
+                  />
+                  <Text style={styles.freezeBtnText}>
+                    {frozenGame ? 'RESUME' : 'FREEZE'}
+                  </Text>
+                </SteamPressable>
+              ) : null}
             </View>
           </LinearGradient>
         </View>
@@ -1096,10 +1132,30 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   heroTitleBlock: {
-    gap: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     marginTop: 'auto',
   },
+  freezeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  freezeBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    color: Colors.textBright,
+  },
   heroTitle: {
+    flex: 1,
     fontSize: 22,
     fontWeight: '800',
     letterSpacing: 1.1,
