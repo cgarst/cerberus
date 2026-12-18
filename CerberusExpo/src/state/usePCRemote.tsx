@@ -46,6 +46,12 @@ import {
   isServerVersionOlder,
   normalizeVersionString,
 } from '../utils/version';
+import {
+  followServerUpdate,
+  isUpdateInProgress,
+  readUpdateStatus,
+  ServerUpdate,
+} from './serverUpdate';
 
 export interface ServerUpdateAdvisory {
   clientVersion: string;
@@ -92,8 +98,8 @@ interface PCRemoteContextValue {
   clearError: () => void;
   serverUpdateAdvisory: ServerUpdateAdvisory | null;
   dismissServerUpdateAdvisory: () => void;
-  serverUpdating: boolean;
-  serverUpdateProgress: string | null;
+  serverUpdate: ServerUpdate | null;
+  dismissServerUpdate: () => void;
   updateServerNow: () => Promise<void>;
   needsHostSetup: boolean;
   authRequired: boolean;
@@ -182,10 +188,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   const [legacyServerDetected, setLegacyServerDetected] = useState(false);
   const [updateAdvisoryDismissed, setUpdateAdvisoryDismissed] = useState(false);
-  const [serverUpdating, setServerUpdating] = useState(false);
-  const [serverUpdateProgress, setServerUpdateProgress] = useState<string | null>(
-    null
-  );
+  const [serverUpdate, setServerUpdate] = useState<ServerUpdate | null>(null);
 
   // Written eagerly by the setters below so callbacks see changes immediately.
   const storeRef = useRef(store);
@@ -209,6 +212,8 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const consecutiveFailuresRef = useRef(0);
   const updateProbeDoneRef = useRef(false);
   const updateProbeTargetRef = useRef('');
+  // Set while an update is followed, so the server restarting is not "offline".
+  const serverUpdatingRef = useRef(false);
   const isAppActiveRef = useRef(
     AppState.currentState === 'active' || AppState.currentState === 'unknown'
   );
@@ -264,6 +269,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     consecutiveFailuresRef.current = 0;
     updateProbeDoneRef.current = false;
     updateProbeTargetRef.current = '';
+    serverUpdatingRef.current = false;
     osdPendingRef.current = false;
     wakeCancelledRef.current = true;
     wakeActiveRef.current = false;
@@ -284,8 +290,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     setServerVersion(null);
     setLegacyServerDetected(false);
     setUpdateAdvisoryDismissed(false);
-    setServerUpdating(false);
-    setServerUpdateProgress(null);
+    setServerUpdate(null);
   }, []);
 
   const updateServer = useCallback(
@@ -612,6 +617,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           setHealth(null);
           setLastError(err.message);
           return true;
+        } else if (serverUpdatingRef.current) {
+          // The server restarts itself to finish an update; keep what we know.
+          return false;
         } else {
           // Allow one transient timeout/blip when already online before wiping state.
           consecutiveFailuresRef.current += 1;
@@ -1303,113 +1311,139 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     updateAdvisoryDismissed,
   ]);
 
+  const reportServerUpdate = useCallback((update: ServerUpdate) => {
+    serverUpdatingRef.current = isUpdateInProgress(update);
+    setServerUpdate(update);
+    if (update.phase === 'succeeded' && update.version) {
+      setServerVersion(update.version);
+      setLegacyServerDetected(false);
+      // Even if the app is still newer, there is nothing more to install now.
+      setUpdateAdvisoryDismissed(true);
+    }
+  }, []);
+
+  const watchServerUpdate = useCallback(
+    async (client: RoomAgentClient, fromVersion: string) => {
+      const session = sessionRef.current;
+      await followServerUpdate({
+        fromVersion,
+        fetchStatus: () => client.fetchUpdateStatus(3000),
+        report: reportServerUpdate,
+        stale: () => session !== sessionRef.current,
+        sleep,
+      });
+    },
+    [reportServerUpdate]
+  );
+
+  const canUpdateServer = Boolean(serverUpdateAdvisory?.canInstallUpdate);
+  const outdatedVersion = serverUpdateAdvisory?.serverVersion ?? null;
+
   const updateServerNow = useCallback(async () => {
-    if (
-      settingsRef.current.isDemoMode ||
-      !pcOnlineRef.current ||
-      !health?.authEnabled ||
-      settingsRef.current.bearerToken.trim().length === 0 ||
-      serverUpdating
-    ) {
+    if (!canUpdateServer || !outdatedVersion || serverUpdatingRef.current) {
       return;
     }
 
     const client = new RoomAgentClient(getConfig());
     const session = sessionRef.current;
     const stale = () => session !== sessionRef.current;
-    setServerUpdating(true);
-    setServerUpdateProgress('Checking for update...');
+    const fromVersion = outdatedVersion;
+    reportServerUpdate({ phase: 'starting', fromVersion });
     setLastError(null);
 
     try {
-      const checkSnap = await client.checkForUpdates(15000);
+      const check = readUpdateStatus(await client.checkForUpdates(15000));
       if (stale()) return;
-      let status = (checkSnap.Status ?? checkSnap.status ?? '').toLowerCase();
 
-      if (status === 'uptodate') {
+      if (check.status === 'uptodate') {
         // Nothing can be installed, so asking for an update is no use.
-        setUpdateAdvisoryDismissed(true);
-        setLastError('No newer CerberusService release is published yet.');
+        reportServerUpdate({
+          phase: 'failed',
+          fromVersion,
+          error: 'No newer CerberusService release is published yet.',
+        });
         return;
       }
-
-      if (status === 'error') {
-        setLastError(
-          checkSnap.ErrorMessage ??
-            checkSnap.errorMessage ??
-            'Failed to check for CerberusService updates.'
-        );
-        return;
-      }
-
-      if (status === 'updateavailable') {
-        setServerUpdateProgress('Starting silent update...');
+      if (check.status === 'updateavailable') {
         await client.installUpdate(10000);
-        if (stale()) return;
-        status = 'downloading';
+      } else if (
+        check.status !== 'downloading' &&
+        check.status !== 'installing'
+      ) {
+        throw new Error(
+          check.error ?? 'Failed to check for CerberusService updates.'
+        );
       }
-
-      if (status === 'downloading' || status === 'installing') {
-        for (let i = 0; i < 60; i++) {
-          if (status === 'installing') {
-            setServerUpdateProgress(
-              'Installing update — CerberusService will restart...'
-            );
-            await sleep(2500);
-            break;
-          }
-          await sleep(1000);
-          if (stale()) return;
-          try {
-            const snap = await client.fetchUpdateStatus(3000);
-            if (stale()) return;
-            status = (snap.Status ?? snap.status ?? '').toLowerCase();
-            if (status === 'downloading') {
-              const pct =
-                snap.DownloadProgressPercent ?? snap.downloadProgressPercent ?? 0;
-              setServerUpdateProgress(`Downloading update (${pct}%)...`);
-            } else if (status === 'installing') {
-              setServerUpdateProgress(
-                'Installing update — CerberusService will restart...'
-              );
-              await sleep(2500);
-              break;
-            } else if (status === 'error') {
-              setLastError(
-                snap.ErrorMessage ??
-                  snap.errorMessage ??
-                  'CerberusService update failed.'
-              );
-              break;
-            } else if (status === 'uptodate' || status === 'idle') {
-              break;
-            }
-          } catch (pollErr) {
-            if (stale()) return;
-            if (
-              pollErr instanceof RoomAgentClientError &&
-              pollErr.isConnectivityError
-            ) {
-              setServerUpdateProgress(
-                'Installing update — CerberusService is restarting...'
-              );
-              await sleep(2000);
-              break;
-            }
-            throw pollErr;
-          }
-        }
-      }
+      if (stale()) return;
+      reportServerUpdate({ phase: 'downloading', fromVersion, percent: 0 });
+      await watchServerUpdate(client, fromVersion);
     } catch (err) {
       if (stale()) return;
-      setLastError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (!stale()) {
-        setServerUpdating(false);
-        setServerUpdateProgress(null);
-      }
+      reportServerUpdate({
+        phase: 'failed',
+        fromVersion,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
-  }, [getConfig, health?.authEnabled, serverUpdating]);
+  }, [
+    canUpdateServer,
+    getConfig,
+    outdatedVersion,
+    reportServerUpdate,
+    watchServerUpdate,
+  ]);
+
+  // Picks up an update that is already running: the app was reopened, the user
+  // switched back to this PC, or another device started it.
+  useEffect(() => {
+    if (!canUpdateServer || !outdatedVersion) return;
+    const client = new RoomAgentClient(getConfig());
+    const session = sessionRef.current;
+    void client
+      .fetchUpdateStatus(3000)
+      .then((snap) => {
+        const { status } = readUpdateStatus(snap);
+        if (session !== sessionRef.current || serverUpdatingRef.current) return;
+        if (status !== 'downloading' && status !== 'installing') return;
+        reportServerUpdate({ phase: status, fromVersion: outdatedVersion });
+        return watchServerUpdate(client, outdatedVersion);
+      })
+      .catch(() => {});
+  }, [
+    canUpdateServer,
+    getConfig,
+    outdatedVersion,
+    reportServerUpdate,
+    watchServerUpdate,
+  ]);
+
+  // A failed or unconfirmed update can still turn out to have worked.
+  const shownServerUpdate = useMemo<ServerUpdate | null>(() => {
+    const version = normalizeVersionString(serverVersion);
+    if (
+      (serverUpdate?.phase === 'failed' ||
+        serverUpdate?.phase === 'unconfirmed') &&
+      version &&
+      version !== serverUpdate.fromVersion
+    ) {
+      return { ...serverUpdate, phase: 'succeeded', version };
+    }
+    return serverUpdate;
+  }, [serverUpdate, serverVersion]);
+
+  useEffect(() => {
+    if (shownServerUpdate?.phase !== 'succeeded') return;
+    const id = setTimeout(() => {
+      setServerUpdate(null);
+      setUpdateAdvisoryDismissed(true);
+    }, 4000);
+    return () => clearTimeout(id);
+  }, [shownServerUpdate?.phase]);
+
+  const dismissServerUpdate = useCallback(() => {
+    setServerUpdate(null);
+    setUpdateAdvisoryDismissed(true);
+  }, []);
 
   const needsHostSetup =
     settingsLoaded &&
@@ -1520,8 +1554,8 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     clearError,
     serverUpdateAdvisory,
     dismissServerUpdateAdvisory,
-    serverUpdating,
-    serverUpdateProgress,
+    serverUpdate: shownServerUpdate,
+    dismissServerUpdate,
     updateServerNow,
     needsHostSetup,
     authRequired,

@@ -24,6 +24,7 @@ import {
 } from '../src/api/models';
 import { PowerSection } from '../src/components/PowerSection';
 import { RoomModeCard } from '../src/components/RoomModeCard';
+import { ServerUpdateBanner } from '../src/components/ServerUpdateBanner';
 import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
@@ -428,44 +429,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {vm.serverUpdateAdvisory ? (
-          <View style={styles.warningBanner}>
-            <Ionicons name="arrow-up-circle" size={18} color={Colors.orange} />
-            <View style={styles.warningTextWrap}>
-              <Text style={styles.warningTitle}>Server Update Required</Text>
-              <Text style={styles.warningText}>
-                {vm.serverUpdateProgress ?? vm.serverUpdateAdvisory.message}
-              </Text>
-            </View>
-            {vm.serverUpdateAdvisory.canInstallUpdate ? (
-              <SteamPressable
-                onPress={() => {
-                  triggerHaptic('medium');
-                  void vm.updateServerNow();
-                }}
-                disabled={vm.serverUpdating}
-                style={[
-                  styles.warningActionBtn,
-                  vm.serverUpdating && styles.warningActionBtnDisabled,
-                ]}
-              >
-                {vm.serverUpdating ? (
-                  <ActivityIndicator size="small" color={Colors.textBright} />
-                ) : (
-                  <Text style={styles.warningActionText}>Update</Text>
-                )}
-              </SteamPressable>
-            ) : null}
-            {!vm.serverUpdating ? (
-              <SteamPressable
-                onPress={vm.dismissServerUpdateAdvisory}
-                hitSlop={8}
-              >
-                <Ionicons name="close" size={16} color={Colors.textSecondary} />
-              </SteamPressable>
-            ) : null}
-          </View>
-        ) : null}
+        <ServerUpdateBanner />
 
         {canManagePCs ? (
           <SteamPressable
@@ -1134,47 +1098,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     color: Colors.text,
-  },
-  warningBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.orangeBg,
-    borderWidth: 1,
-    borderColor: Colors.orangeBorder,
-  },
-  warningTextWrap: {
-    flex: 1,
-    gap: 2,
-  },
-  warningTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textBright,
-  },
-  warningText: {
-    fontSize: 12,
-    color: Colors.text,
-    lineHeight: 17,
-  },
-  warningActionBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radii.xs,
-    backgroundColor: Colors.orange,
-    minWidth: 64,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  warningActionBtnDisabled: {
-    opacity: 0.7,
-  },
-  warningActionText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textBright,
   },
   offlineContainer: {
     width: '100%',

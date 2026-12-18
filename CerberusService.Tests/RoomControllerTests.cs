@@ -288,6 +288,7 @@ namespace RoomAgent.Tests
             Run("StreamingConsoleEnvironmentRevertDisabledKeepsMode", TestStreamingConsoleEnvironmentRevertDisabledKeepsMode);
             Run("StreamingConsoleEnvironmentInheritAndStopStreamingRevert", TestStreamingConsoleEnvironmentInheritAndStopStreamingRevert);
             Run("UpdateServiceVersioningAndManifest", TestUpdateServiceVersioningAndManifest);
+            Run("UpdateServiceKeepsRunningInstallState", TestUpdateServiceKeepsRunningInstallState);
             Run("ConsoleEnvironmentMovesCursorToRightEdge", TestConsoleEnvironmentMovesCursorToRightEdge);
             Run("RemoteInputProcessorParsesAndClampsPayloads", TestRemoteInputProcessorParsesAndClampsPayloads);
             Run("OsdModeMutuallyExclusiveTransitions", TestOsdModeMutuallyExclusiveTransitions);
@@ -2673,6 +2674,31 @@ namespace RoomAgent.Tests
             Assert(channels.ContainsKey("alpha"), "Manifest should contain alpha channel");
             Assert(channels["alpha"].Version == "1.0.0-alpha.20261129-1234567", "Manifest alpha version mismatch");
             Assert(channels["alpha"].Sha256 == "abcd", "Manifest alpha sha256 mismatch");
+        }
+
+        private static void TestUpdateServiceKeepsRunningInstallState()
+        {
+            AgentConfig cfg = CreateTestConfig();
+            cfg.UpdateChannel = "stable";
+            // Nothing listens here, so a check that does run ends in Error.
+            using (UpdateService service = new UpdateService(cfg, new FakeLogger(), null, "http://127.0.0.1:1/update.json"))
+            {
+                var setState = typeof(UpdateService).GetMethod("UpdateState",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                foreach (UpdateStatus status in new[] { UpdateStatus.Downloading, UpdateStatus.Installing })
+                {
+                    setState.Invoke(service, new object[] { status, null, null, 50 });
+                    Assert(service.IsUpdateInProgress, status + " should count as in progress");
+                    UpdateStateSnapshot snap = service.CheckForUpdatesAsync().GetAwaiter().GetResult();
+                    Assert(snap.Status == status, "A check should not reset " + status);
+                    Assert(service.DownloadAndInstallAsync().GetAwaiter().GetResult(), "Repeat install should report the running one");
+                    Assert(service.GetSnapshot().Status == status, "A repeat install should not reset " + status);
+                }
+
+                setState.Invoke(service, new object[] { UpdateStatus.Error, null, "boom", 0 });
+                Assert(!service.IsUpdateInProgress, "Error should not count as in progress");
+                Assert(service.CheckForUpdatesAsync().GetAwaiter().GetResult().Status == UpdateStatus.Error, "Check should run after an error");
+            }
         }
 
         private static void TestConsoleEnvironmentMovesCursorToRightEdge()

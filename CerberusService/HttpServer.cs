@@ -498,6 +498,11 @@ namespace RoomAgent
                         return;
                     }
                     UpdateStateSnapshot snap = _updateService.GetSnapshot();
+                    if (_updateService.IsUpdateInProgress)
+                    {
+                        WriteJson(res, 202, "{\"status\":\"installing\"}");
+                        return;
+                    }
                     if (snap.Status != UpdateStatus.UpdateAvailable || snap.AvailableUpdate == null)
                     {
                         WriteJson(res, 409, "{\"error\":\"no_update_available\"}");

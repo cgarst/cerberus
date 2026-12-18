@@ -77,6 +77,10 @@ namespace RoomAgent
         private string _errorMessage;
         private int _downloadProgressPercent;
         private bool _disposed;
+        private DateTime _installStartedUtc;
+
+        // An installer that is still running after this long is taken to have failed.
+        private static readonly TimeSpan InstallTimeout = TimeSpan.FromMinutes(10);
 
         public event EventHandler<UpdateStateSnapshot> StateChanged;
 
@@ -251,6 +255,19 @@ namespace RoomAgent
             return result;
         }
 
+        /// <summary>True while an update is downloading or its installer is running.</summary>
+        public bool IsUpdateInProgress
+        {
+            get
+            {
+                lock (_stateLock)
+                {
+                    return _status == UpdateStatus.Downloading ||
+                        (_status == UpdateStatus.Installing && DateTime.UtcNow - _installStartedUtc < InstallTimeout);
+                }
+            }
+        }
+
         public UpdateStateSnapshot GetSnapshot()
         {
             string current = GetCurrentVersion();
@@ -275,7 +292,8 @@ namespace RoomAgent
 
         public async Task<UpdateStateSnapshot> CheckForUpdatesAsync(CancellationToken ct = default)
         {
-            if (_disposed) return GetSnapshot();
+            // A check would reset the state and allow a second installer to start.
+            if (_disposed || IsUpdateInProgress) return GetSnapshot();
 
             string current = GetCurrentVersion();
             string configured = AgentConfig.NormalizeUpdateChannel(_config.UpdateChannel);
@@ -289,6 +307,7 @@ namespace RoomAgent
             await _operationLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
+                if (IsUpdateInProgress) return GetSnapshot();
                 UpdateState(UpdateStatus.Checking, null, null, 0);
 
                 using (CancellationTokenSource checkCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -343,10 +362,12 @@ namespace RoomAgent
         public async Task<bool> DownloadAndInstallAsync(CancellationToken ct = default)
         {
             if (_disposed) return false;
+            if (IsUpdateInProgress) return true;
 
             await _operationLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
+                if (IsUpdateInProgress) return true;
                 UpdateReleaseInfo target;
                 lock (_stateLock)
                 {
@@ -455,6 +476,7 @@ namespace RoomAgent
             {
                 _status = status;
                 _availableUpdate = availableUpdate;
+                if (status == UpdateStatus.Installing) _installStartedUtc = DateTime.UtcNow;
                 _errorMessage = errorMessage;
                 _downloadProgressPercent = progressPercent;
             }
