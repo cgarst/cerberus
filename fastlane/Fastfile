@@ -1,0 +1,82 @@
+# TestFlight upload. Run by .github/workflows/beta.yml, or locally with the values in the gitignored .env:
+#   bundle exec fastlane ios beta                     # build, sign and upload
+#   bundle exec fastlane ios beta skip_upload:true    # build and sign only
+#
+# ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH     App Store Connect API key
+# APPLE_TEAM_ID
+# APPLE_CERTIFICATE_P12, APPLE_CERTIFICATE_PASSWORD   Apple Distribution .p12 (imported on CI only)
+# IOS_PROVISIONING_PROFILE                    path to the App Store .mobileprovision
+
+APP_IDENTIFIER = "net.zathu.cerberus".freeze
+
+platform :ios do
+  desc "Build a signed .ipa and upload it to TestFlight"
+  lane :beta do |options|
+    root = File.expand_path("..", FastlaneCore::FastlaneFolder.path)
+    app_dir = File.join(root, "CerberusExpo")
+    ios_dir = File.join(app_dir, "ios")
+
+    %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH APPLE_TEAM_ID IOS_PROVISIONING_PROFILE].each do |name|
+      UI.user_error!("#{name} is not set") if ENV[name].to_s.empty?
+    end
+    team_id = ENV["APPLE_TEAM_ID"]
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_filepath: ENV["ASC_KEY_PATH"]
+    )
+
+    # A developer's Mac already has the certificate in the login keychain.
+    if is_ci
+      setup_ci
+      import_certificate(
+        certificate_path: ENV["APPLE_CERTIFICATE_P12"],
+        certificate_password: ENV["APPLE_CERTIFICATE_PASSWORD"],
+        keychain_name: ENV["MATCH_KEYCHAIN_NAME"],
+        keychain_password: ENV["MATCH_KEYCHAIN_PASSWORD"]
+      )
+    end
+    profile = ENV["IOS_PROVISIONING_PROFILE"]
+    install_provisioning_profile(path: profile)
+    profile_name = FastlaneCore::ProvisioningProfile.parse(profile).fetch("Name")
+
+    Dir.chdir(app_dir) { sh("CI=1 npx expo prebuild --platform ios --clean") }
+
+    # App Store Connect wants a higher build number for every upload of one version; a UTC timestamp only rises.
+    build_number = Time.now.utc.strftime("%y%j%H%M")
+    set_info_plist_value(
+      path: File.join(ios_dir, "Cerberus/Info.plist"),
+      key: "CFBundleVersion",
+      value: build_number
+    )
+
+    # Only the app target takes a profile; setting it on the xcodebuild command line would also hit the Pods.
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: File.join(ios_dir, "Cerberus.xcodeproj"),
+      targets: ["Cerberus"],
+      team_id: team_id,
+      code_sign_identity: "Apple Distribution",
+      profile_name: profile_name
+    )
+
+    ipa = build_app(
+      workspace: File.join(ios_dir, "Cerberus.xcworkspace"),
+      scheme: "Cerberus",
+      configuration: "Release",
+      output_directory: File.join(root, "dist"),
+      output_name: "Cerberus-appstore.ipa",
+      export_method: "app-store",
+      export_options: {
+        teamID: team_id,
+        signingStyle: "manual",
+        provisioningProfiles: { APP_IDENTIFIER => profile_name }
+      }
+    )
+
+    next if options[:skip_upload].to_s == "true"
+
+    # Internal testers only: no external groups, so nothing goes to Beta App Review.
+    upload_to_testflight(api_key: api_key, ipa: ipa, skip_waiting_for_build_processing: true)
+  end
+end

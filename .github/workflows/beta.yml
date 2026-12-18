@@ -1,0 +1,68 @@
+name: Beta (TestFlight)
+
+# Manual. Uploads a signed iOS build to TestFlight for the internal testers. No GitHub release.
+# Turn on "Automatic distribution" on the internal group in App Store Connect so every build lands in it.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: beta
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    name: iOS TestFlight
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: CerberusExpo/package-lock.json
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: Install dependencies and typecheck
+        working-directory: CerberusExpo
+        run: |
+          npm ci
+          npm run typecheck
+
+      - name: Restore signing files
+        env:
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          IOS_PROVISIONING_PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_B64 }}
+        run: |
+          for name in ASC_KEY_CONTENT APPLE_CERTIFICATE_P12 IOS_PROVISIONING_PROFILE_B64; do
+            test -n "${!name}" || { echo "::error::Missing $name secret"; exit 1; }
+          done
+          dir="$RUNNER_TEMP/signing"
+          mkdir -p "$dir"
+          printf '%s\n' "$ASC_KEY_CONTENT" > "$dir/asc.p8"
+          echo "$APPLE_CERTIFICATE_P12" | base64 -d > "$dir/dist.p12"
+          echo "$IOS_PROVISIONING_PROFILE_B64" | base64 -d > "$dir/appstore.mobileprovision"
+
+      - name: Build and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/signing/asc.p8
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_CERTIFICATE_P12: ${{ runner.temp }}/signing/dist.p12
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE: ${{ runner.temp }}/signing/appstore.mobileprovision
+        run: bundle exec fastlane ios beta
+
+      - name: Remove signing files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/signing"

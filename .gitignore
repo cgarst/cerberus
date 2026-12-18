@@ -8,3 +8,10 @@ obj/
 CerberusService/WebUI/
 .env
 
+
+# TestFlight build output
+dist/
+vendor/
+.bundle/
+fastlane/report.xml
+fastlane/README.md

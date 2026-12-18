@@ -12,6 +12,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "net.zathu.cerberus",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Cerberus needs local network access to communicate with CerberusService and send Wake-on-LAN packets.",
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
