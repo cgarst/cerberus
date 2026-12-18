@@ -185,6 +185,12 @@ namespace RoomAgent.Tests
         public void RestartComputer() { Calls.Add("restart"); }
     }
 
+    internal class FakeBroadcastPresenter : IBroadcastPresenter
+    {
+        public List<string> Shown = new List<string>();
+        public void Show(string message, int seconds) { lock (Shown) Shown.Add(seconds + ":" + message); }
+    }
+
     internal class FakeWindowsUpdateClient : IWindowsUpdateClient
     {
         public string FailingId;
@@ -491,6 +497,16 @@ namespace RoomAgent.Tests
                 int appPort = FreePort();
                 app.ListenPrefix = "http://localhost:" + appPort + "/";
                 app.InternalSecret = "internal";
+                FakeBroadcastPresenter broadcasts = new FakeBroadcastPresenter();
+                app.Broadcast = broadcasts;
+                Func<string, int> broadcast = json =>
+                {
+                    System.Net.Http.HttpRequestMessage request = new System.Net.Http.HttpRequestMessage(post, url + "/api/broadcast");
+                    request.Headers.Add("Authorization", "Bearer " + bearer);
+                    request.Content = new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                    return (int)http.SendAsync(request).GetAwaiter().GetResult().StatusCode;
+                };
+                Assert(broadcast("{\"message\":\"hi\"}") == 409, "Expected no broadcast with nobody signed in");
                 app.Start();
                 Assert((int)send(get, "/api/health", bearer).StatusCode == 200, "Service stopped answering");
                 Assert((int)http.GetAsync("http://localhost:" + appPort + "/api/health").GetAwaiter().GetResult().StatusCode == 403,
@@ -504,6 +520,17 @@ namespace RoomAgent.Tests
                     string health = text(send(get, "/api/health", bearer));
                     Assert(!health.Contains("signedOut") && health.Contains("\"authEnabled\":true"), "Unexpected health: " + health);
                     Assert((int)send(get, "/api/profiles", bearer).StatusCode == 200, "Expected profiles from the app");
+
+                    Assert(health.Contains("\"broadcastSupported\":true"), "Expected broadcast support");
+                    Assert(broadcast("{\"message\":\" Dinner \",\"seconds\":20}") == 200, "Expected the broadcast to be shown");
+                    Assert(broadcast("{\"message\":\"Long\",\"seconds\":9999}") == 200, "Expected a long broadcast to be accepted");
+                    Assert(broadcast("{\"message\":\"Default\"}") == 200, "Expected a duration to be optional");
+                    Assert(broadcast("{\"message\":\"  \"}") == 400, "Expected an empty message to be refused");
+                    Assert(broadcast("{\"message\":\"" + new string('a', 201) + "\"}") == 400, "Expected a long message to be refused");
+                    controller.IsSessionLocked = true;
+                    Assert(broadcast("{\"message\":\"hi\"}") == 409, "Expected no broadcast while locked");
+                    controller.IsSessionLocked = false;
+                    Assert(string.Join("|", broadcasts.Shown) == "20:Dinner|300:Long|10:Default", "Unexpected broadcasts: " + string.Join("|", broadcasts.Shown));
 
                     link.SaveConsoleMode("office", "off");
                     Assert(SpinWait.SpinUntil(() => savedMode == "office=off", 5000), "Console mode was not passed to the service");

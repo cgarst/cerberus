@@ -78,6 +78,7 @@ export interface HealthResponse {
   locked?: boolean | null;
   signedOut?: boolean | null;
   windowsUpdateSupported?: boolean | null;
+  broadcastSupported?: boolean | null;
   audioDevice?: string | null;
   consoleEnvironmentMode?: string | null;
   wolMac?: string | null;

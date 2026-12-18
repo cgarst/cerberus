@@ -1,5 +1,6 @@
 import {
   createServer,
+  isBroadcastSeconds,
   LoadedSettings,
   parseServer,
   ServerProfile,
@@ -13,6 +14,8 @@ export interface ConfigBackup {
   servers: ServerProfile[];
   activeServerId: string;
   keepDisplayOn: boolean;
+  /** Absent in backups made before broadcasts. */
+  broadcastSeconds?: number;
 }
 
 /**
@@ -25,6 +28,7 @@ export function serializeBackup(settings: LoadedSettings): string {
       type: BACKUP_TYPE,
       version: BACKUP_VERSION,
       keepDisplayOn: settings.keepDisplayOn,
+      broadcastSeconds: settings.broadcastSeconds,
       activeServer: Math.max(
         0,
         settings.servers.findIndex((s) => s.id === settings.activeServerId)
@@ -78,6 +82,9 @@ export function parseBackup(json: string): ConfigBackup {
     servers,
     activeServerId: (servers[data.activeServer] ?? servers[0]).id,
     keepDisplayOn: data.keepDisplayOn === true,
+    broadcastSeconds: isBroadcastSeconds(data.broadcastSeconds)
+      ? data.broadcastSeconds
+      : undefined,
   };
 }
 

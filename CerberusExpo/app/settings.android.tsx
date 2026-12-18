@@ -18,7 +18,7 @@ import { clickable, fillMaxSize, fillMaxWidth, paddingAll } from '@expo/ui/jetpa
 import { useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable } from '../src/components/SteamSurface';
-import { getServerLabel } from '../src/state/storage';
+import { getServerLabel, isBroadcastSeconds } from '../src/state/storage';
 import { useConfigBackup } from '../src/state/useConfigBackup';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { usePCRemote } from '../src/state/usePCRemote';
@@ -47,6 +47,8 @@ function SettingsForm() {
   const timeoutState = useNativeState(form.timeoutText);
   const lastTypedMacRef = useRef(vm.pcMac);
   const lastTypedBroadcastRef = useRef(vm.broadcastIp);
+  const durationState = useNativeState(String(vm.broadcastSeconds));
+  const lastTypedDurationRef = useRef(vm.broadcastSeconds);
   const { backUp, restore } = useConfigBackup(() => {
     const normalized = form.commitHostAndPort();
     hostState.set(normalized.host);
@@ -84,6 +86,21 @@ function SettingsForm() {
       ),
     });
   }, [form, navigation, router]);
+
+  // A restored backup can change the duration under the field.
+  useEffect(() => {
+    if (vm.broadcastSeconds !== lastTypedDurationRef.current) {
+      lastTypedDurationRef.current = vm.broadcastSeconds;
+      durationState.set(String(vm.broadcastSeconds));
+    }
+  }, [durationState, vm.broadcastSeconds]);
+
+  const handleDurationChange = (text: string) => {
+    const seconds = Number(text);
+    if (!isBroadcastSeconds(seconds)) return;
+    lastTypedDurationRef.current = seconds;
+    vm.updateSetting('broadcastSeconds', seconds);
+  };
 
   const isSignedIn = vm.bearerToken.trim().length > 0;
 
@@ -313,6 +330,35 @@ function SettingsForm() {
                 >
                   <Text>Send Wake-on-LAN Packet</Text>
                 </Button>
+              </Column>
+            </Card>
+          </>
+        ) : null}
+
+        {vm.servers.length > 1 ? (
+          <>
+            <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
+              BROADCAST
+            </Text>
+            <Card modifiers={[fillMaxWidth()]}>
+              <Column modifiers={[fillMaxWidth(), paddingAll(16)]} verticalArrangement={{ spacedBy: 12 }}>
+                <OutlinedTextField
+                  value={durationState}
+                  singleLine
+                  onValueChange={handleDurationChange}
+                  keyboardOptions={{
+                    keyboardType: 'number',
+                    imeAction: 'done',
+                  }}
+                  modifiers={[fillMaxWidth()]}
+                >
+                  <OutlinedTextField.Label>
+                    <Text>Duration (Seconds)</Text>
+                  </OutlinedTextField.Label>
+                </OutlinedTextField>
+                <Text color={Colors.textSecondary} style={{ typography: 'bodySmall' }}>
+                  How long a message from Manage PCs stays on screen, from 3 to 300 seconds.
+                </Text>
               </Column>
             </Card>
           </>

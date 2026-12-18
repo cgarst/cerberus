@@ -5,6 +5,8 @@ import { PCConnectionConfig, ProfileSummary } from '../api/models';
 const SERVERS_KEY = 'servers';
 const DEMO_MODE_KEY = 'demo_mode';
 const KEEP_DISPLAY_ON_KEY = 'keep_display_on';
+const BROADCAST_SECONDS_KEY = 'broadcast_seconds';
+const DEFAULT_BROADCAST_SECONDS = 10;
 
 /** Single-server keys written by earlier versions, migrated on first load. */
 const LEGACY_KEYS = {
@@ -32,15 +34,28 @@ export interface ServerStore {
 export interface PersistedSettings extends PCConnectionConfig {
   isDemoMode: boolean;
   keepDisplayOn: boolean;
+  /** How long a broadcast stays on screen. */
+  broadcastSeconds: number;
 }
 
 export interface LoadedSettings extends ServerStore {
   isDemoMode: boolean;
   keepDisplayOn: boolean;
+  /** How long a broadcast stays on screen. */
+  broadcastSeconds: number;
 }
 
 export function getServerLabel(server: ServerProfile): string {
   return server.name.trim() || server.pcHost.trim() || 'New Server';
+}
+
+export function isBroadcastSeconds(value: number): boolean {
+  return Number.isInteger(value) && value >= 3 && value <= 300;
+}
+
+function parseBroadcastSeconds(raw: string | null): number {
+  const value = Number(raw);
+  return isBroadcastSeconds(value) ? value : DEFAULT_BROADCAST_SECONDS;
 }
 
 export function createServer(id?: string): ServerProfile {
@@ -142,6 +157,7 @@ export function getDefaultSettings(): LoadedSettings {
     activeServerId: server.id,
     isDemoMode: isDemoQueryEnabled(),
     keepDisplayOn: false,
+    broadcastSeconds: DEFAULT_BROADCAST_SECONDS,
   };
 }
 
@@ -219,10 +235,16 @@ async function migrateLegacySettings(): Promise<ServerStore> {
 
 export async function loadSettings(): Promise<LoadedSettings> {
   try {
-    const [savedServers, savedDemo, savedKeepDisplayOn] = await Promise.all([
+    const [
+      savedServers,
+      savedDemo,
+      savedKeepDisplayOn,
+      savedBroadcastSeconds,
+    ] = await Promise.all([
       AsyncStorage.getItem(SERVERS_KEY),
       AsyncStorage.getItem(DEMO_MODE_KEY),
       AsyncStorage.getItem(KEEP_DISPLAY_ON_KEY),
+      AsyncStorage.getItem(BROADCAST_SECONDS_KEY),
     ]);
     const store =
       (savedServers ? parseServerStore(savedServers) : null) ??
@@ -232,6 +254,7 @@ export async function loadSettings(): Promise<LoadedSettings> {
       ...store,
       isDemoMode: isDemoQueryEnabled() || savedDemo === 'true',
       keepDisplayOn: savedKeepDisplayOn === 'true',
+      broadcastSeconds: parseBroadcastSeconds(savedBroadcastSeconds),
     };
   } catch {
     return getDefaultSettings();
@@ -255,6 +278,14 @@ export async function saveServers(store: ServerStore): Promise<void> {
 export async function saveKeepDisplayOn(value: boolean): Promise<void> {
   try {
     await AsyncStorage.setItem(KEEP_DISPLAY_ON_KEY, String(value));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+export async function saveBroadcastSeconds(value: number): Promise<void> {
+  try {
+    await AsyncStorage.setItem(BROADCAST_SECONDS_KEY, String(value));
   } catch {
     // Ignore storage write errors
   }

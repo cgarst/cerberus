@@ -37,6 +37,7 @@ namespace RoomAgent
 
         // Service mode: forwards to the signed-in user's app.
         internal ServiceGateway Gateway { get; set; }
+        internal IBroadcastPresenter Broadcast { get; set; } = new WpfBroadcastPresenter();
         // App mode: only the service, which holds this secret, may call.
         internal string InternalSecret { get; set; }
         // Overrides the default of every interface on the configured port.
@@ -548,6 +549,7 @@ namespace RoomAgent
                         { "idleSeconds", idleSec },
                         { "locked", _controller.IsSessionLocked },
                         { "windowsUpdateSupported", true },
+                        { "broadcastSupported", true },
                         { "officeAvailable", officeAvail },
                         { "livingRoomAvailable", livingAvail },
                         { "audioDevice", audioDevice ?? "" },
@@ -825,6 +827,12 @@ namespace RoomAgent
                         return;
                     }
                     WriteJson(res, 200, "{\"status\":\"ok\",\"action\":\"lock\"}");
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/broadcast")
+                {
+                    HandleBroadcast(req, res);
                     return;
                 }
 
@@ -1213,6 +1221,30 @@ namespace RoomAgent
             {
                 return null;
             }
+        }
+
+        private void HandleBroadcast(HttpListenerRequest req, HttpListenerResponse res)
+        {
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string message = GetString(body, "message")?.Trim();
+            if (string.IsNullOrEmpty(message) || message.Length > BroadcastLimits.MaxMessageLength)
+            {
+                WriteJson(res, 400, "{\"error\":\"invalid_message\"}");
+                return;
+            }
+            int seconds;
+            if (!int.TryParse(GetString(body, "seconds"), out seconds))
+            {
+                seconds = BroadcastLimits.DefaultSeconds;
+            }
+            // A window cannot draw over the lock screen.
+            if (_controller.IsSessionLocked)
+            {
+                WriteJson(res, 409, "{\"error\":\"The PC is locked.\"}");
+                return;
+            }
+            Broadcast.Show(message, Math.Clamp(seconds, BroadcastLimits.MinSeconds, BroadcastLimits.MaxSeconds));
+            WriteJson(res, 200, "{\"status\":\"ok\"}");
         }
 
         private void HandleWindowsUpdateRequest(HttpListenerResponse res, string method, string path)

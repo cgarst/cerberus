@@ -37,6 +37,8 @@ import {
   PersistedSettings,
   saveDemoMode,
   saveKeepDisplayOn,
+  saveBroadcastSeconds,
+  isBroadcastSeconds,
   saveServers,
   ServerProfile,
 } from './storage';
@@ -71,6 +73,7 @@ interface PCRemoteContextValue {
   wakeTimeoutSeconds: number;
   isDemoMode: boolean;
   keepDisplayOn: boolean;
+  broadcastSeconds: number;
   updateSetting: <K extends keyof PersistedSettings>(
     key: K,
     value: PersistedSettings[K]
@@ -174,8 +177,14 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       ...activeServer,
       isDemoMode: store.isDemoMode,
       keepDisplayOn: store.keepDisplayOn,
+      broadcastSeconds: store.broadcastSeconds,
     }),
-    [activeServer, store.isDemoMode, store.keepDisplayOn]
+    [
+      activeServer,
+      store.isDemoMode,
+      store.keepDisplayOn,
+      store.broadcastSeconds,
+    ]
   );
   useKeepDisplayOn(store.keepDisplayOn);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -249,6 +258,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         ...findActiveServer(loaded),
         isDemoMode: loaded.isDemoMode,
         keepDisplayOn: loaded.keepDisplayOn,
+        broadcastSeconds: loaded.broadcastSeconds,
       };
       setStore(loaded);
       setSettingsLoaded(true);
@@ -264,6 +274,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       ...findActiveServer(next),
       isDemoMode: next.isDemoMode,
       keepDisplayOn: next.keepDisplayOn,
+      broadcastSeconds: next.broadcastSeconds,
     };
     setStore(next);
   }, []);
@@ -343,6 +354,13 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         void saveKeepDisplayOn(keepDisplayOn);
         return;
       }
+      if (key === 'broadcastSeconds') {
+        const broadcastSeconds = value as number;
+        if (!isBroadcastSeconds(broadcastSeconds)) return;
+        commitStore({ ...storeRef.current, broadcastSeconds });
+        void saveBroadcastSeconds(broadcastSeconds);
+        return;
+      }
       updateServer(
         storeRef.current.activeServerId,
         key as ServerField,
@@ -411,13 +429,17 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const restoreBackup = useCallback(
     (backup: ConfigBackup) => {
       const current = storeRef.current;
+      const broadcastSeconds =
+        backup.broadcastSeconds ?? current.broadcastSeconds;
       activateStore({
         ...current,
+        broadcastSeconds,
         servers: keepSignIns(backup.servers, current.servers),
         activeServerId: backup.activeServerId,
         keepDisplayOn: backup.keepDisplayOn,
       });
       void saveKeepDisplayOn(backup.keepDisplayOn);
+      void saveBroadcastSeconds(broadcastSeconds);
     },
     [activateStore]
   );
@@ -1580,6 +1602,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     wakeTimeoutSeconds: settings.wakeTimeoutSeconds,
     isDemoMode: settings.isDemoMode,
     keepDisplayOn: settings.keepDisplayOn,
+    broadcastSeconds: settings.broadcastSeconds,
     updateSetting,
     servers: store.servers,
     activeServerId: store.activeServerId,

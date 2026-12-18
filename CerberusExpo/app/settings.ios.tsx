@@ -19,7 +19,7 @@ import {
   tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { Stack, useRouter } from 'expo-router';
-import { getServerLabel } from '../src/state/storage';
+import { getServerLabel, isBroadcastSeconds } from '../src/state/storage';
 import { useConfigBackup } from '../src/state/useConfigBackup';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { usePCRemote } from '../src/state/usePCRemote';
@@ -45,6 +45,8 @@ function SettingsForm() {
   const timeoutState = useNativeState(form.timeoutText);
   const lastTypedMacRef = useRef(vm.pcMac);
   const lastTypedBroadcastRef = useRef(vm.broadcastIp);
+  const durationState = useNativeState(String(vm.broadcastSeconds));
+  const lastTypedDurationRef = useRef(vm.broadcastSeconds);
   const { backUp, restore } = useConfigBackup(() => {
     const normalized = form.commitHostAndPort();
     hostState.set(normalized.host);
@@ -64,6 +66,21 @@ function SettingsForm() {
       broadcastState.set(vm.broadcastIp);
     }
   }, [broadcastState, vm.broadcastIp]);
+
+  // A restored backup can change the duration under the field.
+  useEffect(() => {
+    if (vm.broadcastSeconds !== lastTypedDurationRef.current) {
+      lastTypedDurationRef.current = vm.broadcastSeconds;
+      durationState.set(String(vm.broadcastSeconds));
+    }
+  }, [durationState, vm.broadcastSeconds]);
+
+  const handleDurationChange = (text: string) => {
+    const seconds = Number(text);
+    if (!isBroadcastSeconds(seconds)) return;
+    lastTypedDurationRef.current = seconds;
+    vm.updateSetting('broadcastSeconds', seconds);
+  };
 
   const isSignedIn = vm.bearerToken.trim().length > 0;
 
@@ -246,6 +263,25 @@ function SettingsForm() {
                   void vm.wakeOnly();
                 }}
               />
+            </Section>
+          ) : null}
+
+          {vm.servers.length > 1 ? (
+            <Section
+              title="Broadcast"
+              footer={<Text>How long a message from Manage PCs stays on screen, from 3 to 300 seconds.</Text>}
+            >
+              <LabeledContent label="Duration (s)">
+                <TextField
+                  text={durationState}
+                  placeholder="10"
+                  onTextChange={handleDurationChange}
+                  modifiers={[
+                    keyboardType('ascii-capable-number-pad'),
+                    multilineTextAlignment('trailing'),
+                  ]}
+                />
+              </LabeledContent>
             </Section>
           ) : null}
 

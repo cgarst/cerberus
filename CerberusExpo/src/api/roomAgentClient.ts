@@ -243,6 +243,10 @@ export class RoomAgentClient {
     await this.request<unknown>('POST', '/api/restart', undefined, 5000);
   }
 
+  async broadcast(message: string, seconds: number): Promise<void> {
+    await this.request<unknown>('POST', '/api/broadcast', { message, seconds }, 5000);
+  }
+
   async lockPC(): Promise<void> {
     await this.request<unknown>('POST', '/api/lock', undefined, 5000);
   }

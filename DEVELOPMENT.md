@@ -89,6 +89,7 @@ Until a password is set on the PC, every `/api` request except `GET /auth/status
 | `POST /streaming/stop` | Stop an active Sunshine/Apollo streaming session |
 | `GET /windows-update` / `POST /windows-update/check` / `POST /windows-update/install` | Windows Update status, check and install |
 | `POST /restart` | Restart and sign back in with `shutdown /g` |
+| `POST /broadcast` | Show `message` (up to 200 characters) full screen on every display for `seconds` (3–300, default 10); `409` while locked or signed out |
 | `POST /lock` | Lock the workstation (`GET /health` reports `locked`) |
 | `POST /sleep` / `POST /shutdown` | Switch to default profile, then sleep (S3) or shut down |
 | `GET /shortcuts` / `POST /shortcuts/launch` | List or launch desktop shortcuts |

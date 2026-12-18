@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -138,12 +139,27 @@ export default function GroupRoute() {
 function GroupScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { selectServer } = usePCRemote();
+  const { selectServer, broadcastSeconds } = usePCRemote();
   const { servers, getStatus, run } = useGroupPCs();
   // PCs are selected unless unchecked, so newly added ones are included.
   const [excluded, setExcluded] = useState<string[]>([]);
   const selected = servers.filter((s) => !excluded.includes(s.id));
   const allSelected = selected.length === servers.length;
+
+  const [message, setMessage] = useState('');
+  const receivers = selected.filter((s) =>
+    canRun('broadcast', s, getStatus(s.id))
+  );
+  const canBroadcast = receivers.length > 0 && message.trim().length > 0;
+  const sendBroadcast = () => {
+    if (!canBroadcast) return;
+    triggerHaptic('medium');
+    run(
+      'broadcast',
+      receivers.map((s) => s.id),
+      { message: message.trim(), seconds: broadcastSeconds }
+    );
+  };
 
   const request = (action: ActionSpec, targets: ServerProfile[]) => {
     const ids = targets.map((s) => s.id);
@@ -207,6 +223,8 @@ function GroupScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
       contentContainerStyle={[
         styles.content,
         {
@@ -238,6 +256,35 @@ function GroupScreen() {
           {buttons(POWER_ACTIONS, selected, true)}
           <Text style={styles.sectionHeader}>WINDOWS UPDATE</Text>
           {buttons(UPDATE_ACTIONS, selected, true)}
+          <Text style={styles.sectionHeader}>BROADCAST</Text>
+          <TextInput
+            value={message}
+            onChangeText={setMessage}
+            onSubmitEditing={sendBroadcast}
+            placeholder="Message to show full screen"
+            placeholderTextColor={Colors.textMuted}
+            maxLength={200}
+            returnKeyType="send"
+            keyboardAppearance="dark"
+            accessibilityLabel="Broadcast message"
+            style={styles.input}
+          />
+          <View style={styles.actions}>
+            <SteamPressable
+              onPress={sendBroadcast}
+              disabled={!canBroadcast}
+              accessibilityRole="button"
+              style={[styles.button, !canBroadcast && styles.disabled]}
+            >
+              <Ionicons name="megaphone" size={14} color={Colors.steamBlue} />
+              <Text style={[styles.buttonText, { color: Colors.steamBlue }]}>
+                {canBroadcast ? `SEND (${receivers.length})` : 'SEND'}
+              </Text>
+            </SteamPressable>
+          </View>
+          <Text style={styles.detail}>
+            Shows for {broadcastSeconds} seconds. Change this in Settings.
+          </Text>
         </View>
       </SteamSurface>
 
@@ -302,6 +349,14 @@ function GroupScreen() {
                 </View>
               ))}
               {pc.update ? buttons(UPDATE_ACTIONS, [server], false) : null}
+              {pc.connection === 'online' &&
+              pc.health &&
+              !pc.health.signedOut &&
+              !pc.health.broadcastSupported ? (
+                <Text style={styles.detail}>
+                  Update Cerberus on this PC to receive broadcasts.
+                </Text>
+              ) : null}
               {pc.notice ? <Text style={styles.detail}>{pc.notice}</Text> : null}
               {pc.error ? <Text style={styles.error}>{pc.error}</Text> : null}
             </View>
@@ -354,6 +409,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
   },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  input: {
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.bgDeep,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    color: Colors.text,
+    fontSize: 14,
+  },
   button: {
     flexGrow: 1,
     flexBasis: 'auto',

@@ -13,7 +13,8 @@ export type GroupAction =
   | 'shutdown'
   | 'checkUpdates'
   | 'installUpdates'
-  | 'restart';
+  | 'restart'
+  | 'broadcast';
 
 export interface PCStatus {
   connection: 'checking' | 'online' | 'offline' | 'signin' | 'error';
@@ -25,6 +26,11 @@ export interface PCStatus {
   sending: boolean;
   notice: string | null;
   error: string | null;
+}
+
+export interface Broadcast {
+  message: string;
+  seconds: number;
 }
 
 const INITIAL: PCStatus = {
@@ -45,6 +51,7 @@ const SENT: Record<GroupAction, string> = {
   checkUpdates: 'Update check started',
   installUpdates: 'Update install started',
   restart: 'Restart sent',
+  broadcast: 'Broadcast sent',
 };
 
 export function canRun(
@@ -63,6 +70,8 @@ export function canRun(
   if (pc.connection !== 'online') return false;
   const updating = pc.update?.state === 'installing';
   switch (action) {
+    case 'broadcast':
+      return Boolean(pc.health?.broadcastSupported) && !pc.health?.locked;
     case 'lock':
       return pc.health?.locked === false;
     case 'sleep':
@@ -77,7 +86,11 @@ export function canRun(
   }
 }
 
-function send(action: GroupAction, server: ServerProfile): Promise<void> {
+function send(
+  action: GroupAction,
+  server: ServerProfile,
+  broadcast: Broadcast
+): Promise<void> {
   if (action === 'wake') {
     return sendWakeOnLanPacket(server.pcMac, server.broadcastIp);
   }
@@ -95,6 +108,8 @@ function send(action: GroupAction, server: ServerProfile): Promise<void> {
       return client.installWindowsUpdates();
     case 'restart':
       return client.restartPC();
+    case 'broadcast':
+      return client.broadcast(broadcast.message, broadcast.seconds);
   }
 }
 
@@ -219,7 +234,11 @@ export function useGroupPCs() {
 
   /** Runs an action on each of the given PCs that can currently take it. */
   const run = useCallback(
-    (action: GroupAction, ids: string[]) => {
+    (
+      action: GroupAction,
+      ids: string[],
+      broadcast: Broadcast = { message: '', seconds: 0 }
+    ) => {
       servers
         .filter((server) => ids.includes(server.id))
         .forEach(async (server) => {
@@ -229,7 +248,7 @@ export function useGroupPCs() {
           }
           patch(id, { sending: true, notice: null, error: null });
           try {
-            await send(action, server);
+            await send(action, server, broadcast);
             patch(id, {
               sending: false,
               notice: SENT[action],
