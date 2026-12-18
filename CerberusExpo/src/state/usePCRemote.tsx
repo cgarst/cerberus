@@ -18,6 +18,7 @@ import {
   ProfileSummary,
 } from '../api/models';
 import { RoomAgentClient, RoomAgentClientError } from '../api/roomAgentClient';
+import { ConfigBackup, keepSignIns, serializeBackup } from './backup';
 import {
   buildDemoHealth,
   buildDemoSeed,
@@ -85,6 +86,10 @@ interface PCRemoteContextValue {
   selectServer: (id: string) => void;
   addServer: () => void;
   removeServer: (id: string) => void;
+  /** The configuration as backup file contents, without sign-ins. */
+  createBackup: () => string;
+  /** Replaces the servers and preferences with those from a backup. */
+  restoreBackup: (backup: ConfigBackup) => void;
 
   pcOnline: boolean;
   hasCompletedInitialCheck: boolean;
@@ -394,6 +399,25 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             ? servers[Math.max(0, index - 1)].id
             : current.activeServerId,
       });
+    },
+    [activateStore]
+  );
+
+  const createBackup = useCallback(
+    () => serializeBackup(storeRef.current),
+    []
+  );
+
+  const restoreBackup = useCallback(
+    (backup: ConfigBackup) => {
+      const current = storeRef.current;
+      activateStore({
+        ...current,
+        servers: keepSignIns(backup.servers, current.servers),
+        activeServerId: backup.activeServerId,
+        keepDisplayOn: backup.keepDisplayOn,
+      });
+      void saveKeepDisplayOn(backup.keepDisplayOn);
     },
     [activateStore]
   );
@@ -1563,6 +1587,8 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     selectServer,
     addServer,
     removeServer,
+    createBackup,
+    restoreBackup,
     pcOnline,
     hasCompletedInitialCheck,
     health,

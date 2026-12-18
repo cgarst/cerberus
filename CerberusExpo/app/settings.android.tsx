@@ -19,6 +19,7 @@ import { useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable } from '../src/components/SteamSurface';
 import { getServerLabel } from '../src/state/storage';
+import { useConfigBackup } from '../src/state/useConfigBackup';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
@@ -46,6 +47,11 @@ function SettingsForm() {
   const timeoutState = useNativeState(form.timeoutText);
   const lastTypedMacRef = useRef(vm.pcMac);
   const lastTypedBroadcastRef = useRef(vm.broadcastIp);
+  const { backUp, restore } = useConfigBackup(() => {
+    const normalized = form.commitHostAndPort();
+    hostState.set(normalized.host);
+    portState.set(String(normalized.port));
+  });
 
   useEffect(() => {
     if (vm.pcMac !== lastTypedMacRef.current) {
@@ -333,6 +339,39 @@ function SettingsForm() {
               />
             </ListItem.TrailingContent>
           </ListItem>
+        </Card>
+
+        <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
+          BACKUP
+        </Text>
+        <Card modifiers={[fillMaxWidth()]}>
+          <Column modifiers={[fillMaxWidth(), paddingAll(8)]}>
+            <Button
+              onClick={() => {
+                triggerHaptic('light');
+                void backUp();
+              }}
+              modifiers={[fillMaxWidth()]}
+            >
+              <Text>Back Up to File</Text>
+            </Button>
+            <Button
+              onClick={() => {
+                triggerHaptic('light');
+                void restore();
+              }}
+              modifiers={[fillMaxWidth()]}
+            >
+              <Text>Restore from File</Text>
+            </Button>
+            <Text
+              color={Colors.textSecondary}
+              style={{ typography: 'bodySmall' }}
+              modifiers={[paddingAll(8)]}
+            >
+              Sign-ins are not included in backup files.
+            </Text>
+          </Column>
         </Card>
 
         <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>

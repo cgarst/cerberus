@@ -19,6 +19,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { Stack, useRouter } from 'expo-router';
 import { getServerLabel } from '../src/state/storage';
+import { useConfigBackup } from '../src/state/useConfigBackup';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { triggerHaptic } from '../src/utils/haptics';
@@ -43,6 +44,11 @@ function SettingsForm() {
   const timeoutState = useNativeState(form.timeoutText);
   const lastTypedMacRef = useRef(vm.pcMac);
   const lastTypedBroadcastRef = useRef(vm.broadcastIp);
+  const { backUp, restore } = useConfigBackup(() => {
+    const normalized = form.commitHostAndPort();
+    hostState.set(normalized.host);
+    portState.set(String(normalized.port));
+  });
 
   useEffect(() => {
     if (vm.pcMac !== lastTypedMacRef.current) {
@@ -247,6 +253,28 @@ function SettingsForm() {
               onIsOnChange={(val) => {
                 triggerHaptic('light');
                 vm.updateSetting('keepDisplayOn', val);
+              }}
+            />
+          </Section>
+
+          <Section
+            title="Backup"
+            footer={<Text>Sign-ins are not included in backup files.</Text>}
+          >
+            <Button
+              systemImage="square.and.arrow.up"
+              label="Back Up to File"
+              onPress={() => {
+                triggerHaptic('light');
+                void backUp();
+              }}
+            />
+            <Button
+              systemImage="square.and.arrow.down"
+              label="Restore from File"
+              onPress={() => {
+                triggerHaptic('light');
+                void restore();
               }}
             />
           </Section>

@@ -146,7 +146,7 @@ export function getDefaultSettings(): LoadedSettings {
 }
 
 /** Builds a valid server from untrusted stored values. */
-function parseServer(raw: unknown, fallback: ServerProfile): ServerProfile {
+export function parseServer(raw: unknown, fallback: ServerProfile): ServerProfile {
   const value = (raw ?? {}) as Partial<Record<keyof ServerProfile, unknown>>;
   const text = (v: unknown, other: string) => (typeof v === 'string' ? v : other);
   const port = Number(value.pcPort);
