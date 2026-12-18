@@ -187,7 +187,7 @@ export default function HomeScreen() {
     };
   }, [displayHeroUri, heroHeaders]);
 
-  const remoteInputEnabled = Boolean(vm.health?.authEnabled) || vm.isDemoMode;
+  const remoteInputEnabled = Boolean(vm.health) || vm.isDemoMode;
 
   const handleOpenRemoteInput = React.useCallback(() => {
     if (remoteInputEnabled) {
@@ -197,16 +197,14 @@ export default function HomeScreen() {
     }
 
     triggerHaptic('warning');
-    const title = !vm.pcOnline ? 'PC Offline' : 'Password Required';
-    const message = !vm.pcOnline
-      ? 'Connect to CerberusService to use remote mouse and keyboard.'
-      : 'Remote mouse and keyboard control requires password authentication to be set up in CerberusService.';
+    const title = 'PC Unavailable';
+    const message = 'Connect to CerberusService to use remote mouse and keyboard.';
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
       window.alert(`${title}\n\n${message}`);
     } else {
       Alert.alert(title, message);
     }
-  }, [remoteInputEnabled, router, vm.pcOnline]);
+  }, [remoteInputEnabled, router]);
 
   useLayoutEffect(() => {
     if (Platform.OS === 'ios') return;

@@ -89,11 +89,6 @@ namespace RoomAgent
 
             if (method == "POST" && (path == "/api/sleep" || path == "/api/shutdown" || path == "/api/restart"))
             {
-                if (path == "/api/restart" && !AuthService.IsAuthEnabled(_config))
-                {
-                    Write(res, 403, "{\"error\":\"auth_required_for_windows_update\"}");
-                    return true;
-                }
                 if (_windowsUpdate.IsInstalling)
                 {
                     Write(res, 409, "{\"error\":\"Windows updates are installing.\"}");
@@ -180,7 +175,7 @@ namespace RoomAgent
             }
 
             // Only the service knows these: the app cannot read the password, and it sees a loopback address.
-            health["authEnabled"] = AuthService.IsAuthEnabled(_config);
+            health["authEnabled"] = AuthService.HasPassword(_config);
             WakeOnLanNetworkInfo wol = NetworkAddressHelper.GetWakeOnLanInfo(req.LocalEndPoint?.Address);
             health["wolMac"] = wol?.MacAddress ?? "";
             health["wolBroadcastIp"] = wol?.BroadcastIp ?? "";
@@ -261,11 +256,6 @@ namespace RoomAgent
 
         private async Task SendInputOnceAsync(HttpListenerRequest req, HttpListenerResponse res)
         {
-            if (!AuthService.IsAuthEnabled(_config))
-            {
-                Write(res, 403, "{\"error\":\"auth_required_for_remote_input\"}");
-                return;
-            }
             string raw = ReadBody(req);
             if (string.IsNullOrWhiteSpace(raw))
             {

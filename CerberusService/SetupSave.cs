@@ -16,7 +16,6 @@ namespace RoomAgent
         // The settings as JSON. Its password fields are ignored.
         public string ConfigJson { get; set; }
         public string NewPassword { get; set; }
-        public bool ClearPassword { get; set; }
         public bool RevokeTokens { get; set; }
     }
 
@@ -141,7 +140,6 @@ namespace RoomAgent
             updated.AuthTokenSecret = config.AuthTokenSecret;
             config.UpdateFrom(updated, change.ConfigJson);
 
-            if (change.ClearPassword) AuthService.ClearPassword(config);
             if (change.RevokeTokens) AuthService.RotateTokenSecret(config);
             if (!string.IsNullOrEmpty(change.NewPassword)) AuthService.SetPassword(config, change.NewPassword);
             config.Save(configPath);

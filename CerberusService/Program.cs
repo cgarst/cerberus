@@ -486,6 +486,7 @@ namespace RoomAgent
 
                         server.Start();
                         link?.Start();
+                        wpfApp.Dispatcher.BeginInvoke(new Action(trayIcon.PromptForPasswordIfMissing));
                         Task.Run(async () =>
                         {
                             try

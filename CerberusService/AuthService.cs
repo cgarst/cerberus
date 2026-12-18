@@ -26,7 +26,8 @@ namespace RoomAgent
         private readonly ConcurrentDictionary<string, FailureState> _failures =
             new ConcurrentDictionary<string, FailureState>(StringComparer.OrdinalIgnoreCase);
 
-        public static bool IsAuthEnabled(AgentConfig config)
+        // Until a password is set, no password or token is accepted.
+        public static bool HasPassword(AgentConfig config)
         {
             return config != null &&
                    !string.IsNullOrWhiteSpace(config.AuthPasswordHash) &&
@@ -51,18 +52,10 @@ namespace RoomAgent
             config.AuthTokenSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(SecretSizeBytes));
         }
 
-        public static void ClearPassword(AgentConfig config)
-        {
-            if (config == null) throw new ArgumentNullException("config");
-            config.AuthPasswordSalt = "";
-            config.AuthPasswordHash = "";
-            config.AuthTokenSecret = "";
-        }
-
         public static void RotateTokenSecret(AgentConfig config)
         {
             if (config == null) throw new ArgumentNullException("config");
-            if (!IsAuthEnabled(config))
+            if (!HasPassword(config))
             {
                 config.AuthTokenSecret = "";
                 return;
@@ -72,7 +65,7 @@ namespace RoomAgent
 
         public static bool VerifyPassword(AgentConfig config, string password)
         {
-            if (!IsAuthEnabled(config)) return true;
+            if (!HasPassword(config)) return false;
             if (string.IsNullOrEmpty(password)) return false;
 
             try
@@ -121,7 +114,7 @@ namespace RoomAgent
 
         public static bool VerifyToken(AgentConfig config, string token)
         {
-            if (!IsAuthEnabled(config)) return true;
+            if (!HasPassword(config)) return false;
             if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(config.AuthTokenSecret))
             {
                 return false;

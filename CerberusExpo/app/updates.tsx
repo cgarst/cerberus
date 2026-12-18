@@ -28,9 +28,6 @@ export default function WindowsUpdateScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const { isDemoMode, pcOnline, pcHost, pcPort, bearerToken } = vm;
-  const passwordMissing =
-    !isDemoMode && pcOnline && vm.health?.authEnabled === false;
-  const available = pcOnline && !passwordMissing;
 
   const run = useCallback(
     async (op?: (client: RoomAgentClient) => Promise<void>) => {
@@ -59,16 +56,16 @@ export default function WindowsUpdateScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (available) void run();
-    }, [available, run])
+      if (pcOnline) void run();
+    }, [pcOnline, run])
   );
 
   const working = Boolean(status && status.state !== 'idle');
   useEffect(() => {
-    if (!available || !working) return;
+    if (!pcOnline || !working) return;
     const id = setInterval(() => void run(), 2000);
     return () => clearInterval(id);
-  }, [available, working, run]);
+  }, [pcOnline, working, run]);
 
   const confirmRestart = () => {
     triggerHaptic('warning');
@@ -85,7 +82,6 @@ export default function WindowsUpdateScreen() {
 
   let headline = 'Loading…';
   if (!pcOnline) headline = 'PC is offline';
-  else if (passwordMissing) headline = 'Password required';
   else if (status?.state === 'checking') headline = 'Checking for updates…';
   else if (status && working) {
     const verb = status.state === 'installing' ? 'Installing' : 'Downloading';
@@ -125,11 +121,6 @@ export default function WindowsUpdateScreen() {
       <SteamSurface featured>
         <View style={styles.card}>
           <Text style={styles.headline}>{headline}</Text>
-          {passwordMissing ? (
-            <Text style={styles.detail}>
-              Set a password in CerberusService Setup to manage Windows Update.
-            </Text>
-          ) : null}
           {status?.lastCheckedUtc ? (
             <Text style={styles.detail}>
               Last checked {new Date(status.lastCheckedUtc).toLocaleString()}
@@ -148,17 +139,17 @@ export default function WindowsUpdateScreen() {
         {button(
           'CHECK',
           () => void run((c) => c.checkWindowsUpdate()),
-          !available || working || isDemoMode
+          !pcOnline || working || isDemoMode
         )}
         {button(
           'INSTALL',
           () => void run((c) => c.installWindowsUpdates()),
-          !available || working || isDemoMode || !status?.updates.length
+          !pcOnline || working || isDemoMode || !status?.updates.length
         )}
         {button(
           'RESTART',
           confirmRestart,
-          !available || working || isDemoMode,
+          !pcOnline || working || isDemoMode,
           Colors.orange
         )}
       </View>

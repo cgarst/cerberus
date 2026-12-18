@@ -381,6 +381,43 @@ namespace RoomAgent
             }
         }
 
+        // Called on every start until a password exists.
+        public async void PromptForPasswordIfMissing()
+        {
+            try
+            {
+                bool? set = _underService
+                    ? await Task.Run(WaitForPasswordStatus)
+                    : AuthService.HasPassword(_config);
+                if (_disposed || set != false) return;
+
+                if (_restricted)
+                {
+                    _notifyIcon.ShowBalloonTip(10000, "Cerberus needs a password",
+                        "Nothing can connect until an administrator of this PC sets one.", ToolTipIcon.Warning);
+                    return;
+                }
+                OpenSetupUi();
+                _setupWindow?.PromptForPassword();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("Failed to prompt for a password", ex);
+            }
+        }
+
+        // At sign-in the service may still be starting.
+        private bool? WaitForPasswordStatus()
+        {
+            for (int attempt = 0; attempt < 15 && !_disposed; attempt++)
+            {
+                bool? set = SetupSave.IsPasswordSet(_config.Port);
+                if (set != null) return set;
+                Thread.Sleep(2000);
+            }
+            return null;
+        }
+
         private static void DisableItems(ContextMenuStrip menu)
         {
             foreach (ToolStripItem item in menu.Items)

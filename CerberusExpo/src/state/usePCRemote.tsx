@@ -103,12 +103,14 @@ interface PCRemoteContextValue {
   updateServerNow: () => Promise<void>;
   needsHostSetup: boolean;
   authRequired: boolean;
+  /** The PC refuses everything until a password is set on it. */
+  passwordNotSet: boolean;
   authError: string | null;
   authSubmitting: boolean;
   connectHost: (
     host: string,
     port: number
-  ) => Promise<{ ok: boolean; authEnabled?: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; error?: string }>;
   login: (password: string) => Promise<boolean>;
   signOut: () => void;
 
@@ -183,6 +185,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [wakeTargetMode, setWakeTargetMode] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
+  const [passwordNotSet, setPasswordNotSet] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [serverVersion, setServerVersion] = useState<string | null>(null);
@@ -285,6 +288,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     setWakeInProgress(false);
     setLastError(null);
     setAuthRequired(false);
+    setPasswordNotSet(false);
     setAuthError(null);
     setAuthSubmitting(false);
     setServerVersion(null);
@@ -508,6 +512,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         setServerVersion(null);
         setLegacyServerDetected(false);
         setAuthRequired(false);
+        setPasswordNotSet(false);
         setLastError(null);
         return false;
       }
@@ -528,6 +533,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         setHasCompletedInitialCheck(true);
         setPcOnline(true);
         setAuthRequired(false);
+        setPasswordNotSet(false);
         setAuthError(null);
         setHealth(result);
         rememberProfiles(result);
@@ -593,10 +599,27 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           setPcOnline(true);
           setHealth(null);
           setAuthRequired(true);
+          setPasswordNotSet(false);
           setLastError(null);
           if (settingsRef.current.bearerToken) {
             updateSetting('bearerToken', '');
           }
+          return true;
+        } else if (
+          err instanceof RoomAgentClientError &&
+          err.kind === 'password_not_set'
+        ) {
+          consecutiveFailuresRef.current = 0;
+          pcOnlineRef.current = true;
+          setHasCompletedInitialCheck(true);
+          setPcOnline(true);
+          setHealth(null);
+          setAuthRequired(false);
+          setPasswordNotSet(true);
+          setLastError(null);
+          shortcutsLoadedRef.current = false;
+          setShortcuts([]);
+          setWindows([]);
           return true;
         } else if (
           err instanceof RoomAgentClientError &&
@@ -1454,7 +1477,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     async (
       host: string,
       port: number
-    ): Promise<{ ok: boolean; authEnabled?: boolean; error?: string }> => {
+    ): Promise<{ ok: boolean; error?: string }> => {
       const trimmedHost = host.trim();
       if (!trimmedHost || !Number.isInteger(port) || port <= 0 || port > 65535) {
         return { ok: false, error: 'Enter a valid PC IP address or hostname and port.' };
@@ -1476,12 +1499,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         setLastError(null);
         setAuthError(null);
         setPcOnline(true);
-        if (status.enabled) {
-          setAuthRequired(true);
-          return { ok: true, authEnabled: true };
-        }
-        setAuthRequired(false);
-        return { ok: true, authEnabled: false };
+        setAuthRequired(status.enabled);
+        setPasswordNotSet(!status.enabled);
+        return { ok: true };
       } catch (err) {
         const message =
           err instanceof Error ? err.message : String(err);
@@ -1501,6 +1521,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         if (session !== sessionRef.current) return false;
         updateSetting('bearerToken', result.token);
         setAuthRequired(false);
+        setPasswordNotSet(false);
         setAuthError(null);
         setLastError(null);
         await refreshNow();
@@ -1559,6 +1580,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     updateServerNow,
     needsHostSetup,
     authRequired,
+    passwordNotSet,
     authError,
     authSubmitting,
     connectHost,

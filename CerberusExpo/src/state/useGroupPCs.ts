@@ -18,7 +18,7 @@ export type GroupAction =
 export interface PCStatus {
   connection: 'checking' | 'online' | 'offline' | 'signin' | 'error';
   health: HealthResponse | null;
-  /** Null when the PC has no password set or has not reported yet. */
+  /** Null when the PC has not reported yet. */
   update: WindowsUpdateStatus | null;
   /** When to give up on a wake in progress. */
   wakeDeadline: number | null;
@@ -150,7 +150,7 @@ export function useGroupPCs() {
         }
 
         let update: WindowsUpdateStatus | null = null;
-        if (health.authEnabled && health.windowsUpdateSupported) {
+        if (health.windowsUpdateSupported) {
           try {
             update = await client.fetchWindowsUpdate();
           } catch {

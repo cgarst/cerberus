@@ -17,6 +17,7 @@ export type RoomAgentErrorKind =
   | 'invalid_configuration'
   | 'invalid_response'
   | 'unauthorized'
+  | 'password_not_set'
   | 'http_error'
   | 'unreachable';
 
@@ -54,6 +55,14 @@ export class RoomAgentClientError extends Error {
       'unauthorized',
       message ?? 'Authentication required. Please sign in.',
       401
+    );
+  }
+
+  static passwordNotSet(): RoomAgentClientError {
+    return new RoomAgentClientError(
+      'password_not_set',
+      'No password is set on the PC. Set one in CerberusService Setup.',
+      403
     );
   }
 
@@ -120,6 +129,9 @@ export class RoomAgentClient {
       // Ignore parse failure
     }
 
+    if (parsed.error === 'password_not_set') {
+      throw RoomAgentClientError.passwordNotSet();
+    }
     if (response.status === 401) {
       throw RoomAgentClientError.unauthorized('Incorrect password.');
     }
@@ -148,7 +160,17 @@ export class RoomAgentClient {
   }
 
   async fetchHealth(timeoutMs = 2000): Promise<HealthResponse> {
-    return this.request<HealthResponse>('GET', '/api/health', undefined, timeoutMs);
+    const health = await this.request<HealthResponse>(
+      'GET',
+      '/api/health',
+      undefined,
+      timeoutMs
+    );
+    // Older services let anyone in without a password. Don't use them that way.
+    if (health?.authEnabled === false) {
+      throw RoomAgentClientError.passwordNotSet();
+    }
+    return health;
   }
 
   async fetchUpdateStatus(timeoutMs = 3000): Promise<UpdateStatusResponse> {
@@ -359,6 +381,9 @@ export class RoomAgentClient {
         apiErrMsg = parsed.error ?? '';
       } catch {
         // Ignore parse failure on error body
+      }
+      if (apiErrMsg === 'password_not_set') {
+        throw RoomAgentClientError.passwordNotSet();
       }
       throw RoomAgentClientError.httpError(response.status, apiErrMsg);
     }

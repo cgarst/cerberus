@@ -114,9 +114,6 @@ function describe(server: ServerProfile, pc: PCStatus) {
 
 function describeUpdate(pc: PCStatus): string | null {
   if (pc.connection !== 'online' || !pc.health) return null;
-  if (!pc.health.authEnabled) {
-    return 'Set a password in Setup on this PC to manage Windows Update.';
-  }
   const status = pc.update;
   if (!status) return null;
   if (status.state === 'checking') return 'Checking for updates…';

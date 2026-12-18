@@ -74,7 +74,7 @@ python scripts/generate_screenshots.py --only phone tablet streaming config
 
 Cerberus stores runtime settings in `config.json`, created on first run with a single profile matching the current primary display and default audio device. [config.example.json](config.example.json) shows a fuller two-profile setup. Key options include `Port` (`8090`), `BearerToken`, `Profiles` (`Id`, `Name`, `IsDefault`, `Monitor`, `Audio`, `Width`, `Height`, `RefreshRate`, `Hdr`, `ConsoleEnvironmentMode`, `CloseApps`, `Integrations`), `ControllerTriggerProfileId`, `WakeGuardSeconds` (`15`), `IdleRevertMinutes` (`45`), `IdleSleepAfterRevert` (`false`), and `StreamingVirtualDisplayPatterns`.
 
-When `BearerToken` is configured, API requests require `Authorization: Bearer <token>`:
+Until a password is set on the PC, every `/api` request except `GET /auth/status` answers `403 password_not_set`. After that, requests require `Authorization: Bearer <token>`, with the token from `POST /auth/login`:
 
 | Method & Path | Description |
 | --- | --- |
@@ -87,8 +87,8 @@ When `BearerToken` is configured, API requests require `Authorization: Bearer <t
 | `POST /mode/living-room` / `POST /mode/office` | Switch to Living Room or Office/Default mode |
 | `POST /console-environment` | Switch `ConsoleEnvironmentMode` in the current room and persist to config |
 | `POST /streaming/stop` | Stop an active Sunshine/Apollo streaming session |
-| `GET /windows-update` / `POST /windows-update/check` / `POST /windows-update/install` | Windows Update status, check and install (password required) |
-| `POST /restart` | Restart and sign back in with `shutdown /g` (password required) |
+| `GET /windows-update` / `POST /windows-update/check` / `POST /windows-update/install` | Windows Update status, check and install |
+| `POST /restart` | Restart and sign back in with `shutdown /g` |
 | `POST /lock` | Lock the workstation (`GET /health` reports `locked`) |
 | `POST /sleep` / `POST /shutdown` | Switch to default profile, then sleep (S3) or shut down |
 | `GET /shortcuts` / `POST /shortcuts/launch` | List or launch desktop shortcuts |

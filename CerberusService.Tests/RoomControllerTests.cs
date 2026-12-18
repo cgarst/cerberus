@@ -387,7 +387,7 @@ namespace RoomAgent.Tests
                 // The window has no password fields to send back.
                 AgentConfig edited = AgentConfig.Load(path);
                 edited.Port = 9001;
-                AuthService.ClearPassword(edited);
+                edited.AuthPasswordHash = "";
                 SetupChange change = new SetupChange { ConfigJson = System.Text.Json.JsonSerializer.Serialize(edited) };
                 SetupSave.SaveAsync(change, launch).GetAwaiter().GetResult();
                 AgentConfig saved = AgentConfig.Load(path);
@@ -419,7 +419,6 @@ namespace RoomAgent.Tests
             uint session = (uint)System.Diagnostics.Process.GetCurrentProcess().SessionId;
 
             AgentConfig serviceConfig = CreateTestConfig();
-            AuthService.SetPassword(serviceConfig, "secret");
             AgentConfig appConfig = CreateTestConfig();
             FakeSystemActions servicePower = new FakeSystemActions();
             FakeSystemActions appActions = new FakeSystemActions();
@@ -458,6 +457,16 @@ namespace RoomAgent.Tests
                 Func<System.Net.Http.HttpResponseMessage, string> text = r => r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 System.Net.Http.HttpMethod get = System.Net.Http.HttpMethod.Get;
                 System.Net.Http.HttpMethod post = System.Net.Http.HttpMethod.Post;
+                Assert((int)send(get, "/api/auth/status", null).StatusCode == 200, "Status must answer without a password");
+                foreach (string path in new[] { "/api/health", "/api/config", "/api/update", "/api/input/ws" })
+                {
+                    Assert((int)send(get, path, null).StatusCode == 403, "Expected " + path + " to need a password to be set");
+                }
+                foreach (string path in new[] { "/api/auth/login", "/api/sleep", "/api/input", "/api/config" })
+                {
+                    Assert((int)send(post, path, null).StatusCode == 403, "Expected " + path + " to need a password to be set");
+                }
+                AuthService.SetPassword(serviceConfig, "secret");
                 string bearer = AuthService.IssueToken(serviceConfig);
 
                 Assert((int)send(get, "/api/health", null).StatusCode == 401, "Expected a token to be required");
@@ -2470,11 +2479,11 @@ namespace RoomAgent.Tests
         private static void TestAuthServicePasswordAndSignedTokens()
         {
             AgentConfig cfg = new AgentConfig();
-            Assert(!AuthService.IsAuthEnabled(cfg), "Auth should be disabled by default");
-            Assert(AuthService.VerifyToken(cfg, ""), "VerifyToken should pass when auth is disabled");
+            Assert(!AuthService.HasPassword(cfg), "A new config must have no password");
+            Assert(!AuthService.VerifyToken(cfg, ""), "No token should pass before a password is set");
 
             AuthService.SetPassword(cfg, "s3cret-pass");
-            Assert(AuthService.IsAuthEnabled(cfg), "Auth should be enabled after SetPassword");
+            Assert(AuthService.HasPassword(cfg), "Auth should be enabled after SetPassword");
             Assert(AuthService.VerifyPassword(cfg, "s3cret-pass"), "Correct password should verify");
             Assert(!AuthService.VerifyPassword(cfg, "wrong-pass"), "Wrong password should fail");
             Assert(!AuthService.VerifyPassword(cfg, ""), "Empty password should fail");
@@ -2501,8 +2510,10 @@ namespace RoomAgent.Tests
             auth.ResetLoginFailures("192.168.1.50");
             Assert(auth.IsLoginAllowed("192.168.1.50", out retryAfter), "ResetLoginFailures should clear lockout");
 
-            AuthService.ClearPassword(cfg);
-            Assert(!AuthService.IsAuthEnabled(cfg), "ClearPassword should disable auth");
+            AgentConfig unset = new AgentConfig();
+            Assert(!AuthService.VerifyPassword(unset, ""), "No password must not accept a blank one");
+            Assert(!AuthService.VerifyPassword(unset, "anything"), "No password must not accept any");
+            Assert(!AuthService.VerifyToken(unset, newToken), "No password must not accept a token");
         }
 
         private static void TestStreamingConsoleEnvironmentAutoDetectStartAndEnd()

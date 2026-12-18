@@ -264,12 +264,6 @@
 
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="Access Password" VerticalAlignment="Center" Margin="0,4,12,4" />
                                 <DockPanel Grid.Row="4" Grid.Column="1" Margin="0,4">
-                                    <Button x:Name="ClearAuthBtn"
-                                            DockPanel.Dock="Right"
-                                            Content="Disable"
-                                            Margin="6,0,0,0"
-                                            Padding="10,4"
-                                            Click="ClearAuthBtn_Click" />
                                     <Button x:Name="RevokeTokensBtn"
                                             DockPanel.Dock="Right"
                                             Content="Revoke Devices"
@@ -287,7 +281,7 @@
                                            Margin="0,0,0,2" />
                                 <TextBlock Grid.Row="6"
                                            Grid.Column="1"
-                                           Text="Optional. When set, web/mobile clients must enter this password once to receive a persistent access token. Leave blank to keep the current password."
+                                           Text="Required. Web and mobile clients enter this password once to receive a persistent access token. Leave blank to keep the current password."
                                            Opacity="0.72"
                                            FontSize="11.5"
                                            TextWrapping="Wrap"

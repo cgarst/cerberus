@@ -243,7 +243,6 @@ namespace RoomAgent
         // elevated copy of the program to do it, and the password cannot be read here.
         private Func<SetupChange, Task> _saveElevated;
         private bool? _passwordSet;
-        private bool _clearPassword;
         private bool _revokeTokens;
 
         internal void UseElevatedSave(Func<SetupChange, Task> save, bool? passwordSet)
@@ -255,25 +254,26 @@ namespace RoomAgent
 
         private void UpdateAuthStatusDisplay()
         {
-            bool? enabled = _saveElevated == null ? AuthService.IsAuthEnabled(_workingConfig)
-                : _clearPassword ? false : _passwordSet;
-            AuthStatusText.Text = enabled == null
+            bool? set = PasswordSet;
+            AuthStatusText.Text = set == null
                 ? "Status: Unknown (the Cerberus service did not answer)"
-                : enabled.Value
-                    ? "Status: Enabled (password required for new clients)"
-                    : "Status: Disabled (open LAN access)";
-            ClearAuthBtn.IsEnabled = enabled != false;
-            RevokeTokensBtn.IsEnabled = enabled != false;
+                : set.Value
+                    ? "Status: Password set"
+                    : "Status: No password. Nothing can connect until you set one.";
+            RevokeTokensBtn.IsEnabled = set != false;
         }
 
-        private void ClearAuthBtn_Click(object sender, RoutedEventArgs e)
+        // Null when the service could not be asked.
+        private bool? PasswordSet => _saveElevated == null ? AuthService.HasPassword(_workingConfig) : _passwordSet;
+
+        internal void PromptForPassword()
         {
-            if (_workingConfig == null) return;
-            AuthService.ClearPassword(_workingConfig);
-            _clearPassword = true;
-            AuthPasswordBox.Password = "";
-            UpdateAuthStatusDisplay();
-            SetStatus("Password protection cleared. Click Save to apply.", false);
+            const string message = "Set a password to use Cerberus. Nothing can connect to this PC until you do.";
+            SetStatus(message, true);
+            MessageBox.Show(this, message + "\n\nEnter one under Access Password, then click Save.",
+                "Cerberus", MessageBoxButton.OK, MessageBoxImage.Information);
+            AuthPasswordBox.BringIntoView();
+            AuthPasswordBox.Focus();
         }
 
         private void RevokeTokensBtn_Click(object sender, RoutedEventArgs e)
@@ -1612,6 +1612,12 @@ namespace RoomAgent
                 _workingConfig.StreamingRevertConsoleEnvironmentOnEnd = StreamingRevertConsoleEnvironmentChk.IsChecked == true;
 
                 string newPassword = AuthPasswordBox.Password;
+                if (PasswordSet == false && string.IsNullOrEmpty(newPassword))
+                {
+                    SetStatus("Set an access password before saving.", true);
+                    AuthPasswordBox.Focus();
+                    return;
+                }
                 if (_saveElevated == null && !string.IsNullOrEmpty(newPassword))
                 {
                     AuthService.SetPassword(_workingConfig, newPassword);
@@ -1631,13 +1637,10 @@ namespace RoomAgent
                     {
                         ConfigJson = rawJson,
                         NewPassword = newPassword,
-                        ClearPassword = _clearPassword,
                         RevokeTokens = _revokeTokens
                     });
                     await _controller.ReloadConfigAsync(toApply, rawJson, save: false);
                     if (!string.IsNullOrEmpty(newPassword)) _passwordSet = true;
-                    else if (_clearPassword) _passwordSet = false;
-                    _clearPassword = false;
                     _revokeTokens = false;
                     AuthPasswordBox.Password = "";
                 }

@@ -202,23 +202,21 @@ namespace RoomAgent
                 {
                     WriteJson(res, 200, JsonSerializer.Serialize(new Dictionary<string, object>
                     {
-                        { "enabled", AuthService.IsAuthEnabled(_config) }
+                        { "enabled", AuthService.HasPassword(_config) }
                     }, JsonOptions));
+                    return;
+                }
+
+                // Nothing else in the API works until the PC has a password. In app mode the
+                // service has already checked, and the app itself cannot read the password.
+                if (!fromService && path.StartsWith("/api/", StringComparison.Ordinal) && !AuthService.HasPassword(_config))
+                {
+                    WriteJson(res, 403, "{\"error\":\"password_not_set\"}");
                     return;
                 }
 
                 if (method == "POST" && path == "/api/auth/login")
                 {
-                    if (!AuthService.IsAuthEnabled(_config))
-                    {
-                        WriteJson(res, 200, JsonSerializer.Serialize(new Dictionary<string, object>
-                        {
-                            { "enabled", false },
-                            { "token", "" }
-                        }, JsonOptions));
-                        return;
-                    }
-
                     string clientIp = req.RemoteEndPoint != null && req.RemoteEndPoint.Address != null
                         ? req.RemoteEndPoint.Address.ToString()
                         : "unknown";
@@ -258,12 +256,6 @@ namespace RoomAgent
                 {
                     if (!fromService)
                     {
-                        if (!AuthService.IsAuthEnabled(_config))
-                        {
-                            WriteJson(res, 403, "{\"error\":\"auth_required_for_remote_input\"}");
-                            return;
-                        }
-
                         string wsToken = ExtractBearerToken(req.Headers["Authorization"]);
                         if (string.IsNullOrWhiteSpace(wsToken))
                         {
@@ -293,7 +285,7 @@ namespace RoomAgent
                     return;
                 }
 
-                if (!fromService && path.StartsWith("/api/", StringComparison.Ordinal) && AuthService.IsAuthEnabled(_config))
+                if (!fromService && path.StartsWith("/api/", StringComparison.Ordinal))
                 {
                     string bearerToken = ExtractBearerToken(req.Headers["Authorization"]);
                     if (!AuthService.VerifyToken(_config, bearerToken))
@@ -487,11 +479,6 @@ namespace RoomAgent
 
                 if (method == "POST" && path == "/api/update/install")
                 {
-                    if (!AuthService.IsAuthEnabled(_config))
-                    {
-                        WriteJson(res, 403, "{\"error\":\"auth_required_for_update\"}");
-                        return;
-                    }
                     if (_updateService == null)
                     {
                         WriteJson(res, 503, "{\"error\":\"update_service_unavailable\"}");
@@ -546,7 +533,7 @@ namespace RoomAgent
                     {
                         { "status", "ok" },
                         { "version", UpdateService.GetCurrentVersion() },
-                        { "authEnabled", AuthService.IsAuthEnabled(_config) },
+                        { "authEnabled", AuthService.HasPassword(_config) },
                         { "mode", modeStr },
                         { "underlyingMode", underlyingMode },
                         { "activeProfileId", _controller.ActiveProfileId },
@@ -820,11 +807,6 @@ namespace RoomAgent
 
                 if (path == "/api/windows-update" || path.StartsWith("/api/windows-update/") || path == "/api/restart")
                 {
-                    if (!fromService && !AuthService.IsAuthEnabled(_config))
-                    {
-                        WriteJson(res, 403, "{\"error\":\"auth_required_for_windows_update\"}");
-                        return;
-                    }
                     HandleWindowsUpdateRequest(res, method, path);
                     return;
                 }
@@ -1141,12 +1123,6 @@ namespace RoomAgent
 
                 if (method == "POST" && path == "/api/input")
                 {
-                    if (!AuthService.IsAuthEnabled(_config))
-                    {
-                        WriteJson(res, 403, "{\"error\":\"auth_required_for_remote_input\"}");
-                        return;
-                    }
-
                     string rawJson = ReadRawBody(req);
                     string inputErr;
                     if (!RemoteInputProcessor.ProcessJsonMessage(rawJson, _remoteInputSender, out inputErr))

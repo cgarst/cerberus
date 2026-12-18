@@ -47,9 +47,10 @@ function ServerPrompt() {
 
   const showHostStep = vm.needsHostSetup;
   const showAuthStep = !vm.needsHostSetup && vm.authRequired;
+  const showPasswordNotSet = !vm.needsHostSetup && vm.passwordNotSet;
   const visible =
     !vm.isDemoMode &&
-    (showHostStep || showAuthStep) &&
+    (showHostStep || showAuthStep || showPasswordNotSet) &&
     !isSettingsRoute &&
     modalReady;
 
@@ -223,6 +224,27 @@ function ServerPrompt() {
                   <Text style={styles.linkText}>Remove This Server</Text>
                 </Pressable>
               ) : null}
+            </>
+          ) : showPasswordNotSet ? (
+            <>
+              <View style={styles.headerRow}>
+                <MaterialCommunityIcons
+                  name="lock-alert-outline"
+                  size={22}
+                  color={Colors.steamBlue}
+                />
+                <Text style={styles.title}>SET A PASSWORD ON YOUR PC</Text>
+              </View>
+              <Text style={styles.subtitle}>
+                Nothing works until your PC has a password. Open CerberusService
+                Setup on the PC and set one, then sign in here.
+              </Text>
+              <Pressable
+                onPress={() => router.push('/settings')}
+                style={styles.linkButton}
+              >
+                <Text style={styles.linkText}>Change PC Host</Text>
+              </Pressable>
             </>
           ) : (
             <>
