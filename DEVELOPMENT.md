@@ -21,7 +21,7 @@ This guide covers building Cerberus from source, running tests, exporting the we
 .\scripts\build-installer.ps1
 ```
 
-For local development, double-click [scripts/dev-install.cmd](scripts/dev-install.cmd) to elevate, build `CerberusServiceSetup.exe`, install with autostart, and start the service. You can also run `.\build\CerberusService.exe --console` directly.
+For local development, double-click [scripts/dev-install.cmd](scripts/dev-install.cmd) to elevate, build `CerberusServiceSetup.exe`, install with autostart, and start the service. The build is versioned as an alpha of the checked-out commit (`build-installer.ps1 -Alpha`), so a newer published alpha updates over it. You can also run `.\build\CerberusService.exe --console` directly.
 
 The installed layout is two processes from one executable:
 

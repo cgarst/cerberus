@@ -1,11 +1,26 @@
 param(
-    [switch]$SkipChecks
+    [switch]$SkipChecks,
+    [switch]$Alpha
 )
 
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
-& (Join-Path $PSScriptRoot "build.ps1") -SkipChecks:$SkipChecks
+
+# Versioned like .github/workflows/alpha.yml, so an installed local build keeps getting alpha updates.
+$Version = ""
+if ($Alpha) {
+    $BaseVersion = (Get-Content (Join-Path $Root "CerberusExpo\app.json") -Raw | ConvertFrom-Json).expo.version
+    $Commit = & git -C $Root show -s "--format=%ct %H" HEAD
+    if ($LASTEXITCODE -ne 0) {
+        throw "git show failed with exit code $LASTEXITCODE"
+    }
+    $CommitTime, $Sha = $Commit -split " "
+    $Stamp = [DateTimeOffset]::FromUnixTimeSeconds([long]$CommitTime).UtcDateTime.ToString("yyyyMMddHHmmss")
+    $Version = "$BaseVersion-alpha.$Stamp-$($Sha.Substring(0, 7))"
+}
+
+& (Join-Path $PSScriptRoot "build.ps1") -SkipChecks:$SkipChecks -Version $Version
 
 $IsccCandidates = @(
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -32,6 +47,10 @@ if (Test-Path $AssemblyInfoPath) {
     if ($assemblyInfo -match 'AssemblyVersion\("(\d+\.\d+\.\d+)(?:\.\d+)?"\)') {
         $AppVersion = $Matches[1]
     }
+}
+
+if ($Version) {
+    $AppVersion = $Version
 }
 
 $IssPath = Join-Path $Root "installer\CerberusService.iss"
