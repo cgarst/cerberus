@@ -24,8 +24,9 @@ namespace RoomAgent
     }
 
     // Covers every display with a message until it times out or someone clicks it.
-    // It does not take focus, so a game keeps running underneath. Exclusive
-    // fullscreen games draw over it.
+    // It does not take focus, so a game keeps running underneath, except that an
+    // exclusive fullscreen game would draw over it, so that one is switched away
+    // from until the message closes.
     internal sealed class WpfBroadcastPresenter : IBroadcastPresenter
     {
         private static readonly IntPtr HwndTopmost = new IntPtr(-1);
@@ -34,9 +35,22 @@ namespace RoomAgent
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
-        // Both are only touched on the UI thread.
+        // A player mid-game may be clicking when the message takes over.
+        private static readonly TimeSpan SwitchGracePeriod = TimeSpan.FromSeconds(1);
+
+        private readonly FullscreenGameSwitch _gameSwitch;
+
+        // All only touched on the UI thread.
         private readonly List<Window> _windows = new List<Window>();
+        private readonly List<IntPtr> _handles = new List<IntPtr>();
         private DispatcherTimer _timer;
+        private DispatcherTimer _coverTimer;
+        private DateTime _dismissableAt;
+
+        public WpfBroadcastPresenter(ILogger logger)
+        {
+            _gameSwitch = new FullscreenGameSwitch(new WindowsForegroundDesktop(), logger);
+        }
 
         public void Show(string message, int seconds)
         {
@@ -47,19 +61,52 @@ namespace RoomAgent
 
         private void ShowOnUiThread(string message, int seconds)
         {
-            Close();
+            // The old windows stay up until the new ones have taken their place.
+            List<Window> oldWindows = new List<Window>(_windows);
+            List<IntPtr> oldHandles = new List<IntPtr>(_handles);
+            _windows.Clear();
+            _handles.Clear();
+            StopTimers();
+
+            string gameScreen = System.Windows.Forms.Screen.FromHandle(
+                new IntPtr(NativeInterop.GetForegroundWindowHandle())).DeviceName;
+            IntPtr front = IntPtr.Zero;
+            List<Action> covers = new List<Action>();
             foreach (System.Windows.Forms.Screen screen in System.Windows.Forms.Screen.AllScreens)
             {
-                System.Drawing.Rectangle bounds = screen.Bounds;
+                string device = screen.DeviceName;
                 Window window = CreateWindow(message);
                 IntPtr handle = new WindowInteropHelper(window).EnsureHandle();
-                // Screen bounds are in pixels, which WPF's Left and Width are not.
-                Action cover = () => SetWindowPos(handle, HwndTopmost, bounds.X, bounds.Y, bounds.Width, bounds.Height, SwpNoActivate);
+                Action cover = () =>
+                {
+                    foreach (System.Windows.Forms.Screen current in System.Windows.Forms.Screen.AllScreens)
+                    {
+                        if (current.DeviceName != device) continue;
+                        // Screen bounds are in pixels, which WPF's Left and Width are not.
+                        System.Drawing.Rectangle bounds = current.Bounds;
+                        SetWindowPos(handle, HwndTopmost, bounds.X, bounds.Y, bounds.Width, bounds.Height, SwpNoActivate);
+                    }
+                };
                 cover();
                 _windows.Add(window);
+                _handles.Add(handle);
+                covers.Add(cover);
                 window.Show();
                 // Moving to a display with different scaling resizes the window.
                 cover();
+                if (front == IntPtr.Zero || device == gameScreen) front = handle;
+            }
+
+            bool switched = front != IntPtr.Zero && _gameSwitch.Leave(front, oldHandles);
+            foreach (Window window in oldWindows) window.Close();
+            _dismissableAt = switched ? DateTime.UtcNow + SwitchGracePeriod : DateTime.MinValue;
+
+            if (switched)
+            {
+                // Leaving the game can change the display resolution a moment later.
+                _coverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                _coverTimer.Tick += (sender, e) => covers.ForEach(cover => cover());
+                _coverTimer.Start();
             }
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
@@ -67,12 +114,27 @@ namespace RoomAgent
             _timer.Start();
         }
 
-        private void Close()
+        private void StopTimers()
         {
             _timer?.Stop();
             _timer = null;
+            _coverTimer?.Stop();
+            _coverTimer = null;
+        }
+
+        private void Dismiss()
+        {
+            if (DateTime.UtcNow >= _dismissableAt) Close();
+        }
+
+        private void Close()
+        {
+            StopTimers();
+            // Before the windows go, while this process still has the focus to hand over.
+            _gameSwitch.Return(_handles);
             foreach (Window window in _windows) window.Close();
             _windows.Clear();
+            _handles.Clear();
         }
 
         // Its clicks reach the window, which closes on a click anywhere.
@@ -153,8 +215,8 @@ namespace RoomAgent
                     }
                 }
             };
-            window.MouseDown += (sender, e) => Close();
-            window.KeyDown += (sender, e) => { if (e.Key == Key.Escape) Close(); };
+            window.MouseDown += (sender, e) => Dismiss();
+            window.KeyDown += (sender, e) => { if (e.Key == Key.Escape) Dismiss(); };
             return window;
         }
     }

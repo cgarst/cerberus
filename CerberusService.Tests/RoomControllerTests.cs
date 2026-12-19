@@ -207,6 +207,24 @@ namespace RoomAgent.Tests
         public void Show(string message, int seconds) { lock (Shown) Shown.Add(seconds + ":" + message); }
     }
 
+    internal class FakeForegroundDesktop : IForegroundDesktop
+    {
+        public int NotificationState { get; set; } = FullscreenGameSwitch.ExclusiveFullscreen;
+        public IntPtr Foreground { get; set; } = new IntPtr(1);
+        public bool Hung;
+        public bool FocusFails;
+        public List<string> Calls = new List<string>();
+        public bool Responds(IntPtr window) => !Hung;
+        public bool Focus(IntPtr window)
+        {
+            Calls.Add("focus " + window);
+            if (FocusFails) return false;
+            Foreground = window;
+            return true;
+        }
+        public void Minimize(IntPtr window) { Calls.Add("minimize " + window); Foreground = new IntPtr(9); }
+    }
+
     internal class FakeWindowsUpdateClient : IWindowsUpdateClient
     {
         public string FailingId;
@@ -311,6 +329,7 @@ namespace RoomAgent.Tests
             Run("StreamingConsoleEnvironmentInheritAndStopStreamingRevert", TestStreamingConsoleEnvironmentInheritAndStopStreamingRevert);
             Run("UpdateServiceVersioningAndManifest", TestUpdateServiceVersioningAndManifest);
             Run("UpdateServiceKeepsRunningInstallState", TestUpdateServiceKeepsRunningInstallState);
+            Run("BroadcastSwitchesAwayFromExclusiveFullscreenGame", TestBroadcastSwitchesAwayFromExclusiveFullscreenGame);
             Run("ConsoleEnvironmentMovesCursorToRightEdge", TestConsoleEnvironmentMovesCursorToRightEdge);
             Run("RemoteInputProcessorParsesAndClampsPayloads", TestRemoteInputProcessorParsesAndClampsPayloads);
             Run("OsdModeMutuallyExclusiveTransitions", TestOsdModeMutuallyExclusiveTransitions);
@@ -2806,6 +2825,47 @@ namespace RoomAgent.Tests
             Assert(channels.ContainsKey("alpha"), "Manifest should contain alpha channel");
             Assert(channels["alpha"].Version == "1.0.0-alpha.20261129-1234567", "Manifest alpha version mismatch");
             Assert(channels["alpha"].Sha256 == "abcd", "Manifest alpha sha256 mismatch");
+        }
+
+        private static void TestBroadcastSwitchesAwayFromExclusiveFullscreenGame()
+        {
+            IntPtr first = new IntPtr(2);
+            IntPtr second = new IntPtr(3);
+            IntPtr[] none = new IntPtr[0];
+
+            // Borderless or desktop use, and a frozen game, are left alone.
+            var desktop = new FakeForegroundDesktop { NotificationState = 2 };
+            var gameSwitch = new FullscreenGameSwitch(desktop, null);
+            Assert(!gameSwitch.Leave(first, none), "Borderless should not switch");
+            desktop.NotificationState = FullscreenGameSwitch.ExclusiveFullscreen;
+            desktop.Hung = true;
+            Assert(!gameSwitch.Leave(first, none), "Hung game should not switch");
+            gameSwitch.Return(new[] { first });
+            Assert(desktop.Calls.Count == 0, "Nothing should have been focused");
+
+            // A replacement broadcast still returns to the original game.
+            desktop.Hung = false;
+            Assert(gameSwitch.Leave(first, none), "Exclusive game should switch");
+            desktop.NotificationState = 5;
+            Assert(gameSwitch.Leave(second, new[] { first }), "Replacement should keep the game");
+            gameSwitch.Return(new[] { second });
+            Assert(string.Join(",", desktop.Calls) == "focus 2,focus 3,focus 1", "Unexpected switches: " + string.Join(",", desktop.Calls));
+
+            // Someone who switched elsewhere is not pulled back.
+            desktop = new FakeForegroundDesktop();
+            gameSwitch = new FullscreenGameSwitch(desktop, null);
+            gameSwitch.Leave(first, none);
+            desktop.Foreground = new IntPtr(7);
+            gameSwitch.Return(new[] { first });
+            Assert(string.Join(",", desktop.Calls) == "focus 2", "Should not return to the game");
+
+            // Windows can refuse the focus, so the game is minimized instead.
+            desktop = new FakeForegroundDesktop { FocusFails = true };
+            gameSwitch = new FullscreenGameSwitch(desktop, null);
+            gameSwitch.Leave(first, none);
+            desktop.FocusFails = false;
+            gameSwitch.Return(new[] { first });
+            Assert(string.Join(",", desktop.Calls) == "focus 2,minimize 1,focus 1", "Unexpected fallback: " + string.Join(",", desktop.Calls));
         }
 
         private static void TestUpdateServiceKeepsRunningInstallState()

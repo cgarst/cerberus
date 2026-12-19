@@ -37,7 +37,7 @@ namespace RoomAgent
 
         // Service mode: forwards to the signed-in user's app.
         internal ServiceGateway Gateway { get; set; }
-        internal IBroadcastPresenter Broadcast { get; set; } = new WpfBroadcastPresenter();
+        internal IBroadcastPresenter Broadcast { get; set; }
         // App mode: only the service, which holds this secret, may call.
         internal string InternalSecret { get; set; }
         // Overrides the default of every interface on the configured port.
@@ -53,6 +53,7 @@ namespace RoomAgent
             _config = config;
             _controller = controller;
             _logger = logger;
+            Broadcast = new WpfBroadcastPresenter(logger);
             _systemMonitor = systemMonitor;
             _updateService = updateService;
             if (_controller != null)
