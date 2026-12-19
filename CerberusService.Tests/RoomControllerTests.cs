@@ -2786,6 +2786,9 @@ namespace RoomAgent.Tests
 
             Assert(!UpdateService.IsUpdateAvailable("1.0.0", "1.0.0", "stable"), "Same version should not be an update");
             Assert(UpdateService.IsUpdateAvailable("1.0.0-alpha.20261128-fffffff", "1.0.0-alpha.20261128-0000001", "alpha"), "Same-day alpha SHA change should be detected as update");
+            Assert(UpdateService.IsUpdateAvailable("1.0.0-alpha.20261128120000-fffffff", "1.0.0-alpha.20261128130000-0000001", "alpha"), "Later same-day alpha should be an update");
+            Assert(!UpdateService.IsUpdateAvailable("1.0.0-alpha.20261128130000-0000001", "1.0.0-alpha.20261128120000-fffffff", "alpha"), "Earlier same-day alpha should not be an update");
+            Assert(UpdateService.IsUpdateAvailable("1.0.0-alpha.20261128-fffffff", "1.0.0-alpha.20261128000000-0000001", "alpha"), "Timestamped alpha should replace a date-only one from that day");
             Assert(!UpdateService.IsUpdateAvailable("1.0.1", "1.0.0", "stable"), "Older stable version should not be an update");
 
             string manifestJson = @"{

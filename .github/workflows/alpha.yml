@@ -35,7 +35,9 @@ jobs:
       - id: meta
         run: |
           base_version=$(node -p "require('./CerberusExpo/app.json').expo.version")
-          build_id="$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          # Commit time to the second, so that any two alphas can be ordered. The hash only identifies.
+          stamp=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d%H%M%S "$GITHUB_SHA")
+          build_id="${stamp}-${GITHUB_SHA::7}"
           echo "version=${base_version}-alpha.${build_id}" >> "$GITHUB_OUTPUT"
       - id: changes
         env:

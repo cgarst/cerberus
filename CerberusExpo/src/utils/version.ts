@@ -107,8 +107,8 @@ export function compareVersions(left: string, right: string): number {
 
 /**
  * Returns `true` when `serverVersion` is strictly older than `clientVersion`.
- * Same-day alpha builds that differ only by commit SHA are not flagged as older
- * because git SHAs are not monotonically ordered.
+ * Alphas labelled with a timestamp are ordered by it. Two older date-only labels
+ * from the same day are not flagged, because their commit SHAs have no order.
  */
 export function isServerVersionOlder(
   serverVersion: string | null | undefined,
