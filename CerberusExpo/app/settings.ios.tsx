@@ -16,7 +16,6 @@ import {
   keyboardType,
   multilineTextAlignment,
   textInputAutocapitalization,
-  tint,
 } from '@expo/ui/swift-ui/modifiers';
 import { Stack, useRouter } from 'expo-router';
 import { getServerLabel, isBroadcastSeconds } from '../src/state/storage';
@@ -223,8 +222,8 @@ function SettingsForm() {
                 systemImage="trash"
                 label="Remove Server"
                 role="destructive"
-                // The role reddens only the title; the icon follows the tint.
-                modifiers={[tint('red')]}
+                // The role reddens only the title, and tint() leaves the icon blue.
+                modifiers={[foregroundStyle('red')]}
                 onPress={form.confirmRemoveServer}
               />
             ) : null}
