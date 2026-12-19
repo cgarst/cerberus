@@ -72,7 +72,7 @@ python scripts/generate_screenshots.py --only phone tablet streaming config
 
 ## Configuration and internal HTTP API
 
-Cerberus stores runtime settings in `config.json`, created on first run with a single profile matching the current primary display and default audio device. [config.example.json](config.example.json) shows a fuller two-profile setup. Key options include `Port` (`8090`), `BearerToken`, `Profiles` (`Id`, `Name`, `IsDefault`, `Monitor`, `Audio`, `Width`, `Height`, `RefreshRate`, `Hdr`, `ConsoleEnvironmentMode`, `CloseApps`, `Integrations`), `ControllerTriggerProfileId`, `WakeGuardSeconds` (`15`), `IdleRevertMinutes` (`45`), `IdleSleepAfterRevert` (`false`), and `StreamingVirtualDisplayPatterns`, and `Tvs` (`Id`, `Name`, `Type` (`lg`), `Host`, `MacAddress` (comma separated), `ClientKey` (set by pairing), `Input`). A profile uses a TV through `Integrations.tv` (`device`: the TV's `Id`, `powerOffOnExit`).
+Cerberus stores runtime settings in `config.json`, created on first run with a single profile matching the current primary display and default audio device. [config.example.json](config.example.json) shows a fuller two-profile setup. Key options include `Port` (`8090`), `BearerToken`, `Profiles` (`Id`, `Name`, `IsDefault`, `Monitor`, `Audio`, `Width`, `Height`, `RefreshRate`, `Hdr`, `ConsoleEnvironmentMode`, `CloseApps`, `Integrations`), `ControllerTriggerProfileId`, `WakeGuardSeconds` (`15`), `IdleRevertMinutes` (`45`), `IdleSleepAfterRevert` (`false`), and `StreamingVirtualDisplayPatterns`, and `Displays` (network control for a display: `Id`, `Name` (as Windows reports it), `Control` (`lg`), `Host`, `MacAddress` (comma separated), `ClientKey` (set by pairing), `Input`). A profile gets that control by targeting the display in `Monitor`, and `PowerOffDisplayOnExit` turns it off when the profile is left or the PC sleeps or shuts down.
 
 Until a password is set on the PC, every `/api` request except `GET /auth/status` answers `403 password_not_set`. After that, requests require `Authorization: Bearer <token>`, with the token from `POST /auth/login`:
 
@@ -83,8 +83,8 @@ Until a password is set on the PC, every `/api` request except `GET /auth/status
 | `GET /profiles` | Configured profiles, availability, and active/default profile IDs |
 | `POST /profiles/{id}/activate` | Activate any profile by ID (optional `consoleEnvironmentMode`) |
 | `GET /config` / `POST /config` | Read or update and save `config.json` live |
-| `GET /tvs/{id}` | TV state: `on`, `volume`, `muted` (configured TVs are listed in `GET /health`) |
-| `POST /tvs/{id}/power` / `volume` / `mute` / `input` | `{"on":bool}`, `{"direction":"up"\|"down"}`, `{"muted":bool}`, or no body to turn on and select the PC's input. Power-on and input answer before the TV has finished |
+| `GET /displays/{id}` | TV state: `on`, `volume`, `muted` (displays are listed in `GET /health`; `controllable` ones accept these) |
+| `POST /displays/{id}/power` / `volume` / `mute` / `input` | `{"on":bool}`, `{"direction":"up"\|"down"}`, `{"muted":bool}`, or no body to turn on and select the PC's input. Power-on and input answer before the TV has finished |
 | `GET /health` | Status, active mode/profile, streaming state, idle seconds, and live telemetry |
 | `POST /mode/living-room` / `POST /mode/office` | Switch to Living Room or Office/Default mode |
 | `POST /console-environment` | Switch `ConsoleEnvironmentMode` in the current room and persist to config |

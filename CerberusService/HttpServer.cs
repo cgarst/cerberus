@@ -184,15 +184,15 @@ namespace RoomAgent
             }
         }
 
-        // GET /api/tvs/{id}, and POST /api/tvs/{id}/power|volume|mute|input.
+        // GET /api/displays/{id}, and POST /api/displays/{id}/power|volume|mute|input.
         private async Task HandleTvRequestAsync(HttpListenerRequest req, HttpListenerResponse res, string method, string path)
         {
-            string[] parts = path.Substring("/api/tvs/".Length).Split('/');
+            string[] parts = path.Substring("/api/displays/".Length).Split('/');
             string tvId = parts[0];
             string action = parts.Length == 2 ? parts[1] : "";
-            if (_config.GetTv(tvId) == null || parts.Length > 2)
+            if (_config.GetDisplay(tvId) == null || parts.Length > 2)
             {
-                WriteJson(res, 404, "{\"error\":\"tv_not_found\"}");
+                WriteJson(res, 404, "{\"error\":\"display_not_found\"}");
                 return;
             }
 
@@ -637,7 +637,15 @@ namespace RoomAgent
                         { "windowsUpdateSupported", true },
                         { "broadcastSupported", true },
                         { "gameFreezeSupported", true },
-                        { "tvs", _config.Tvs.ConvertAll(tv => new Dictionary<string, object> { { "id", tv.Id }, { "name", tv.Name } }) },
+                        { "displays", DisplayCatalog.Build(_config, NativeInterop.GetAllDisplayInfos()).ConvertAll(d => new Dictionary<string, object>
+                            {
+                                { "id", d.Id },
+                                { "name", d.Name },
+                                { "connected", d.Connected },
+                                { "active", d.Active },
+                                { "controllable", d.Config != null }
+                            })
+                        },
                         { "officeAvailable", officeAvail },
                         { "livingRoomAvailable", livingAvail },
                         { "audioDevice", audioDevice ?? "" },
@@ -696,7 +704,7 @@ namespace RoomAgent
                     return;
                 }
 
-                if (path.StartsWith("/api/tvs/", StringComparison.Ordinal))
+                if (path.StartsWith("/api/displays/", StringComparison.Ordinal))
                 {
                     await HandleTvRequestAsync(req, res, method, path).ConfigureAwait(false);
                     return;

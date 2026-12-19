@@ -81,7 +81,7 @@ export interface HealthResponse {
   frozenGame?: { name: string; heroUrl?: string | null } | null;
   windowsUpdateSupported?: boolean | null;
   broadcastSupported?: boolean | null;
-  tvs?: TvSummary[] | null;
+  displays?: DisplaySummary[] | null;
   audioDevice?: string | null;
   consoleEnvironmentMode?: string | null;
   wolMac?: string | null;
@@ -89,9 +89,13 @@ export interface HealthResponse {
   metrics?: SystemMetrics | null;
 }
 
-export interface TvSummary {
+export interface DisplaySummary {
   id: string;
   name: string;
+  connected?: boolean;
+  active?: boolean;
+  /** Cerberus can control its power, volume and input over the network. */
+  controllable?: boolean;
 }
 
 export interface TvState {

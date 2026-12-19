@@ -147,7 +147,6 @@ namespace RoomAgent
                 _displays = NativeInterop.GetAllDisplayInfos();
                 _audioDevices = NativeInterop.GetAudioPlaybackDevices();
                 RenderGlobalSettings();
-                RenderTvList(TvsList.SelectedIndex);
                 RenderProfilesList(FindProfileIndex(preferredProfileId, fallbackIndex));
                 SetStatus("Loaded local devices and configuration.", false);
             }
@@ -474,6 +473,8 @@ namespace RoomAgent
                 _suppressEvents = false;
             }
             RenderSelectedProfile();
+            // Profiles name displays too, including ones that are not connected.
+            RenderDisplayList();
         }
 
         private void RefreshProfileListLabelsPreservingSelection()
@@ -525,8 +526,7 @@ namespace RoomAgent
                 ProfileRefreshCombo.IsEnabled = hasProfile;
                 ProfileHdrCombo.IsEnabled = hasProfile;
                 ProfileConsoleEnvironmentCombo.IsEnabled = hasProfile;
-                ProfileTvCombo.IsEnabled = hasProfile;
-                ProfileTvOffChk.IsEnabled = false;
+                ProfileDisplayOffChk.IsEnabled = hasProfile;
                 ProfileCloseAppsList.IsEnabled = hasProfile;
                 AddCloseAppBtn.IsEnabled = hasProfile;
                 ProfileLaunchAppsList.IsEnabled = hasProfile;
@@ -557,7 +557,7 @@ namespace RoomAgent
                 SelectComboValue(ProfileHdrCombo, hdrVal);
                 SelectComboValue(ProfileConsoleEnvironmentCombo, string.IsNullOrEmpty(p.ConsoleEnvironmentMode) ? "off" : p.ConsoleEnvironmentMode);
 
-                RenderProfileTv(p);
+                RenderProfileDisplayControl(p);
 
                 PopulateStringListBox(ProfileCloseAppsList, p.CloseApps);
                 RemoveCloseAppBtn.IsEnabled = ProfileCloseAppsList.SelectedItems.Count > 0;
@@ -810,6 +810,8 @@ namespace RoomAgent
                 prof.Height = h;
                 prof.RefreshRate = hz;
             });
+            RenderProfileDisplayControl(p);
+            RenderDisplayList();
         }
 
         private void ProfileAudioCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

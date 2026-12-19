@@ -24,20 +24,20 @@ namespace RoomAgent
             _lg = lg ?? new LgTvDriver();
         }
 
-        public ITvDriver DriverFor(TvConfig tv)
+        public ITvDriver DriverFor(DisplayConfig tv)
         {
-            if (string.Equals(tv.Type, "lg", StringComparison.OrdinalIgnoreCase)) return _lg;
-            throw new InvalidOperationException("Unsupported TV type: " + tv.Type);
+            if (string.Equals(tv.Control, DisplayConfig.LgControl, StringComparison.OrdinalIgnoreCase)) return _lg;
+            throw new InvalidOperationException("Unsupported network control: " + tv.Control);
         }
 
-        public TvConfig Require(string tvId)
+        public DisplayConfig Require(string tvId)
         {
-            return _config.GetTv(tvId) ?? throw new ArgumentException("Unknown TV: " + tvId);
+            return _config.GetDisplay(tvId) ?? throw new ArgumentException("Unknown display: " + tvId);
         }
 
         public Task<TvState> GetStateAsync(string tvId)
         {
-            TvConfig tv = Require(tvId);
+            DisplayConfig tv = Require(tvId);
             return DriverFor(tv).GetStateAsync(tv, CancellationToken.None);
         }
 
@@ -69,19 +69,19 @@ namespace RoomAgent
 
         public Task StepVolumeAsync(string tvId, bool up)
         {
-            TvConfig tv = Require(tvId);
+            DisplayConfig tv = Require(tvId);
             return DriverFor(tv).StepVolumeAsync(tv, up, CancellationToken.None);
         }
 
         public Task SetMuteAsync(string tvId, bool muted)
         {
-            TvConfig tv = Require(tvId);
+            DisplayConfig tv = Require(tvId);
             return DriverFor(tv).SetMuteAsync(tv, muted, CancellationToken.None);
         }
 
-        private async Task ChangeAsync(string tvId, string what, Func<ITvDriver, TvConfig, CancellationToken, Task> change)
+        private async Task ChangeAsync(string tvId, string what, Func<ITvDriver, DisplayConfig, CancellationToken, Task> change)
         {
-            TvConfig tv = Require(tvId);
+            DisplayConfig tv = Require(tvId);
             ITvDriver driver = DriverFor(tv);
             CancellationTokenSource cts = new CancellationTokenSource();
             lock (_intents)

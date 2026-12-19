@@ -2,7 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
-import { TvCommand, TvState, TvSummary } from '../api/models';
+import { DisplaySummary, TvCommand, TvState } from '../api/models';
 import { usePCRemote } from '../state/usePCRemote';
 import { Colors, Radii } from '../theme';
 import { triggerHaptic } from '../utils/haptics';
@@ -41,7 +41,7 @@ function TvButton({
   );
 }
 
-function TvCard({ tv }: { tv: TvSummary }) {
+function TvCard({ tv }: { tv: DisplaySummary }) {
   const { fetchTvState, sendTvCommand } = usePCRemote();
   // Undefined until first read, null when the PC could not read the TV.
   const [state, setState] = useState<TvState | null | undefined>(undefined);
@@ -155,14 +155,34 @@ function TvCard({ tv }: { tv: TvSummary }) {
   );
 }
 
-export function TvSection({ tvs }: { tvs?: TvSummary[] | null }) {
-  if (!tvs?.length) return null;
+function MonitorRow({ display }: { display: DisplaySummary }) {
+  return (
+    <SteamSurface>
+      <View style={[styles.card, styles.header]}>
+        <Ionicons name="desktop-outline" size={17} color={Colors.steamBlue} />
+        <Text style={styles.name} numberOfLines={1}>
+          {display.name}
+        </Text>
+        <Text style={styles.status}>
+          {display.active ? 'In use' : display.connected ? '' : 'Not detected'}
+        </Text>
+      </View>
+    </SteamSurface>
+  );
+}
+
+export function DisplaysSection({ displays }: { displays?: DisplaySummary[] | null }) {
+  if (!displays?.length) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionHeader}>TV</Text>
-      {tvs.map((tv) => (
-        <TvCard key={tv.id} tv={tv} />
-      ))}
+      <Text style={styles.sectionHeader}>DISPLAYS</Text>
+      {displays.map((display) =>
+        display.controllable ? (
+          <TvCard key={display.id} tv={display} />
+        ) : (
+          <MonitorRow key={display.id} display={display} />
+        )
+      )}
     </View>
   );
 }

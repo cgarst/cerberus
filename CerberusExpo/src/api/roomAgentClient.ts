@@ -249,12 +249,12 @@ export class RoomAgentClient {
   }
 
   async fetchTvState(id: string): Promise<TvState> {
-    return this.request<TvState>('GET', `/api/tvs/${encodeURIComponent(id)}`, undefined, 10000);
+    return this.request<TvState>('GET', `/api/displays/${encodeURIComponent(id)}`, undefined, 10000);
   }
 
   async sendTvCommand(id: string, command: TvCommand): Promise<void> {
     const { action, ...body } = command;
-    await this.request<unknown>('POST', `/api/tvs/${encodeURIComponent(id)}/${action}`, body, 10000);
+    await this.request<unknown>('POST', `/api/displays/${encodeURIComponent(id)}/${action}`, body, 10000);
   }
 
   async broadcast(message: string, seconds: number): Promise<void> {

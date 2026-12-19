@@ -41,6 +41,7 @@
       "RefreshRate": 120,
       "Hdr": true,
       "ConsoleEnvironmentMode": "virtual-desktop",
+      "PowerOffDisplayOnExit": true,
       "CloseApps": [
         "Telegram",
         "HueSync"
@@ -50,19 +51,15 @@
           "launch": [
             "steam://open/bigpicture"
           ]
-        },
-        "tv": {
-          "device": "living-room-tv",
-          "powerOffOnExit": true
         }
       }
     }
   ],
-  "Tvs": [
+  "Displays": [
     {
       "Id": "living-room-tv",
-      "Name": "Living Room TV",
-      "Type": "lg",
+      "Name": "LG TV SSCR2",
+      "Control": "lg",
       "Host": "192.168.1.50",
       "MacAddress": "AA:BB:CC:DD:EE:FF",
       "ClientKey": "",

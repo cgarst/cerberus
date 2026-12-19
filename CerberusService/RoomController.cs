@@ -33,6 +33,7 @@ namespace RoomAgent
         private string _pendingProfileId;
         private string _pendingConsoleEnvironmentMode;
         private string _pendingReason;
+        private DateTime _restartRequestedUtc;
 
         public int PendingSwitchPollIntervalMs { get; set; } = 1500;
 
@@ -683,11 +684,10 @@ namespace RoomAgent
             }
         }
 
-        // The TV a profile uses, or "" for none.
+        // The network-controlled display a profile targets, or "" for none.
         private string ProfileTvId(EnvironmentConfig profile)
         {
-            string id = IntegrationConfigHelper.GetProfileString(profile, "tv", "device", "");
-            return _config.GetTv(id) != null ? id : "";
+            return _config.GetDisplayFor(profile?.Monitor)?.Id ?? "";
         }
 
         private void WakeProfileTv(EnvironmentConfig profile)
@@ -707,7 +707,7 @@ namespace RoomAgent
             string tvId = ProfileTvId(previous);
             if (tvId.Length == 0 ||
                 string.Equals(tvId, ProfileTvId(target), StringComparison.OrdinalIgnoreCase) ||
-                !IntegrationConfigHelper.GetProfileBool(previous, "tv", "powerOffOnExit", false))
+                !previous.PowerOffDisplayOnExit)
             {
                 return;
             }
@@ -718,6 +718,20 @@ namespace RoomAgent
                 // Give the command a chance to leave before the PC sleeps or shuts down.
                 await Task.WhenAny(off, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
             }
+        }
+
+        // Sleep and shutdown leave no profile when the default one is already active, so
+        // its TV is turned off here. before is the profile active when power-down began.
+        private async Task TurnOffTvForPowerDownAsync(EnvironmentConfig before)
+        {
+            EnvironmentConfig current = ActiveProfile;
+            string tvId = ProfileTvId(current);
+            bool wanted = current?.PowerOffDisplayOnExit == true ||
+                (before?.PowerOffDisplayOnExit == true && string.Equals(tvId, ProfileTvId(before), StringComparison.OrdinalIgnoreCase));
+            if (tvId.Length == 0 || !wanted) return;
+
+            Task off = RunTvAsync(() => Tv.PowerOffAsync(tvId), tvId);
+            await Task.WhenAny(off, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
         }
 
         private async Task RunTvAsync(Func<Task> action, string tvId)
@@ -790,6 +804,7 @@ namespace RoomAgent
 
         public async Task SleepAsync()
         {
+            EnvironmentConfig before = ActiveProfile;
             try
             {
                 await SwitchToDefaultProfileAsync("api-sleep").ConfigureAwait(false);
@@ -798,11 +813,13 @@ namespace RoomAgent
             {
                 _logger.Warn("Sleep pre-switch to default profile failed (" + ex.Message + "); proceeding with sleep.");
             }
+            await TurnOffTvForPowerDownAsync(before).ConfigureAwait(false);
             _actions.SleepComputer();
         }
 
         public async Task ShutdownAsync()
         {
+            EnvironmentConfig before = ActiveProfile;
             try
             {
                 await SwitchToDefaultProfileAsync("api-shutdown").ConfigureAwait(false);
@@ -811,6 +828,7 @@ namespace RoomAgent
             {
                 _logger.Warn("Shutdown pre-switch to default profile failed (" + ex.Message + "); proceeding with shutdown.");
             }
+            await TurnOffTvForPowerDownAsync(before).ConfigureAwait(false);
             _actions.ShutdownComputer();
         }
 
@@ -824,6 +842,7 @@ namespace RoomAgent
 
         public async Task RestartAsync()
         {
+            _restartRequestedUtc = DateTime.UtcNow;
             try
             {
                 await SwitchToDefaultProfileAsync("api-restart").ConfigureAwait(false);
@@ -846,6 +865,7 @@ namespace RoomAgent
             _actions.ResumeFrozenGame(false);
             CancelWakeGuard();
             CancelPendingSwitch();
+            EnvironmentConfig before = ActiveProfile;
             if (!IsDefaultProfile(_activeProfileId))
             {
                 _logger.Info("Power suspend detected while in " + _activeProfileId + " profile; reverting to default profile.");
@@ -858,6 +878,7 @@ namespace RoomAgent
                     _logger.Error("Error reverting to default profile on power suspend", ex);
                 }
             }
+            TurnOffTvForPowerDownAsync(before).GetAwaiter().GetResult();
         }
 
         public void OnSessionEnding(string reason)
@@ -865,6 +886,7 @@ namespace RoomAgent
             _actions.ResumeFrozenGame(false);
             CancelWakeGuard();
             CancelPendingSwitch();
+            EnvironmentConfig before = ActiveProfile;
             if (!IsDefaultProfile(_activeProfileId))
             {
                 _logger.Info("Session ending (" + (reason ?? "unknown") + ") while in " + _activeProfileId + " profile; reverting to default profile.");
@@ -882,6 +904,13 @@ namespace RoomAgent
             {
                 _logger.Info("Session ending (" + (reason ?? "unknown") + ") with pending console environment state; reverting.");
                 ForceRevertConsoleEnvironmentActions();
+            }
+
+            // Signing out leaves the PC on. A restart asked for here ends the session too.
+            if (!string.Equals(reason, "Logoff", StringComparison.OrdinalIgnoreCase) &&
+                DateTime.UtcNow - _restartRequestedUtc > TimeSpan.FromMinutes(2))
+            {
+                TurnOffTvForPowerDownAsync(before).GetAwaiter().GetResult();
             }
         }
 

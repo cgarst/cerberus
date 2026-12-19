@@ -301,7 +301,21 @@ export function buildDemoHealth(params: {
     locked: false,
     windowsUpdateSupported: true,
     broadcastSupported: true,
-    tvs: [{ id: 'living-room-tv', name: 'Living Room TV' }],
+    displays: [
+      {
+        id: 'odyssey-g80sd',
+        name: DEMO_SYSTEM_SPECS.officeMonitor,
+        connected: true,
+        active: !streamingActive && mode !== 'living-room',
+      },
+      {
+        id: 'lg-tv-sscr2',
+        name: DEMO_SYSTEM_SPECS.livingRoomMonitor,
+        connected: true,
+        active: !streamingActive && mode === 'living-room',
+        controllable: true,
+      },
+    ],
     gameFreezeSupported: true,
     frozenGame: gameFrozen && activeGame ? { name: activeGame } : null,
     audioDevice: streamingActive

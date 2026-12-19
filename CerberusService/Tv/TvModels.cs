@@ -4,16 +4,32 @@ using System.Threading.Tasks;
 
 namespace RoomAgent
 {
-    public class TvConfig
+    // A display Cerberus can also control over the network.
+    public class DisplayConfig
     {
+        public const string LgControl = "lg";
+
         public string Id { get; set; } = "";
+        // The display's name as Windows reports it, which is what profiles target.
         public string Name { get; set; } = "";
-        public string Type { get; set; } = "lg";
+        public string Control { get; set; } = LgControl;
         public string Host { get; set; } = "";
         // One or more, comma separated. A TV has separate wired and Wi-Fi addresses.
         public string MacAddress { get; set; } = "";
         public string ClientKey { get; set; } = "";
         // The input this PC is plugged into.
+        public string Input { get; set; } = "HDMI_1";
+    }
+
+    // A TV as settings saved it before displays held network control.
+    public class LegacyTvConfig
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Type { get; set; } = "lg";
+        public string Host { get; set; } = "";
+        public string MacAddress { get; set; } = "";
+        public string ClientKey { get; set; } = "";
         public string Input { get; set; } = "HDMI_1";
     }
 
@@ -37,15 +53,15 @@ namespace RoomAgent
 
     public interface ITvDriver
     {
-        Task<TvState> GetStateAsync(TvConfig tv, CancellationToken token);
+        Task<TvState> GetStateAsync(DisplayConfig tv, CancellationToken token);
         // Returns once the TV is on and accepting commands.
-        Task PowerOnAsync(TvConfig tv, CancellationToken token);
-        Task PowerOffAsync(TvConfig tv, CancellationToken token);
-        Task SetInputAsync(TvConfig tv, string input, CancellationToken token);
-        Task StepVolumeAsync(TvConfig tv, bool up, CancellationToken token);
-        Task SetMuteAsync(TvConfig tv, bool muted, CancellationToken token);
+        Task PowerOnAsync(DisplayConfig tv, CancellationToken token);
+        Task PowerOffAsync(DisplayConfig tv, CancellationToken token);
+        Task SetInputAsync(DisplayConfig tv, string input, CancellationToken token);
+        Task StepVolumeAsync(DisplayConfig tv, bool up, CancellationToken token);
+        Task SetMuteAsync(DisplayConfig tv, bool muted, CancellationToken token);
         // Waits for someone to accept the prompt on the TV.
-        Task<TvPairing> PairAsync(TvConfig tv, CancellationToken token);
+        Task<TvPairing> PairAsync(DisplayConfig tv, CancellationToken token);
     }
 
     // What profile switching needs from TV control.

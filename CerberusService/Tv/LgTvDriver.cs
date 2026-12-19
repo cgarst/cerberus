@@ -18,7 +18,7 @@ namespace RoomAgent
         public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(2);
         public Action<string> SendWake { get; set; } = WakeOnLanSender.Send;
 
-        public async Task<TvState> GetStateAsync(TvConfig tv, CancellationToken token)
+        public async Task<TvState> GetStateAsync(DisplayConfig tv, CancellationToken token)
         {
             try
             {
@@ -42,7 +42,7 @@ namespace RoomAgent
             }
         }
 
-        public async Task PowerOnAsync(TvConfig tv, CancellationToken token)
+        public async Task PowerOnAsync(DisplayConfig tv, CancellationToken token)
         {
             DateTime deadline = DateTime.UtcNow + PowerOnTimeout;
             while (true)
@@ -68,7 +68,7 @@ namespace RoomAgent
             }
         }
 
-        public async Task PowerOffAsync(TvConfig tv, CancellationToken token)
+        public async Task PowerOffAsync(DisplayConfig tv, CancellationToken token)
         {
             try
             {
@@ -87,7 +87,7 @@ namespace RoomAgent
             }
         }
 
-        public async Task SetInputAsync(TvConfig tv, string input, CancellationToken token)
+        public async Task SetInputAsync(DisplayConfig tv, string input, CancellationToken token)
         {
             using (Session session = await ConnectAsync(tv, token).ConfigureAwait(false))
             {
@@ -95,7 +95,7 @@ namespace RoomAgent
             }
         }
 
-        public async Task StepVolumeAsync(TvConfig tv, bool up, CancellationToken token)
+        public async Task StepVolumeAsync(DisplayConfig tv, bool up, CancellationToken token)
         {
             // Stepping, unlike setting a level, also works through a soundbar on ARC.
             using (Session session = await ConnectAsync(tv, token).ConfigureAwait(false))
@@ -104,7 +104,7 @@ namespace RoomAgent
             }
         }
 
-        public async Task SetMuteAsync(TvConfig tv, bool muted, CancellationToken token)
+        public async Task SetMuteAsync(DisplayConfig tv, bool muted, CancellationToken token)
         {
             using (Session session = await ConnectAsync(tv, token).ConfigureAwait(false))
             {
@@ -112,7 +112,7 @@ namespace RoomAgent
             }
         }
 
-        public async Task<TvPairing> PairAsync(TvConfig tv, CancellationToken token)
+        public async Task<TvPairing> PairAsync(DisplayConfig tv, CancellationToken token)
         {
             using (Session session = await ConnectAsync(tv, token, pairing: true).ConfigureAwait(false))
             {
@@ -148,7 +148,7 @@ namespace RoomAgent
             return state == null || state == "Active" || state == "Screen Saver";
         }
 
-        private async Task<Session> ConnectAsync(TvConfig tv, CancellationToken token, bool pairing = false)
+        private async Task<Session> ConnectAsync(DisplayConfig tv, CancellationToken token, bool pairing = false)
         {
             string host = (tv.Host ?? "").Trim();
             if (host.Length == 0) throw new InvalidOperationException("The TV has no IP address.");

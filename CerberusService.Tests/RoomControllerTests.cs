@@ -346,8 +346,11 @@ namespace RoomAgent.Tests
 
             Run("ProfileSwitchDrivesTv", TvTests.ProfileSwitchDrivesTv);
             Run("SleepTurnsTvOff", TvTests.SleepTurnsTvOff);
+            Run("PowerDownTurnsOffDefaultTv", TvTests.PowerDownTurnsOffDefaultTv);
             Run("TvWakesBeforeItsDisplayAppears", TvTests.TvWakesBeforeItsDisplayAppears);
-            Run("TvSettingsSurviveOlderConfig", TvTests.TvSettingsSurviveOlderConfig);
+            Run("DisplayControlSurvivesOlderConfig", TvTests.DisplayControlSurvivesOlderConfig);
+            Run("TvsMigrateToDisplays", TvTests.TvsMigrateToDisplays);
+            Run("DisplayCatalogMergesDisplays", TvTests.DisplayCatalogMergesDisplays);
             Run("LgDriverSpeaksSsap", () => TvTests.LgDriverSpeaksSsap(FreePort()));
             Run("UnreachableTvReadsAsOff", () => TvTests.UnreachableTvReadsAsOff(FreePort()));
             Run("WakePacketRepeatsTheAddress", TvTests.WakePacketRepeatsTheAddress);

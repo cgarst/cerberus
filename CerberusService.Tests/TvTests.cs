@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text;
@@ -115,16 +116,9 @@ namespace RoomAgent.Tests
                 Profiles = new List<EnvironmentConfig>
                 {
                     new EnvironmentConfig { Id = "desk", Name = "Desk", IsDefault = true, Monitor = "Desk Monitor" },
-                    new EnvironmentConfig
-                    {
-                        Id = "couch", Name = "Couch", Monitor = "LG TV",
-                        Integrations = new Dictionary<string, Dictionary<string, object>>
-                        {
-                            { "tv", new Dictionary<string, object> { { "device", "lg" }, { "powerOffOnExit", true } } }
-                        }
-                    }
+                    new EnvironmentConfig { Id = "couch", Name = "Couch", Monitor = "LG TV", PowerOffDisplayOnExit = true }
                 },
-                Tvs = new List<TvConfig> { new TvConfig { Id = "lg", Name = "LG", Input = "HDMI_3" } },
+                Displays = new List<DisplayConfig> { new DisplayConfig { Id = "lg", Name = "LG TV SSCR2", Input = "HDMI_3" } },
                 DisplaySettleDelayMs = 0
             };
             config.ApplyDefaultsAndNormalize();
@@ -161,6 +155,30 @@ namespace RoomAgent.Tests
             }
         }
 
+        public static void PowerDownTurnsOffDefaultTv()
+        {
+            AgentConfig config = Config();
+            config.GetProfile("desk").IsDefault = false;
+            config.GetProfile("couch").IsDefault = true;
+            FakeTv tv = new FakeTv();
+            using (RoomController ctrl = new RoomController(config, new FakeSystemActions(), new FakeIdleMonitor(), new FakeLogger()))
+            {
+                ctrl.Tv = tv;
+                ctrl.OnSessionEnding("Logoff");
+                Assert(tv.Log() == "", "Signing out must leave the TV on: " + tv.Log());
+                ctrl.SleepAsync().GetAwaiter().GetResult();
+                WaitFor(tv.Log, "off:lg");
+                ctrl.ShutdownAsync().GetAwaiter().GetResult();
+                WaitFor(tv.Log, "off:lg,off:lg");
+                ctrl.OnPowerSuspend();
+                ctrl.OnSessionEnding("SystemShutdown");
+                WaitFor(tv.Log, "off:lg,off:lg,off:lg,off:lg");
+                ctrl.RestartAsync().GetAwaiter().GetResult();
+                ctrl.OnSessionEnding("SystemShutdown");
+                Assert(tv.Log() == "off:lg,off:lg,off:lg,off:lg", "A restart must leave the TV on: " + tv.Log());
+            }
+        }
+
         public static void TvWakesBeforeItsDisplayAppears()
         {
             FakeTv tv = new FakeTv();
@@ -175,16 +193,59 @@ namespace RoomAgent.Tests
             }
         }
 
-        public static void TvSettingsSurviveOlderConfig()
+        public static void DisplayControlSurvivesOlderConfig()
         {
             AgentConfig config = Config();
             string json = "{\"Profiles\":[{\"Id\":\"desk\",\"Name\":\"Desk\",\"IsDefault\":true}]}";
             config.UpdateFrom(JsonSerializer.Deserialize<AgentConfig>(json), json);
-            Assert(config.Tvs.Count == 1, "Settings without TVs must not remove them");
+            Assert(config.Displays.Count == 1, "Settings without displays must not remove them");
 
-            json = "{\"Profiles\":[{\"Id\":\"desk\",\"Name\":\"Desk\",\"IsDefault\":true}],\"Tvs\":[]}";
+            json = "{\"Profiles\":[{\"Id\":\"desk\",\"Name\":\"Desk\",\"IsDefault\":true}],\"Displays\":[]}";
             config.UpdateFrom(JsonSerializer.Deserialize<AgentConfig>(json), json);
-            Assert(config.Tvs.Count == 0, "An empty TV list removes them");
+            Assert(config.Displays.Count == 0, "An empty display list removes them");
+        }
+
+        public static void TvsMigrateToDisplays()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "cerberus-tvs-" + Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(path, "{\"Profiles\":[{\"Id\":\"couch\",\"Name\":\"Couch\",\"IsDefault\":true,\"Monitor\":\"LG TV SSCR2\"," +
+                "\"Integrations\":{\"tv\":{\"device\":\"tv-1\",\"powerOffOnExit\":true}}}]," +
+                "\"Tvs\":[{\"Id\":\"tv-1\",\"Name\":\"Den\",\"Type\":\"lg\",\"Host\":\"10.0.0.5\",\"ClientKey\":\"abc\",\"Input\":\"HDMI_2\"}]}");
+            try
+            {
+                AgentConfig config = AgentConfig.Load(path);
+                config.Save(path);
+                string saved = File.ReadAllText(path);
+                Assert(!saved.Contains("\"Tvs\"") && !saved.Contains("\"tv\""), "Old TV settings must be gone: " + saved);
+
+                AgentConfig reloaded = AgentConfig.Load(path);
+                DisplayConfig display = reloaded.GetDisplayFor("LG TV SSCR2");
+                Assert(reloaded.Displays.Count == 1 && display != null, "Expected the TV on the profile's display");
+                Assert(display.ClientKey == "abc" && display.Host == "10.0.0.5" && display.Input == "HDMI_2", "Pairing must be kept");
+                Assert(reloaded.GetProfile("couch").PowerOffDisplayOnExit, "Expected power off on exit to be kept");
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        public static void DisplayCatalogMergesDisplays()
+        {
+            AgentConfig config = Config();
+            List<NativeInterop.DisplayDeviceInfo> detected = new List<NativeInterop.DisplayDeviceInfo>
+            {
+                new NativeInterop.DisplayDeviceInfo { FriendlyName = "Desk Monitor", IsActive = true },
+                new NativeInterop.DisplayDeviceInfo { FriendlyName = "SudoMaker Virtual Display" }
+            };
+            List<DisplayEntry> entries = DisplayCatalog.Build(config, detected);
+            Assert(entries.Count == 2, "Expected the monitor and the absent TV, got " + entries.Count);
+            Assert(entries[0].Name == "Desk Monitor" && entries[0].Active && entries[0].Config == null, "Unexpected monitor entry");
+            Assert(entries[1].Id == "lg" && !entries[1].Connected && entries[1].Config != null, "Unexpected TV entry");
+
+            detected.Add(new NativeInterop.DisplayDeviceInfo { FriendlyName = "LG TV SSCR2" });
+            entries = DisplayCatalog.Build(config, detected);
+            Assert(entries.Count == 2 && entries[1].Connected, "A connected TV must not be listed twice");
         }
 
         public static void LgDriverSpeaksSsap(int port)
@@ -193,7 +254,7 @@ namespace RoomAgent.Tests
             {
                 List<string> wakes = new List<string>();
                 LgTvDriver driver = new LgTvDriver { SendWake = wakes.Add, RetryDelay = TimeSpan.FromMilliseconds(10) };
-                TvConfig tv = new TvConfig { Host = server.Host, MacAddress = "AA:BB:CC:DD:EE:01" };
+                DisplayConfig tv = new DisplayConfig { Host = server.Host, MacAddress = "AA:BB:CC:DD:EE:01" };
                 CancellationToken none = CancellationToken.None;
 
                 TvPairing pairing = driver.PairAsync(tv, none).GetAwaiter().GetResult();
@@ -222,7 +283,7 @@ namespace RoomAgent.Tests
         public static void UnreachableTvReadsAsOff(int port)
         {
             LgTvDriver driver = new LgTvDriver { ConnectTimeout = TimeSpan.FromSeconds(1), PowerOnTimeout = TimeSpan.Zero, SendWake = mac => { } };
-            TvConfig tv = new TvConfig { Host = "localhost:" + port, ClientKey = "abc" };
+            DisplayConfig tv = new DisplayConfig { Host = "localhost:" + port, ClientKey = "abc" };
             Assert(!driver.GetStateAsync(tv, CancellationToken.None).GetAwaiter().GetResult().On, "Expected off");
             driver.PowerOffAsync(tv, CancellationToken.None).GetAwaiter().GetResult();
             try

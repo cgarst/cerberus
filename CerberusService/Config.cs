@@ -20,6 +20,8 @@ namespace RoomAgent
         public int RefreshRate { get; set; }
         public bool? Hdr { get; set; }
         public bool HueSync { get; set; }
+        // Applies when the profile's display has network control.
+        public bool PowerOffDisplayOnExit { get; set; }
         public string ConsoleEnvironmentMode { get; set; }
         public string[] CloseApps { get; set; }
         public Dictionary<string, Dictionary<string, object>> Integrations { get; set; }
@@ -52,7 +54,10 @@ namespace RoomAgent
         public EnvironmentConfig LivingRoom { get; set; }
         public string ControllerTriggerProfileId { get; set; }
         public Dictionary<string, Dictionary<string, object>> Integrations { get; set; }
-        public List<TvConfig> Tvs { get; set; }
+        public List<DisplayConfig> Displays { get; set; }
+        // Read from older settings and moved into Displays.
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public List<LegacyTvConfig> Tvs { get; set; }
         public int VerifyRetryCount { get; set; }
         public string SteamPath { get; set; }
         public string SteamCloseMode { get; set; }
@@ -120,7 +125,7 @@ namespace RoomAgent
             _initialProfiles = Profiles;
             ControllerTriggerProfileId = DisabledControllerTriggerId;
             Integrations = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
-            Tvs = new List<TvConfig>();
+            Displays = new List<DisplayConfig>();
             VerifyRetryCount = 1;
             SteamPath = @"C:\Program Files (x86)\Steam\steam.exe";
             SteamCloseMode = "exit-bigpicture";
@@ -279,8 +284,6 @@ namespace RoomAgent
                 Integrations = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
             }
 
-            NormalizeTvs();
-
             bool hasProfilesInJson = !string.IsNullOrEmpty(rawJson) &&
                 rawJson.IndexOf("\"Profiles\"", StringComparison.OrdinalIgnoreCase) >= 0;
             bool legacyJsonWithoutProfiles = !string.IsNullOrEmpty(rawJson) && !hasProfilesInJson && Office != null && LivingRoom != null;
@@ -391,35 +394,90 @@ namespace RoomAgent
                 XboxReceiverTriggerEnabled = false;
             }
 
+            NormalizeDisplays();
+
             // Keep legacy Office/LivingRoom properties synced for backward compatibility
             Office = GetProfile("office") ?? GetDefaultProfile() ?? defaults.Office;
             LivingRoom = GetProfile("living-room") ?? (Profiles.Count > 1 ? Profiles[1] : Office);
         }
 
-        private void NormalizeTvs()
+        private void NormalizeDisplays()
         {
-            if (Tvs == null) Tvs = new List<TvConfig>();
-            Tvs.RemoveAll(tv => tv == null);
+            if (Displays == null) Displays = new List<DisplayConfig>();
+            MigrateTvs();
+
+            HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Displays.RemoveAll(d => d == null || string.IsNullOrWhiteSpace(d.Name) ||
+                string.IsNullOrWhiteSpace(d.Control) || !names.Add(d.Name.Trim()));
             HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (TvConfig tv in Tvs)
+            foreach (DisplayConfig display in Displays)
             {
-                tv.Host = (tv.Host ?? "").Trim();
-                tv.MacAddress = (tv.MacAddress ?? "").Trim();
-                tv.ClientKey = tv.ClientKey ?? "";
-                tv.Type = string.IsNullOrWhiteSpace(tv.Type) ? "lg" : tv.Type.Trim().ToLowerInvariant();
-                tv.Input = string.IsNullOrWhiteSpace(tv.Input) ? "HDMI_1" : tv.Input.Trim();
-                if (string.IsNullOrWhiteSpace(tv.Name)) tv.Name = "TV";
-                string baseId = NormalizeProfileId(string.IsNullOrWhiteSpace(tv.Id) ? tv.Name : tv.Id);
-                if (baseId.Length == 0) baseId = "tv";
-                string id = baseId;
-                for (int n = 2; !ids.Add(id); n++) id = baseId + "-" + n;
-                tv.Id = id;
+                display.Name = display.Name.Trim();
+                display.Control = display.Control.Trim().ToLowerInvariant();
+                display.Host = (display.Host ?? "").Trim();
+                display.MacAddress = (display.MacAddress ?? "").Trim();
+                display.ClientKey = display.ClientKey ?? "";
+                display.Input = string.IsNullOrWhiteSpace(display.Input) ? "HDMI_1" : display.Input.Trim();
+                display.Id = UniqueId(string.IsNullOrWhiteSpace(display.Id) ? display.Name : display.Id, "display", ids);
             }
         }
 
-        public TvConfig GetTv(string id)
+        // TVs were once their own list, picked by each profile. Each one now belongs to
+        // the display of a profile that picked it.
+        private void MigrateTvs()
         {
-            return Tvs?.Find(tv => string.Equals(tv.Id, id, StringComparison.OrdinalIgnoreCase));
+            List<EnvironmentConfig> profiles = (Profiles ?? new List<EnvironmentConfig>()).FindAll(p => p?.Integrations != null);
+            foreach (LegacyTvConfig tv in Tvs ?? new List<LegacyTvConfig>())
+            {
+                if (tv == null) continue;
+                List<EnvironmentConfig> users = profiles.FindAll(p => string.Equals(
+                    IntegrationConfigHelper.GetProfileString(p, "tv", "device", ""), tv.Id, StringComparison.OrdinalIgnoreCase));
+                EnvironmentConfig owner = users.Find(p => !string.IsNullOrWhiteSpace(p.Monitor));
+                foreach (EnvironmentConfig profile in users)
+                {
+                    profile.PowerOffDisplayOnExit |= IntegrationConfigHelper.GetProfileBool(profile, "tv", "powerOffOnExit", false);
+                }
+                Displays.Add(new DisplayConfig
+                {
+                    Id = tv.Id,
+                    Name = owner != null ? owner.Monitor : (string.IsNullOrWhiteSpace(tv.Name) ? "TV" : tv.Name),
+                    Control = string.IsNullOrWhiteSpace(tv.Type) ? DisplayConfig.LgControl : tv.Type,
+                    Host = tv.Host,
+                    MacAddress = tv.MacAddress,
+                    ClientKey = tv.ClientKey,
+                    Input = tv.Input
+                });
+            }
+            Tvs = null;
+            foreach (EnvironmentConfig profile in profiles)
+            {
+                profile.Integrations.Remove("tv");
+            }
+        }
+
+        public static string UniqueId(string value, string fallback, HashSet<string> taken)
+        {
+            string baseId = NormalizeProfileId(value);
+            if (baseId.Length == 0) baseId = fallback;
+            string id = baseId;
+            for (int n = 2; !taken.Add(id); n++) id = baseId + "-" + n;
+            return id;
+        }
+
+        public DisplayConfig GetDisplay(string id)
+        {
+            return Displays?.Find(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // The network control for the display a profile calls monitor, if it has any.
+        public DisplayConfig GetDisplayFor(string monitor)
+        {
+            if (Displays == null || string.IsNullOrWhiteSpace(monitor)) return null;
+            DisplayConfig exact = Displays.Find(d => string.Equals(d.Name, monitor, StringComparison.OrdinalIgnoreCase));
+            if (exact != null) return exact;
+            List<DisplayConfig> partial = Displays.FindAll(d =>
+                DisplayCatalog.Contains(d.Name, monitor) || DisplayCatalog.Contains(monitor, d.Name));
+            return partial.Count == 1 ? partial[0] : null;
         }
 
         public static string NormalizeProfileId(string value)
@@ -572,7 +630,8 @@ namespace RoomAgent
                 {
                     foreach (KeyValuePair<string, JsonNode> kvp in existingRoot)
                     {
-                        if (!root.ContainsKey(kvp.Key))
+                        // Tvs has moved into Displays; keeping it would migrate it again.
+                        if (!root.ContainsKey(kvp.Key) && !string.Equals(kvp.Key, "Tvs", StringComparison.OrdinalIgnoreCase))
                         {
                             root[kvp.Key] = kvp.Value != null ? kvp.Value.DeepClone() : null;
                         }
@@ -625,10 +684,12 @@ namespace RoomAgent
             LivingRoom = updated.LivingRoom;
             ControllerTriggerProfileId = updated.ControllerTriggerProfileId;
             Integrations = updated.Integrations;
-            // Settings written before TVs existed, such as an old backup, do not remove them.
-            if (rawJson == null || rawJson.IndexOf("\"Tvs\"", StringComparison.OrdinalIgnoreCase) >= 0)
+            // Settings written before displays had network control, such as an old backup,
+            // do not remove it.
+            if (rawJson == null || updated.Displays.Count > 0 ||
+                rawJson.IndexOf("\"Displays\"", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                Tvs = updated.Tvs;
+                Displays = updated.Displays;
             }
             VerifyRetryCount = updated.VerifyRetryCount;
             SteamPath = updated.SteamPath;
