@@ -260,11 +260,10 @@ export default function RemoteInputScreen() {
     setTouchActive(false);
   };
 
-  const cycleSensitivity = () => {
+  const selectSensitivity = (level: SensitivityLevel) => {
+    if (level === sensitivity) return;
     triggerHaptic('light');
-    const idx = SENSITIVITY_ORDER.indexOf(sensitivity);
-    const next = SENSITIVITY_ORDER[(idx + 1) % SENSITIVITY_ORDER.length];
-    setSensitivity(next);
+    setSensitivity(level);
   };
 
   const handleToggleDragLock = () => {
@@ -343,43 +342,33 @@ export default function RemoteInputScreen() {
           },
         ]}
       >
-      <Stack.Screen
-        options={{
-          title: 'Remote Input',
-          gestureEnabled: false,
-          ...(Platform.OS !== 'ios'
-            ? {
-                headerRight: () => (
-                  <SteamPressable
-                    onPress={cycleSensitivity}
-                    style={styles.sensitivityPill}
-                    hitSlop={8}
-                  >
-                    <Text style={styles.sensitivityText}>
-                      {SENSITIVITY_LABELS[sensitivity]}
-                    </Text>
-                  </SteamPressable>
-                ),
-              }
-            : null),
-        }}
-      />
-      {Platform.OS === 'ios' && (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            accessibilityLabel={`Trackpad speed: ${SENSITIVITY_LABELS[sensitivity]}`}
-            onPress={cycleSensitivity}
-          >
-            {SENSITIVITY_LABELS[sensitivity]}
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-      )}
+      <Stack.Screen options={{ title: 'Remote Input', gestureEnabled: false }} />
 
       {/* Status bar */}
       <View style={styles.statusRow}>
         <View style={styles.statusLeft}>
           <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
           <Text style={styles.statusText}>{statusLabel}</Text>
+        </View>
+        <View style={styles.speedSelect} accessibilityRole="radiogroup">
+          {SENSITIVITY_ORDER.map((level) => {
+            const selected = level === sensitivity;
+            return (
+              <SteamPressable
+                key={level}
+                onPress={() => selectSensitivity(level)}
+                style={[styles.speedOption, selected && styles.speedOptionActive]}
+                hitSlop={{ top: 8, bottom: 8 }}
+                accessibilityRole="radio"
+                accessibilityLabel={`Trackpad speed: ${SENSITIVITY_LABELS[level]}`}
+                accessibilityState={{ checked: selected }}
+              >
+                <Text style={[styles.speedText, selected && styles.speedTextActive]}>
+                  {SENSITIVITY_LABELS[level]}
+                </Text>
+              </SteamPressable>
+            );
+          })}
         </View>
       </View>
 
@@ -549,18 +538,34 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.textSecondary,
   },
-  sensitivityPill: {
-    marginRight: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radii.pill,
-    backgroundColor: Colors.surfaceElevated,
+  speedSelect: {
+    flexDirection: 'row',
+    padding: 2,
+    gap: 2,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.chrome,
     borderWidth: 1,
     borderColor: Colors.borderStrong,
   },
-  sensitivityText: {
+  speedOption: {
+    minWidth: 52,
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    paddingBottom: 4,
+    alignItems: 'center',
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  speedOptionActive: {
+    backgroundColor: Colors.surfaceElevated,
+    borderBottomColor: Colors.steamBlue,
+  },
+  speedText: {
     fontSize: 12,
     fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  speedTextActive: {
     color: Colors.textBright,
   },
   trackpad: {
