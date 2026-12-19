@@ -189,14 +189,10 @@ function GroupScreen() {
     ]);
   };
 
-  const buttons = (
-    actions: ActionSpec[],
-    targets: ServerProfile[],
-    counted: boolean
-  ) => (
+  const buttons = (actions: ActionSpec[]) => (
     <View style={styles.actions}>
       {actions.map((action) => {
-        const eligible = targets.filter((s) =>
+        const eligible = selected.filter((s) =>
           canRun(action.id, s, getStatus(s.id))
         );
         const disabled = eligible.length === 0;
@@ -210,9 +206,7 @@ function GroupScreen() {
           >
             <Ionicons name={action.icon} size={14} color={action.color} />
             <Text style={[styles.buttonText, { color: action.color }]}>
-              {counted && !disabled
-                ? `${action.label} (${eligible.length})`
-                : action.label}
+              {disabled ? action.label : `${action.label} (${eligible.length})`}
             </Text>
           </SteamPressable>
         );
@@ -253,9 +247,9 @@ function GroupScreen() {
               </Text>
             </SteamPressable>
           </View>
-          {buttons(POWER_ACTIONS, selected, true)}
+          {buttons(POWER_ACTIONS)}
           <Text style={styles.sectionHeader}>WINDOWS UPDATE</Text>
-          {buttons(UPDATE_ACTIONS, selected, true)}
+          {buttons(UPDATE_ACTIONS)}
           <Text style={styles.sectionHeader}>BROADCAST</Text>
           <TextInput
             value={message}
@@ -288,81 +282,77 @@ function GroupScreen() {
         </View>
       </SteamSurface>
 
-      {servers.map((server) => {
-        const pc = getStatus(server.id);
-        const checked = !excluded.includes(server.id);
-        const state = describe(server, pc);
-        const update = describeUpdate(pc);
-        return (
-          <SteamSurface key={server.id}>
-            <View style={styles.card}>
-              <View style={styles.header}>
-                <SteamPressable
-                  onPress={() => {
-                    triggerHaptic('light');
-                    setExcluded((prev) =>
-                      checked
-                        ? [...prev, server.id]
-                        : prev.filter((id) => id !== server.id)
-                    );
-                  }}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
-                  style={styles.identity}
-                >
-                  <Ionicons
-                    name={checked ? 'checkbox' : 'square-outline'}
-                    size={20}
-                    color={checked ? Colors.steamBlue : Colors.textSecondary}
-                  />
-                  <View style={styles.flexOne}>
-                    <Text style={styles.title} numberOfLines={1}>
-                      {getServerLabel(server)}
+      <SteamSurface>
+        {servers.map((server, index) => {
+          const pc = getStatus(server.id);
+          const checked = !excluded.includes(server.id);
+          const state = describe(server, pc);
+          const update = describeUpdate(pc);
+          return (
+            <View
+              key={server.id}
+              style={[styles.row, index > 0 && styles.divider]}
+            >
+              <SteamPressable
+                onPress={() => {
+                  triggerHaptic('light');
+                  setExcluded((prev) =>
+                    checked
+                      ? [...prev, server.id]
+                      : prev.filter((id) => id !== server.id)
+                  );
+                }}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+                style={styles.identity}
+              >
+                <Ionicons
+                  name={checked ? 'checkbox' : 'square-outline'}
+                  size={20}
+                  color={checked ? Colors.steamBlue : Colors.textSecondary}
+                />
+                <View style={styles.flexOne}>
+                  <Text style={styles.title} numberOfLines={1}>
+                    {getServerLabel(server)}
+                  </Text>
+                  <Text
+                    style={[styles.detail, { color: state.color }]}
+                    numberOfLines={1}
+                  >
+                    {state.text}
+                  </Text>
+                  {update ? <Text style={styles.detail}>{update}</Text> : null}
+                  {pc.connection === 'online' &&
+                  pc.health &&
+                  !pc.health.signedOut &&
+                  !pc.health.broadcastSupported ? (
+                    <Text style={styles.detail}>
+                      Update Cerberus on this PC to receive broadcasts.
                     </Text>
-                    <Text
-                      style={[styles.detail, { color: state.color }]}
-                      numberOfLines={1}
-                    >
-                      {state.text}
-                    </Text>
-                  </View>
-                </SteamPressable>
-                <SteamPressable
-                  onPress={() => {
-                    triggerHaptic('light');
-                    selectServer(server.id);
-                    router.back();
-                  }}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.link}>Open</Text>
-                </SteamPressable>
-              </View>
-
-              {buttons(POWER_ACTIONS, [server], false)}
-              {update ? <Text style={styles.detail}>{update}</Text> : null}
-              {pc.update?.updates.map((item) => (
-                <View key={item.id} style={styles.updateItem}>
-                  <Text style={styles.updateTitle}>{item.title}</Text>
-                  <Text style={styles.detail}>Up to {item.sizeMb} MB</Text>
+                  ) : null}
+                  {pc.notice ? (
+                    <Text style={styles.detail}>{pc.notice}</Text>
+                  ) : null}
+                  {pc.error ? (
+                    <Text style={styles.error}>{pc.error}</Text>
+                  ) : null}
                 </View>
-              ))}
-              {pc.update ? buttons(UPDATE_ACTIONS, [server], false) : null}
-              {pc.connection === 'online' &&
-              pc.health &&
-              !pc.health.signedOut &&
-              !pc.health.broadcastSupported ? (
-                <Text style={styles.detail}>
-                  Update Cerberus on this PC to receive broadcasts.
-                </Text>
-              ) : null}
-              {pc.notice ? <Text style={styles.detail}>{pc.notice}</Text> : null}
-              {pc.error ? <Text style={styles.error}>{pc.error}</Text> : null}
+              </SteamPressable>
+              <SteamPressable
+                onPress={() => {
+                  triggerHaptic('light');
+                  selectServer(server.id);
+                  router.back();
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+              >
+                <Text style={styles.link}>Open</Text>
+              </SteamPressable>
             </View>
-          </SteamSurface>
-        );
-      })}
+          );
+        })}
+      </SteamSurface>
     </ScrollView>
   );
 }
@@ -382,6 +372,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+  },
+  divider: { borderTopWidth: 1, borderTopColor: Colors.border },
   identity: {
     flex: 1,
     flexDirection: 'row',
@@ -392,15 +389,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '700', color: Colors.textBright },
   detail: { fontSize: 12, color: Colors.textSecondary },
   error: { fontSize: 12, color: Colors.red },
-  updateItem: {
-    padding: 10,
-    gap: 2,
-    borderRadius: Radii.xs,
-    backgroundColor: Colors.sidebar,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  updateTitle: { fontSize: 13, color: Colors.text },
   link: { fontSize: 13, fontWeight: '600', color: Colors.steamBlue },
   sectionHeader: {
     fontSize: 11,
