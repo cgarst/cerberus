@@ -1,3 +1,4 @@
+import { ensureLocalNetworkAccess } from '../../modules/local-network';
 import {
   ApiErrorResponse,
   DesktopShortcut,
@@ -94,6 +95,8 @@ export class RoomAgentClient {
     if (!baseUrl) {
       throw RoomAgentClientError.invalidConfiguration();
     }
+
+    await ensureLocalNetworkAccess();
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
@@ -353,6 +356,8 @@ export class RoomAgentClient {
       headers['Content-Type'] = 'application/json; charset=utf-8';
       encodedBody = JSON.stringify(body);
     }
+
+    await ensureLocalNetworkAccess();
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);

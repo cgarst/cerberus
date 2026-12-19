@@ -6,10 +6,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PCRemoteProvider } from '../src/state/usePCRemote';
 import { AuthPromptModal } from '../src/components/AuthPromptModal';
 import { Colors } from '../src/theme';
+import { ensureLocalNetworkAccess } from '../modules/local-network';
 
 if (Platform.OS === 'ios') {
   Appearance.setColorScheme('dark');
 }
+
+// Ask at launch, before the user has entered a PC to reach.
+void ensureLocalNetworkAccess();
 
 export default function RootLayout() {
   return (

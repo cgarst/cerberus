@@ -14,6 +14,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Cerberus needs local network access to communicate with CerberusService and send Wake-on-LAN packets.",
+        "NSBonjourServices": ["_cerberus-perm._tcp"],
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         }
