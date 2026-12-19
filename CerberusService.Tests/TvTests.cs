@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace RoomAgent.Tests
+{
+    internal class FakeTv : ITvAutomation
+    {
+        public readonly List<string> Calls = new List<string>();
+        public Task ActivateAsync(string tvId) { lock (Calls) Calls.Add("on:" + tvId); return Task.CompletedTask; }
+        public Task PowerOffAsync(string tvId) { lock (Calls) Calls.Add("off:" + tvId); return Task.CompletedTask; }
+        public string Log() { lock (Calls) return string.Join(",", Calls); }
+    }
+
+    // Speaks enough of LG's SSAP to check what the driver sends.
+    internal sealed class FakeLgServer : IDisposable
+    {
+        private readonly HttpListener _listener = new HttpListener();
+        public readonly List<string> Requests = new List<string>();
+        public string PowerState = "Active";
+        public string Host { get; }
+
+        public FakeLgServer(int port)
+        {
+            Host = "localhost:" + port;
+            _listener.Prefixes.Add("http://" + Host + "/");
+            _listener.Start();
+            _ = Task.Run(AcceptAsync);
+        }
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    HttpListenerContext ctx = await _listener.GetContextAsync();
+                    HttpListenerWebSocketContext ws = await ctx.AcceptWebSocketAsync(null);
+                    _ = Task.Run(() => ServeAsync(ws.WebSocket));
+                }
+            }
+            catch (HttpListenerException) { }
+            catch (ObjectDisposedException) { }
+        }
+
+        private async Task ServeAsync(WebSocket socket)
+        {
+            byte[] buffer = new byte[16384];
+            try
+            {
+                while (true)
+                {
+                    WebSocketReceiveResult received = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+                    if (received.MessageType == WebSocketMessageType.Close) return;
+                    JsonNode message = JsonNode.Parse(Encoding.UTF8.GetString(buffer, 0, received.Count));
+                    string id = (string)message["id"];
+                    if ((string)message["type"] == "register")
+                    {
+                        if ((string)message["payload"]["client-key"] == null)
+                        {
+                            await SendAsync(socket, "{\"id\":\"register\",\"type\":\"response\",\"payload\":{\"pairingType\":\"PROMPT\"}}");
+                        }
+                        await SendAsync(socket, "{\"id\":\"register\",\"type\":\"registered\",\"payload\":{\"client-key\":\"abc\"}}");
+                        continue;
+                    }
+
+                    string uri = ((string)message["uri"]).Substring("ssap://".Length);
+                    lock (Requests) Requests.Add(uri + (message["payload"] != null ? " " + message["payload"].ToJsonString() : ""));
+                    string payload = "{\"returnValue\":true}";
+                    if (uri.EndsWith("getPowerState")) payload = "{\"returnValue\":true,\"state\":\"" + PowerState + "\"}";
+                    else if (uri == "audio/getVolume") payload = "{\"returnValue\":true,\"volumeStatus\":{\"volume\":7,\"muteStatus\":false}}";
+                    else if (uri.EndsWith("turnOnScreen")) PowerState = "Active";
+                    else if (uri == "system/turnOff") PowerState = "Active Standby";
+                    else if (uri.EndsWith("getinfo")) payload = "{\"returnValue\":true,\"wiredInfo\":{\"macAddress\":\"AA:BB:CC:DD:EE:01\"},\"wifiInfo\":{\"macAddress\":\"AA:BB:CC:DD:EE:02\"}}";
+                    else if (uri.EndsWith("getExternalInputList")) payload = "{\"returnValue\":true,\"devices\":[{\"id\":\"HDMI_3\",\"label\":\"PC\"}]}";
+                    await SendAsync(socket, "{\"id\":\"" + id + "\",\"type\":\"response\",\"payload\":" + payload + "}");
+                }
+            }
+            catch (WebSocketException) { }
+        }
+
+        private static Task SendAsync(WebSocket socket, string text)
+        {
+            return socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(text)), WebSocketMessageType.Text, true, CancellationToken.None);
+        }
+
+        public string Log() { lock (Requests) return string.Join(";", Requests); }
+
+        public void Dispose() { _listener.Close(); }
+    }
+
+    internal static class TvTests
+    {
+        private static void Assert(bool condition, string message)
+        {
+            if (!condition) throw new Exception(message);
+        }
+
+        private static void WaitFor(Func<string> log, string expected)
+        {
+            SpinWait.SpinUntil(() => log() == expected, 3000);
+            Assert(log() == expected, "Expected \"" + expected + "\", got \"" + log() + "\"");
+        }
+
+        private static AgentConfig Config()
+        {
+            AgentConfig config = new AgentConfig
+            {
+                Profiles = new List<EnvironmentConfig>
+                {
+                    new EnvironmentConfig { Id = "desk", Name = "Desk", IsDefault = true, Monitor = "Desk Monitor" },
+                    new EnvironmentConfig
+                    {
+                        Id = "couch", Name = "Couch", Monitor = "LG TV",
+                        Integrations = new Dictionary<string, Dictionary<string, object>>
+                        {
+                            { "tv", new Dictionary<string, object> { { "device", "lg" }, { "powerOffOnExit", true } } }
+                        }
+                    }
+                },
+                Tvs = new List<TvConfig> { new TvConfig { Id = "lg", Name = "LG", Input = "HDMI_3" } },
+                DisplaySettleDelayMs = 0
+            };
+            config.ApplyDefaultsAndNormalize();
+            return config;
+        }
+
+        public static void ProfileSwitchDrivesTv()
+        {
+            FakeTv tv = new FakeTv();
+            using (RoomController ctrl = new RoomController(Config(), new FakeSystemActions(), new FakeIdleMonitor(), new FakeLogger()))
+            {
+                ctrl.Tv = tv;
+                ctrl.SwitchToProfileAsync("couch", true).GetAwaiter().GetResult();
+                WaitFor(tv.Log, "on:lg");
+                ctrl.SwitchToProfileAsync("desk", true).GetAwaiter().GetResult();
+                WaitFor(tv.Log, "on:lg,off:lg");
+                // Staying on a profile without a TV leaves the TV alone.
+                ctrl.SwitchToProfileAsync("desk", true).GetAwaiter().GetResult();
+                ctrl.SleepAsync().GetAwaiter().GetResult();
+                Assert(tv.Log() == "on:lg,off:lg", "Unexpected TV calls: " + tv.Log());
+            }
+        }
+
+        public static void SleepTurnsTvOff()
+        {
+            FakeTv tv = new FakeTv();
+            using (RoomController ctrl = new RoomController(Config(), new FakeSystemActions(), new FakeIdleMonitor(), new FakeLogger()))
+            {
+                ctrl.Tv = tv;
+                ctrl.SwitchToProfileAsync("couch", true).GetAwaiter().GetResult();
+                WaitFor(tv.Log, "on:lg");
+                ctrl.SleepAsync().GetAwaiter().GetResult();
+                WaitFor(tv.Log, "on:lg,off:lg");
+            }
+        }
+
+        public static void TvWakesBeforeItsDisplayAppears()
+        {
+            FakeTv tv = new FakeTv();
+            FakeSystemActions actions = new FakeSystemActions { MonitorAvailableResult = false };
+            using (RoomController ctrl = new RoomController(Config(), actions, new FakeIdleMonitor(), new FakeLogger()))
+            {
+                ctrl.Tv = tv;
+                ctrl.SwitchToProfileAsync("couch", true).GetAwaiter().GetResult();
+                Assert(ctrl.PendingProfileId == "couch", "Expected a pending switch");
+                WaitFor(tv.Log, "on:lg");
+                ctrl.CancelPendingSwitch();
+            }
+        }
+
+        public static void TvSettingsSurviveOlderConfig()
+        {
+            AgentConfig config = Config();
+            string json = "{\"Profiles\":[{\"Id\":\"desk\",\"Name\":\"Desk\",\"IsDefault\":true}]}";
+            config.UpdateFrom(JsonSerializer.Deserialize<AgentConfig>(json), json);
+            Assert(config.Tvs.Count == 1, "Settings without TVs must not remove them");
+
+            json = "{\"Profiles\":[{\"Id\":\"desk\",\"Name\":\"Desk\",\"IsDefault\":true}],\"Tvs\":[]}";
+            config.UpdateFrom(JsonSerializer.Deserialize<AgentConfig>(json), json);
+            Assert(config.Tvs.Count == 0, "An empty TV list removes them");
+        }
+
+        public static void LgDriverSpeaksSsap(int port)
+        {
+            using (FakeLgServer server = new FakeLgServer(port))
+            {
+                List<string> wakes = new List<string>();
+                LgTvDriver driver = new LgTvDriver { SendWake = wakes.Add, RetryDelay = TimeSpan.FromMilliseconds(10) };
+                TvConfig tv = new TvConfig { Host = server.Host, MacAddress = "AA:BB:CC:DD:EE:01" };
+                CancellationToken none = CancellationToken.None;
+
+                TvPairing pairing = driver.PairAsync(tv, none).GetAwaiter().GetResult();
+                Assert(pairing.ClientKey == "abc", "Expected a client key");
+                Assert(pairing.MacAddress == "AA:BB:CC:DD:EE:01,AA:BB:CC:DD:EE:02", "Unexpected MACs " + pairing.MacAddress);
+                Assert(pairing.Inputs["HDMI_3"] == "PC", "Expected the input label");
+                tv.ClientKey = pairing.ClientKey;
+
+                TvState state = driver.GetStateAsync(tv, none).GetAwaiter().GetResult();
+                Assert(state.On && state.Volume == 7 && state.Muted == false, "Unexpected state");
+
+                server.Requests.Clear();
+                driver.SetInputAsync(tv, "HDMI_3", none).GetAwaiter().GetResult();
+                Assert(server.Log() == "tv/switchInput {\"inputId\":\"HDMI_3\"}", server.Log());
+
+                driver.PowerOffAsync(tv, none).GetAwaiter().GetResult();
+                server.Requests.Clear();
+                driver.PowerOffAsync(tv, none).GetAwaiter().GetResult();
+                Assert(!server.Log().Contains("turnOff"), "A TV in standby must not be told to turn off");
+
+                driver.PowerOnAsync(tv, none).GetAwaiter().GetResult();
+                Assert(wakes.Count == 1 && server.PowerState == "Active", "Expected a wake from standby");
+            }
+        }
+
+        public static void UnreachableTvReadsAsOff(int port)
+        {
+            LgTvDriver driver = new LgTvDriver { ConnectTimeout = TimeSpan.FromSeconds(1), PowerOnTimeout = TimeSpan.Zero, SendWake = mac => { } };
+            TvConfig tv = new TvConfig { Host = "localhost:" + port, ClientKey = "abc" };
+            Assert(!driver.GetStateAsync(tv, CancellationToken.None).GetAwaiter().GetResult().On, "Expected off");
+            driver.PowerOffAsync(tv, CancellationToken.None).GetAwaiter().GetResult();
+            try
+            {
+                driver.PowerOnAsync(tv, CancellationToken.None).GetAwaiter().GetResult();
+                Assert(false, "Expected power on to fail");
+            }
+            catch (TvUnreachableException) { }
+        }
+
+        public static void WakePacketRepeatsTheAddress()
+        {
+            byte[] packet = WakeOnLanSender.BuildPacket("AA:BB:CC:DD:EE:28");
+            Assert(packet.Length == 102 && packet[0] == 0xFF && packet[6] == 0xAA && packet[101] == 0x28, "Unexpected packet");
+        }
+    }
+}

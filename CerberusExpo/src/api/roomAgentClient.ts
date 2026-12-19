@@ -9,6 +9,8 @@ import {
   OsdResponse,
   PCConnectionConfig,
   ShortcutsResponse,
+  TvCommand,
+  TvState,
   UpdateStatusResponse,
   WindowsResponse,
   WindowsUpdateStatus,
@@ -244,6 +246,15 @@ export class RoomAgentClient {
 
   async restartPC(): Promise<void> {
     await this.request<unknown>('POST', '/api/restart', undefined, 5000);
+  }
+
+  async fetchTvState(id: string): Promise<TvState> {
+    return this.request<TvState>('GET', `/api/tvs/${encodeURIComponent(id)}`, undefined, 10000);
+  }
+
+  async sendTvCommand(id: string, command: TvCommand): Promise<void> {
+    const { action, ...body } = command;
+    await this.request<unknown>('POST', `/api/tvs/${encodeURIComponent(id)}/${action}`, body, 10000);
   }
 
   async broadcast(message: string, seconds: number): Promise<void> {

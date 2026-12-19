@@ -52,6 +52,7 @@ namespace RoomAgent
         public EnvironmentConfig LivingRoom { get; set; }
         public string ControllerTriggerProfileId { get; set; }
         public Dictionary<string, Dictionary<string, object>> Integrations { get; set; }
+        public List<TvConfig> Tvs { get; set; }
         public int VerifyRetryCount { get; set; }
         public string SteamPath { get; set; }
         public string SteamCloseMode { get; set; }
@@ -119,6 +120,7 @@ namespace RoomAgent
             _initialProfiles = Profiles;
             ControllerTriggerProfileId = DisabledControllerTriggerId;
             Integrations = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+            Tvs = new List<TvConfig>();
             VerifyRetryCount = 1;
             SteamPath = @"C:\Program Files (x86)\Steam\steam.exe";
             SteamCloseMode = "exit-bigpicture";
@@ -277,6 +279,8 @@ namespace RoomAgent
                 Integrations = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
             }
 
+            NormalizeTvs();
+
             bool hasProfilesInJson = !string.IsNullOrEmpty(rawJson) &&
                 rawJson.IndexOf("\"Profiles\"", StringComparison.OrdinalIgnoreCase) >= 0;
             bool legacyJsonWithoutProfiles = !string.IsNullOrEmpty(rawJson) && !hasProfilesInJson && Office != null && LivingRoom != null;
@@ -390,6 +394,32 @@ namespace RoomAgent
             // Keep legacy Office/LivingRoom properties synced for backward compatibility
             Office = GetProfile("office") ?? GetDefaultProfile() ?? defaults.Office;
             LivingRoom = GetProfile("living-room") ?? (Profiles.Count > 1 ? Profiles[1] : Office);
+        }
+
+        private void NormalizeTvs()
+        {
+            if (Tvs == null) Tvs = new List<TvConfig>();
+            Tvs.RemoveAll(tv => tv == null);
+            HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (TvConfig tv in Tvs)
+            {
+                tv.Host = (tv.Host ?? "").Trim();
+                tv.MacAddress = (tv.MacAddress ?? "").Trim();
+                tv.ClientKey = tv.ClientKey ?? "";
+                tv.Type = string.IsNullOrWhiteSpace(tv.Type) ? "lg" : tv.Type.Trim().ToLowerInvariant();
+                tv.Input = string.IsNullOrWhiteSpace(tv.Input) ? "HDMI_1" : tv.Input.Trim();
+                if (string.IsNullOrWhiteSpace(tv.Name)) tv.Name = "TV";
+                string baseId = NormalizeProfileId(string.IsNullOrWhiteSpace(tv.Id) ? tv.Name : tv.Id);
+                if (baseId.Length == 0) baseId = "tv";
+                string id = baseId;
+                for (int n = 2; !ids.Add(id); n++) id = baseId + "-" + n;
+                tv.Id = id;
+            }
+        }
+
+        public TvConfig GetTv(string id)
+        {
+            return Tvs?.Find(tv => string.Equals(tv.Id, id, StringComparison.OrdinalIgnoreCase));
         }
 
         public static string NormalizeProfileId(string value)
@@ -595,6 +625,11 @@ namespace RoomAgent
             LivingRoom = updated.LivingRoom;
             ControllerTriggerProfileId = updated.ControllerTriggerProfileId;
             Integrations = updated.Integrations;
+            // Settings written before TVs existed, such as an old backup, do not remove them.
+            if (rawJson == null || rawJson.IndexOf("\"Tvs\"", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Tvs = updated.Tvs;
+            }
             VerifyRetryCount = updated.VerifyRetryCount;
             SteamPath = updated.SteamPath;
             SteamCloseMode = updated.SteamCloseMode;

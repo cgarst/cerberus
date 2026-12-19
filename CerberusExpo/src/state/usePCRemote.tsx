@@ -14,6 +14,8 @@ import {
   HealthResponse,
   OpenWindow,
   OsdMode,
+  TvCommand,
+  TvState,
   PCConnectionConfig,
   ProfileSummary,
 } from '../api/models';
@@ -152,6 +154,10 @@ interface PCRemoteContextValue {
   setConsoleEnvironmentMode: (mode: ConsoleEnvironmentMode) => Promise<void>;
   setOsdMode: (next: OsdMode) => Promise<void>;
   lockPC: () => Promise<void>;
+  /** Null when the TV could not be read. */
+  fetchTvState: (id: string) => Promise<TvState | null>;
+  /** False when the command failed. */
+  sendTvCommand: (id: string, command: TvCommand) => Promise<boolean>;
   setGameFrozen: (frozen: boolean) => Promise<void>;
   sleepPC: () => Promise<void>;
   shutdownPC: () => Promise<void>;
@@ -1174,6 +1180,45 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     [applyDemoTick, getConfig, performAction]
   );
 
+  const demoTvRef = useRef<TvState>({ on: true, volume: 12, muted: false });
+
+  const fetchTvState = useCallback(
+    async (id: string) => {
+      if (settingsRef.current.isDemoMode) return { ...demoTvRef.current };
+      try {
+        return await new RoomAgentClient(getConfig()).fetchTvState(id);
+      } catch {
+        return null;
+      }
+    },
+    [getConfig]
+  );
+
+  const sendTvCommand = useCallback(
+    async (id: string, command: TvCommand) => {
+      if (settingsRef.current.isDemoMode) {
+        const tv = demoTvRef.current;
+        if (command.action === 'power') tv.on = command.on;
+        if (command.action === 'input') tv.on = true;
+        if (command.action === 'mute') tv.muted = command.muted;
+        if (command.action === 'volume') {
+          tv.volume = Math.min(100, Math.max(0, (tv.volume ?? 0) + (command.direction === 'up' ? 1 : -1)));
+        }
+        return true;
+      }
+      // Not performAction: marking the whole screen busy would block repeated volume presses.
+      try {
+        await new RoomAgentClient(getConfig()).sendTvCommand(id, command);
+        setLastError(null);
+        return true;
+      } catch (err) {
+        setLastError(err instanceof Error ? err.message : String(err));
+        return false;
+      }
+    },
+    [getConfig]
+  );
+
   const lockPC = useCallback(async () => {
     if (settingsRef.current.isDemoMode) {
       setHealth((prev) => (prev ? { ...prev, locked: true } : prev));
@@ -1731,6 +1776,8 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     setConsoleEnvironmentMode,
     setOsdMode,
     lockPC,
+    fetchTvState,
+    sendTvCommand,
     setGameFrozen,
     sleepPC,
     shutdownPC,

@@ -25,6 +25,7 @@ namespace RoomAgent
         private readonly RoomController _controller;
         private readonly ILogger _logger;
         private readonly ISystemMonitor _systemMonitor;
+        private readonly TvService _tvService;
         private readonly UpdateService _updateService;
         private readonly AuthService _auth = new AuthService();
         private readonly WindowsUpdateService _windowsUpdate;
@@ -55,6 +56,8 @@ namespace RoomAgent
             _logger = logger;
             Broadcast = new WpfBroadcastPresenter(logger);
             _systemMonitor = systemMonitor;
+            // Shared with profile switching, so a manual power off stops a wake in progress.
+            _tvService = controller?.Tv as TvService ?? new TvService(config, logger);
             _updateService = updateService;
             if (_controller != null)
             {
@@ -178,6 +181,88 @@ namespace RoomAgent
                 {
                     _logger.Error("AcceptLoop error", ex);
                 }
+            }
+        }
+
+        // GET /api/tvs/{id}, and POST /api/tvs/{id}/power|volume|mute|input.
+        private async Task HandleTvRequestAsync(HttpListenerRequest req, HttpListenerResponse res, string method, string path)
+        {
+            string[] parts = path.Substring("/api/tvs/".Length).Split('/');
+            string tvId = parts[0];
+            string action = parts.Length == 2 ? parts[1] : "";
+            if (_config.GetTv(tvId) == null || parts.Length > 2)
+            {
+                WriteJson(res, 404, "{\"error\":\"tv_not_found\"}");
+                return;
+            }
+
+            try
+            {
+                if (method == "GET" && action == "")
+                {
+                    TvState state = await _tvService.GetStateAsync(tvId).ConfigureAwait(false);
+                    WriteJson(res, 200, JsonSerializer.Serialize(new Dictionary<string, object>
+                    {
+                        { "on", state.On },
+                        { "volume", state.Volume },
+                        { "muted", state.Muted }
+                    }, JsonOptions));
+                    return;
+                }
+
+                if (method != "POST")
+                {
+                    WriteJson(res, 404, "{\"error\":\"not_found\"}");
+                    return;
+                }
+
+                Dictionary<string, object> body = ReadJsonBody(req);
+                string value = GetString(body, action == "power" ? "on" : action == "mute" ? "muted" : "direction") ?? "";
+                bool flag;
+                bool isFlag = bool.TryParse(value, out flag);
+
+                if (action == "power" && isFlag)
+                {
+                    // Waking takes a while, so answer at once; the client reads the state later.
+                    if (flag)
+                    {
+                        _ = _tvService.PowerOnAsync(tvId).ContinueWith(
+                            t => _logger.Warn("TV " + tvId + " did not turn on: " + t.Exception.GetBaseException().Message),
+                            TaskContinuationOptions.OnlyOnFaulted);
+                    }
+                    else
+                    {
+                        await _tvService.PowerOffAsync(tvId).ConfigureAwait(false);
+                    }
+                }
+                else if (action == "input")
+                {
+                    // Turns the TV on first if need be.
+                    _ = _tvService.ActivateAsync(tvId).ContinueWith(
+                        t => _logger.Warn("TV " + tvId + " did not switch input: " + t.Exception.GetBaseException().Message),
+                        TaskContinuationOptions.OnlyOnFaulted);
+                }
+                else if (action == "volume" && (value == "up" || value == "down"))
+                {
+                    await _tvService.StepVolumeAsync(tvId, value == "up").ConfigureAwait(false);
+                }
+                else if (action == "mute" && isFlag)
+                {
+                    await _tvService.SetMuteAsync(tvId, flag).ConfigureAwait(false);
+                }
+                else
+                {
+                    WriteJson(res, 400, "{\"error\":\"invalid_tv_command\"}");
+                    return;
+                }
+                WriteJson(res, 200, "{\"status\":\"ok\"}");
+            }
+            catch (Exception ex) when (ex is TvUnreachableException || ex is InvalidOperationException)
+            {
+                WriteJson(res, 502, JsonSerializer.Serialize(new Dictionary<string, object>
+                {
+                    { "error", ex.Message }
+                }, JsonOptions));
             }
         }
 
@@ -552,6 +637,7 @@ namespace RoomAgent
                         { "windowsUpdateSupported", true },
                         { "broadcastSupported", true },
                         { "gameFreezeSupported", true },
+                        { "tvs", _config.Tvs.ConvertAll(tv => new Dictionary<string, object> { { "id", tv.Id }, { "name", tv.Name } }) },
                         { "officeAvailable", officeAvail },
                         { "livingRoomAvailable", livingAvail },
                         { "audioDevice", audioDevice ?? "" },
@@ -607,6 +693,12 @@ namespace RoomAgent
                     }
                     string body = JsonSerializer.Serialize(healthPayload, JsonOptions);
                     WriteJson(res, 200, body);
+                    return;
+                }
+
+                if (path.StartsWith("/api/tvs/", StringComparison.Ordinal))
+                {
+                    await HandleTvRequestAsync(req, res, method, path).ConfigureAwait(false);
                     return;
                 }
 

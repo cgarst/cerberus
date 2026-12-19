@@ -301,6 +301,7 @@ export function buildDemoHealth(params: {
     locked: false,
     windowsUpdateSupported: true,
     broadcastSupported: true,
+    tvs: [{ id: 'living-room-tv', name: 'Living Room TV' }],
     gameFreezeSupported: true,
     frozenGame: gameFrozen && activeGame ? { name: activeGame } : null,
     audioDevice: streamingActive

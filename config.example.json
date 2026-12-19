@@ -50,8 +50,23 @@
           "launch": [
             "steam://open/bigpicture"
           ]
+        },
+        "tv": {
+          "device": "living-room-tv",
+          "powerOffOnExit": true
         }
       }
+    }
+  ],
+  "Tvs": [
+    {
+      "Id": "living-room-tv",
+      "Name": "Living Room TV",
+      "Type": "lg",
+      "Host": "192.168.1.50",
+      "MacAddress": "AA:BB:CC:DD:EE:FF",
+      "ClientKey": "",
+      "Input": "HDMI_3"
     }
   ],
   "ControllerTriggerProfileId": "disabled",

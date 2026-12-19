@@ -34,6 +34,7 @@ import { ServerUpdateBanner } from '../src/components/ServerUpdateBanner';
 import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
+import { TvSection } from '../src/components/TvSection';
 import { WindowsPanel } from '../src/components/WindowsPanel';
 import { hasMultiplePCs } from '../src/state/storage';
 import { usePCRemote } from '../src/state/usePCRemote';
@@ -897,6 +898,8 @@ function OnlineSection({
     </View>
   ) : null;
 
+  const tvSection = <TvSection tvs={vm.health?.tvs} />;
+
   if (!isWide) {
     return (
       <View style={styles.onlineColumn}>
@@ -918,6 +921,7 @@ function OnlineSection({
         ) : null}
         {desktopSection}
         {desktopTilesSection}
+        {tvSection}
         {osdSection}
         {toolsRow}
         <PowerSection
@@ -952,6 +956,7 @@ function OnlineSection({
         <View style={styles.onlineGrid}>
           <View style={[styles.onlineColumn, styles.tabletLeftCol]}>
             {desktopSection}
+            {tvSection}
             {osdSection}
             {signedOut ? null : <WindowsPanel inline />}
             {toolsRow}
@@ -1002,6 +1007,7 @@ function OnlineSection({
       <View style={styles.onlineGrid}>
         <View style={[styles.onlineColumn, { width: leftWidth }]}>
           {desktopSection}
+          {tvSection}
           {osdSection}
           {signedOut ? null : <WindowsPanel inline />}
           {toolsRow}

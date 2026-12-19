@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <Compile Include="RoomControllerTests.cs" />
+    <Compile Include="TvTests.cs" />
     <ProjectReference Include="..\CerberusService\CerberusService.csproj" />
   </ItemGroup>
 </Project>

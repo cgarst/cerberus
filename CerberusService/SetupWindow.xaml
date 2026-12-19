@@ -126,6 +126,8 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Profile Name" VerticalAlignment="Center" Margin="0,6,12,6" />
@@ -211,7 +213,63 @@
                                           Checked="LaunchAppCloseWindowChk_Changed"
                                           Unchecked="LaunchAppCloseWindowChk_Changed" />
                             </Grid>
+
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="TV" VerticalAlignment="Center" Margin="0,6,12,6" />
+                            <ComboBox x:Name="ProfileTvCombo" Grid.Row="9" Grid.Column="1" Margin="0,4" SelectionChanged="ProfileTvCombo_SelectionChanged" />
+                            <CheckBox x:Name="ProfileTvOffChk"
+                                      Grid.Row="10"
+                                      Grid.Column="1"
+                                      Content="Turn the TV off when leaving this profile"
+                                      Margin="0,2,0,4"
+                                      Checked="ProfileTvOffChk_Changed"
+                                      Unchecked="ProfileTvOffChk_Changed" />
                         </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <!-- TVs Tab -->
+            <TabItem Header="TVs">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260" MinWidth="220" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ListBox x:Name="TvsList" Grid.Row="0" Margin="0,0,0,10" SelectionChanged="TvsList_SelectionChanged" />
+                        <WrapPanel Grid.Row="1">
+                            <Button Content="+ Add LG TV" Padding="12,5" Margin="0,0,6,6" Click="AddTvBtn_Click" />
+                            <Button x:Name="DeleteTvBtn" Content="Delete" Padding="12,5" Margin="0,0,0,6" Click="DeleteTvBtn_Click" />
+                        </WrapPanel>
+                    </Grid>
+
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+                        <StackPanel x:Name="TvEditor">
+                            <TextBlock Text="Name" Margin="0,4,0,2" />
+                            <TextBox x:Name="TvNameBox" TextChanged="TvField_Changed" />
+                            <TextBlock Text="IP Address" Margin="0,8,0,2" />
+                            <TextBox x:Name="TvHostBox" TextChanged="TvField_Changed" />
+                            <TextBlock Text="Give the TV a fixed address in your router so it does not change." Opacity="0.72" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <TextBlock Text="MAC Address" Margin="0,8,0,2" />
+                            <TextBox x:Name="TvMacBox" TextChanged="TvField_Changed" />
+                            <TextBlock Text="Used to wake the TV. Pairing fills this in." Opacity="0.72" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <TextBlock Text="This PC's HDMI Input" Margin="0,8,0,2" />
+                            <ComboBox x:Name="TvInputCombo" SelectionChanged="TvInputCombo_SelectionChanged" />
+
+                            <TextBlock x:Name="TvPairStatusText" Margin="0,12,0,4" TextWrapping="Wrap" />
+                            <WrapPanel>
+                                <Button x:Name="PairTvBtn" Content="Pair" Padding="16,5" Margin="0,0,6,6" Click="PairTvBtn_Click" />
+                                <Button x:Name="TestTvOnBtn" Content="Turn On &amp; Switch Input" Padding="12,5" Margin="0,0,6,6" Click="TestTvOnBtn_Click" />
+                                <Button x:Name="TestTvOffBtn" Content="Turn Off" Padding="12,5" Margin="0,0,0,6" Click="TestTvOffBtn_Click" />
+                            </WrapPanel>
+                            <TextBlock Text="On the TV, turn on the setting that lets it be powered on over the network: General &gt; Devices &gt; External Devices &gt; TV On With Mobile (names vary by model). Pair while the TV is on, then save." Opacity="0.72" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
                     </ScrollViewer>
                 </Grid>
             </TabItem>

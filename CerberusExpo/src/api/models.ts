@@ -81,12 +81,30 @@ export interface HealthResponse {
   frozenGame?: { name: string; heroUrl?: string | null } | null;
   windowsUpdateSupported?: boolean | null;
   broadcastSupported?: boolean | null;
+  tvs?: TvSummary[] | null;
   audioDevice?: string | null;
   consoleEnvironmentMode?: string | null;
   wolMac?: string | null;
   wolBroadcastIp?: string | null;
   metrics?: SystemMetrics | null;
 }
+
+export interface TvSummary {
+  id: string;
+  name: string;
+}
+
+export interface TvState {
+  on: boolean;
+  volume?: number | null;
+  muted?: boolean | null;
+}
+
+export type TvCommand =
+  | { action: 'power'; on: boolean }
+  | { action: 'mute'; muted: boolean }
+  | { action: 'volume'; direction: 'up' | 'down' }
+  | { action: 'input' };
 
 export interface WindowsUpdateStatus {
   state: 'idle' | 'checking' | 'downloading' | 'installing';

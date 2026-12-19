@@ -147,6 +147,7 @@ namespace RoomAgent
                 _displays = NativeInterop.GetAllDisplayInfos();
                 _audioDevices = NativeInterop.GetAudioPlaybackDevices();
                 RenderGlobalSettings();
+                RenderTvList(TvsList.SelectedIndex);
                 RenderProfilesList(FindProfileIndex(preferredProfileId, fallbackIndex));
                 SetStatus("Loaded local devices and configuration.", false);
             }
@@ -524,6 +525,8 @@ namespace RoomAgent
                 ProfileRefreshCombo.IsEnabled = hasProfile;
                 ProfileHdrCombo.IsEnabled = hasProfile;
                 ProfileConsoleEnvironmentCombo.IsEnabled = hasProfile;
+                ProfileTvCombo.IsEnabled = hasProfile;
+                ProfileTvOffChk.IsEnabled = false;
                 ProfileCloseAppsList.IsEnabled = hasProfile;
                 AddCloseAppBtn.IsEnabled = hasProfile;
                 ProfileLaunchAppsList.IsEnabled = hasProfile;
@@ -553,6 +556,8 @@ namespace RoomAgent
                 string hdrVal = p.Hdr == null ? "null" : (p.Hdr.Value ? "true" : "false");
                 SelectComboValue(ProfileHdrCombo, hdrVal);
                 SelectComboValue(ProfileConsoleEnvironmentCombo, string.IsNullOrEmpty(p.ConsoleEnvironmentMode) ? "off" : p.ConsoleEnvironmentMode);
+
+                RenderProfileTv(p);
 
                 PopulateStringListBox(ProfileCloseAppsList, p.CloseApps);
                 RemoveCloseAppBtn.IsEnabled = ProfileCloseAppsList.SelectedItems.Count > 0;

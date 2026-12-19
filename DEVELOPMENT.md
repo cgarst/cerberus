@@ -6,7 +6,7 @@ This guide covers building Cerberus from source, running tests, exporting the we
 
 - `CerberusService/`: .NET 10 Windows tray service, HTTP server, native display and audio interop, telemetry, and WPF `SetupWindow`
 - `CerberusExpo/`: Expo / React Native mobile, tablet, and web UI (exported to `CerberusService/WebUI/`)
-- `CerberusService.Tests/`: unit tests (`RoomControllerTests`) and console environment integration tests
+- `CerberusService.Tests/`: unit tests (`RoomControllerTests`, `TvTests`) and console environment integration tests
 - `installer/`: Inno Setup script for `CerberusServiceSetup.exe`
 - `scripts/`: build scripts, dev installer, web export, RTSS OpenGL test window, and screenshot generator
 
@@ -72,7 +72,7 @@ python scripts/generate_screenshots.py --only phone tablet streaming config
 
 ## Configuration and internal HTTP API
 
-Cerberus stores runtime settings in `config.json`, created on first run with a single profile matching the current primary display and default audio device. [config.example.json](config.example.json) shows a fuller two-profile setup. Key options include `Port` (`8090`), `BearerToken`, `Profiles` (`Id`, `Name`, `IsDefault`, `Monitor`, `Audio`, `Width`, `Height`, `RefreshRate`, `Hdr`, `ConsoleEnvironmentMode`, `CloseApps`, `Integrations`), `ControllerTriggerProfileId`, `WakeGuardSeconds` (`15`), `IdleRevertMinutes` (`45`), `IdleSleepAfterRevert` (`false`), and `StreamingVirtualDisplayPatterns`.
+Cerberus stores runtime settings in `config.json`, created on first run with a single profile matching the current primary display and default audio device. [config.example.json](config.example.json) shows a fuller two-profile setup. Key options include `Port` (`8090`), `BearerToken`, `Profiles` (`Id`, `Name`, `IsDefault`, `Monitor`, `Audio`, `Width`, `Height`, `RefreshRate`, `Hdr`, `ConsoleEnvironmentMode`, `CloseApps`, `Integrations`), `ControllerTriggerProfileId`, `WakeGuardSeconds` (`15`), `IdleRevertMinutes` (`45`), `IdleSleepAfterRevert` (`false`), and `StreamingVirtualDisplayPatterns`, and `Tvs` (`Id`, `Name`, `Type` (`lg`), `Host`, `MacAddress` (comma separated), `ClientKey` (set by pairing), `Input`). A profile uses a TV through `Integrations.tv` (`device`: the TV's `Id`, `powerOffOnExit`).
 
 Until a password is set on the PC, every `/api` request except `GET /auth/status` answers `403 password_not_set`. After that, requests require `Authorization: Bearer <token>`, with the token from `POST /auth/login`:
 
@@ -83,6 +83,8 @@ Until a password is set on the PC, every `/api` request except `GET /auth/status
 | `GET /profiles` | Configured profiles, availability, and active/default profile IDs |
 | `POST /profiles/{id}/activate` | Activate any profile by ID (optional `consoleEnvironmentMode`) |
 | `GET /config` / `POST /config` | Read or update and save `config.json` live |
+| `GET /tvs/{id}` | TV state: `on`, `volume`, `muted` (configured TVs are listed in `GET /health`) |
+| `POST /tvs/{id}/power` / `volume` / `mute` / `input` | `{"on":bool}`, `{"direction":"up"\|"down"}`, `{"muted":bool}`, or no body to turn on and select the PC's input. Power-on and input answer before the TV has finished |
 | `GET /health` | Status, active mode/profile, streaming state, idle seconds, and live telemetry |
 | `POST /mode/living-room` / `POST /mode/office` | Switch to Living Room or Office/Default mode |
 | `POST /console-environment` | Switch `ConsoleEnvironmentMode` in the current room and persist to config |

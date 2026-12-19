@@ -344,6 +344,14 @@ namespace RoomAgent.Tests
             Run("FrozenGameResumesBeforeRoomAndPowerChanges", TestFrozenGameResumesBeforeRoomAndPowerChanges);
             Run("GameFreezerSuspendsAndRecoversProcess", TestGameFreezerSuspendsAndRecoversProcess);
 
+            Run("ProfileSwitchDrivesTv", TvTests.ProfileSwitchDrivesTv);
+            Run("SleepTurnsTvOff", TvTests.SleepTurnsTvOff);
+            Run("TvWakesBeforeItsDisplayAppears", TvTests.TvWakesBeforeItsDisplayAppears);
+            Run("TvSettingsSurviveOlderConfig", TvTests.TvSettingsSurviveOlderConfig);
+            Run("LgDriverSpeaksSsap", () => TvTests.LgDriverSpeaksSsap(FreePort()));
+            Run("UnreachableTvReadsAsOff", () => TvTests.UnreachableTvReadsAsOff(FreePort()));
+            Run("WakePacketRepeatsTheAddress", TvTests.WakePacketRepeatsTheAddress);
+
             Console.WriteLine(string.Format("Tests complete: {0} passed, {1} failed", _passed, _failed));
             return _failed == 0 ? 0 : 1;
         }

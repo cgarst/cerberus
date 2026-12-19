@@ -36,6 +36,8 @@ namespace RoomAgent
 
         public int PendingSwitchPollIntervalMs { get; set; } = 1500;
 
+        public ITvAutomation Tv { get; set; }
+
         public RoomController(AgentConfig config, ISystemActions actions, IIdleMonitor idleMonitor, ILogger logger)
             : this(config, actions, idleMonitor, null, null, logger)
         {
@@ -55,6 +57,7 @@ namespace RoomAgent
             _integrationManager = integrationManager ?? IntegrationManager.CreateDefault();
             _logger = logger;
             _config.ApplyDefaultsAndNormalize();
+            Tv = new TvService(_config, logger);
             EnvironmentConfig defaultProfile = _config.GetDefaultProfile();
             _activeProfileId = defaultProfile != null ? defaultProfile.Id : "office";
         }
@@ -528,6 +531,12 @@ namespace RoomAgent
                 string targetConsoleMode = ResolveTargetConsoleEnvironmentMode(targetProfile.Id, consoleEnvironmentModeOverride);
                 EnvironmentConfig previousProfile = _config.GetProfile(_activeProfileId) ?? _config.GetDefaultProfile();
 
+                // Before the monitor check: a TV that is off may not show up as a display.
+                if (!isPendingRetry && allowPendingWait)
+                {
+                    WakeProfileTv(targetProfile);
+                }
+
                 if (!isPendingRetry && string.Equals(_activeProfileId, targetProfile.Id, StringComparison.OrdinalIgnoreCase))
                 {
                     if (!string.IsNullOrWhiteSpace(consoleEnvironmentModeOverride) &&
@@ -579,6 +588,7 @@ namespace RoomAgent
                         _activeProfileId = targetProfile.Id;
                         TryFallbackToVirtualDisplay(targetProfile);
                         ArmPendingSwitch(targetProfile, targetConsoleMode, "waiting-for-display", fromApi);
+                        await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
                         _idleMonitor.Reset();
                         return;
                     }
@@ -629,6 +639,7 @@ namespace RoomAgent
                         }
                         _activeProfileId = targetProfile.Id;
                         ArmPendingSwitch(targetProfile, targetConsoleMode, "waiting-for-display-ready", fromApi);
+                        await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
                         _idleMonitor.Reset();
                         return;
                     }
@@ -662,12 +673,63 @@ namespace RoomAgent
                 }
 
                 _activeProfileId = targetProfile.Id;
+                await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
                 _idleMonitor.Reset();
                 _logger.Info("Switched to " + targetProfile.Name + " profile.");
             }
             finally
             {
                 _gate.Release();
+            }
+        }
+
+        // The TV a profile uses, or "" for none.
+        private string ProfileTvId(EnvironmentConfig profile)
+        {
+            string id = IntegrationConfigHelper.GetProfileString(profile, "tv", "device", "");
+            return _config.GetTv(id) != null ? id : "";
+        }
+
+        private void WakeProfileTv(EnvironmentConfig profile)
+        {
+            string tvId = ProfileTvId(profile);
+            if (tvId.Length > 0)
+            {
+                // Not awaited: a TV takes many seconds to start.
+                _ = RunTvAsync(() => Tv.ActivateAsync(tvId), tvId);
+            }
+        }
+
+        // A profile left behind while waiting for its display is not left again on the retry,
+        // so this runs on the first attempt, when previous and target still differ.
+        private async Task TurnOffLeftTvAsync(EnvironmentConfig previous, EnvironmentConfig target, bool pcStaysAwake)
+        {
+            string tvId = ProfileTvId(previous);
+            if (tvId.Length == 0 ||
+                string.Equals(tvId, ProfileTvId(target), StringComparison.OrdinalIgnoreCase) ||
+                !IntegrationConfigHelper.GetProfileBool(previous, "tv", "powerOffOnExit", false))
+            {
+                return;
+            }
+
+            Task off = RunTvAsync(() => Tv.PowerOffAsync(tvId), tvId);
+            if (!pcStaysAwake)
+            {
+                // Give the command a chance to leave before the PC sleeps or shuts down.
+                await Task.WhenAny(off, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
+            }
+        }
+
+        private async Task RunTvAsync(Func<Task> action, string tvId)
+        {
+            try
+            {
+                // Off the caller's thread: waking sends on every network adapter.
+                await Task.Run(action).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("TV " + tvId + " did not respond: " + ex.Message);
             }
         }
 

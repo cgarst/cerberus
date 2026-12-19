@@ -55,6 +55,18 @@ Three modes are provided to provide a more console-like environment to run befor
 
 ---
 
+## TV control (LG)
+
+Cerberus can power an LG webOS TV on and off, change its volume, and switch it to the input your PC is plugged into. It wakes the TV with Wake-on-LAN and controls it over your local network.
+
+1. On the TV, allow it to be turned on over the network (usually **General → Devices → External Devices → TV On With Mobile**), and give it a fixed IP address in your router.
+2. With the TV on, open **Setup → TVs**, add the TV, enter its IP address, select **Pair**, and accept the prompt on the TV. Choose your PC's HDMI input, then **Save Config**.
+3. Optionally, choose the TV on a room profile. Activating that profile turns the TV on and selects your PC's input. Turn on **Turn the TV off when leaving this profile** to have it switch off again, including when the PC sleeps or shuts down from that profile.
+
+The web and mobile UI also show a TV card with power, input, volume and mute buttons. These go through the PC, so they work only while it is awake. When the TV's audio goes to a soundbar, volume steps up and down through the soundbar.
+
+---
+
 ## Game streaming interoperability
 
 Cerberus works alongside Sunshine and Apollo so local room switching and remote game streaming stay out of each other's way. When a stream starts, Cerberus detects it automatically and pauses idle timers, wake guards, and Xbox controller triggers so your session isn't interrupted.
