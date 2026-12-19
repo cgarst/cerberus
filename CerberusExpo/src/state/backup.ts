@@ -1,7 +1,9 @@
 import {
   createServer,
   isBroadcastSeconds,
+  LaunchScreen,
   LoadedSettings,
+  parseLaunchScreen,
   parseServer,
   ServerProfile,
 } from './storage';
@@ -16,6 +18,8 @@ export interface ConfigBackup {
   keepDisplayOn: boolean;
   /** Absent in backups made before broadcasts. */
   broadcastSeconds?: number;
+  /** Absent in backups made before the setting. */
+  launchScreen?: LaunchScreen;
 }
 
 /**
@@ -29,6 +33,7 @@ export function serializeBackup(settings: LoadedSettings): string {
       version: BACKUP_VERSION,
       keepDisplayOn: settings.keepDisplayOn,
       broadcastSeconds: settings.broadcastSeconds,
+      launchScreen: settings.launchScreen,
       activeServer: Math.max(
         0,
         settings.servers.findIndex((s) => s.id === settings.activeServerId)
@@ -85,6 +90,10 @@ export function parseBackup(json: string): ConfigBackup {
     broadcastSeconds: isBroadcastSeconds(data.broadcastSeconds)
       ? data.broadcastSeconds
       : undefined,
+    launchScreen:
+      data.launchScreen === undefined
+        ? undefined
+        : parseLaunchScreen(data.launchScreen),
   };
 }
 

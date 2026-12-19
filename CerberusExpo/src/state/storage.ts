@@ -7,6 +7,7 @@ const DEMO_MODE_KEY = 'demo_mode';
 const KEEP_DISPLAY_ON_KEY = 'keep_display_on';
 const BROADCAST_SECONDS_KEY = 'broadcast_seconds';
 const DEFAULT_BROADCAST_SECONDS = 10;
+const LAUNCH_SCREEN_KEY = 'launch_screen';
 
 /** Single-server keys written by earlier versions, migrated on first load. */
 const LEGACY_KEYS = {
@@ -17,6 +18,9 @@ const LEGACY_KEYS = {
   bearerToken: 'bearer_token',
   wakeTimeoutSeconds: 'wake_timeout_seconds',
 } as const;
+
+/** What the app shows when it starts, if there are several PCs. */
+export type LaunchScreen = 'last-pc' | 'manage-pcs';
 
 export interface ServerProfile extends PCConnectionConfig {
   id: string;
@@ -36,6 +40,7 @@ export interface PersistedSettings extends PCConnectionConfig {
   keepDisplayOn: boolean;
   /** How long a broadcast stays on screen. */
   broadcastSeconds: number;
+  launchScreen: LaunchScreen;
 }
 
 export interface LoadedSettings extends ServerStore {
@@ -43,10 +48,16 @@ export interface LoadedSettings extends ServerStore {
   keepDisplayOn: boolean;
   /** How long a broadcast stays on screen. */
   broadcastSeconds: number;
+  launchScreen: LaunchScreen;
 }
 
 export function getServerLabel(server: ServerProfile): string {
   return server.name.trim() || server.pcHost.trim() || 'New Server';
+}
+
+/** Managing PCs together takes at least two with an address. */
+export function hasMultiplePCs(servers: ServerProfile[]): boolean {
+  return servers.filter((s) => s.pcHost.trim()).length > 1;
 }
 
 export function isBroadcastSeconds(value: number): boolean {
@@ -56,6 +67,10 @@ export function isBroadcastSeconds(value: number): boolean {
 function parseBroadcastSeconds(raw: string | null): number {
   const value = Number(raw);
   return isBroadcastSeconds(value) ? value : DEFAULT_BROADCAST_SECONDS;
+}
+
+export function parseLaunchScreen(raw: unknown): LaunchScreen {
+  return raw === 'manage-pcs' ? 'manage-pcs' : 'last-pc';
 }
 
 export function createServer(id?: string): ServerProfile {
@@ -158,6 +173,7 @@ export function getDefaultSettings(): LoadedSettings {
     isDemoMode: isDemoQueryEnabled(),
     keepDisplayOn: false,
     broadcastSeconds: DEFAULT_BROADCAST_SECONDS,
+    launchScreen: 'last-pc',
   };
 }
 
@@ -240,11 +256,13 @@ export async function loadSettings(): Promise<LoadedSettings> {
       savedDemo,
       savedKeepDisplayOn,
       savedBroadcastSeconds,
+      savedLaunchScreen,
     ] = await Promise.all([
       AsyncStorage.getItem(SERVERS_KEY),
       AsyncStorage.getItem(DEMO_MODE_KEY),
       AsyncStorage.getItem(KEEP_DISPLAY_ON_KEY),
       AsyncStorage.getItem(BROADCAST_SECONDS_KEY),
+      AsyncStorage.getItem(LAUNCH_SCREEN_KEY),
     ]);
     const store =
       (savedServers ? parseServerStore(savedServers) : null) ??
@@ -255,6 +273,7 @@ export async function loadSettings(): Promise<LoadedSettings> {
       isDemoMode: isDemoQueryEnabled() || savedDemo === 'true',
       keepDisplayOn: savedKeepDisplayOn === 'true',
       broadcastSeconds: parseBroadcastSeconds(savedBroadcastSeconds),
+      launchScreen: parseLaunchScreen(savedLaunchScreen),
     };
   } catch {
     return getDefaultSettings();
@@ -286,6 +305,14 @@ export async function saveKeepDisplayOn(value: boolean): Promise<void> {
 export async function saveBroadcastSeconds(value: number): Promise<void> {
   try {
     await AsyncStorage.setItem(BROADCAST_SECONDS_KEY, String(value));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+export async function saveLaunchScreen(value: LaunchScreen): Promise<void> {
+  try {
+    await AsyncStorage.setItem(LAUNCH_SCREEN_KEY, value);
   } catch {
     // Ignore storage write errors
   }

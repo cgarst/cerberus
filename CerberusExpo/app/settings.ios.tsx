@@ -4,6 +4,7 @@ import {
   Form,
   Host,
   LabeledContent,
+  Picker,
   Section,
   Text,
   TextField,
@@ -15,10 +16,17 @@ import {
   foregroundStyle,
   keyboardType,
   multilineTextAlignment,
+  pickerStyle,
+  tag,
   textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import { Stack, useRouter } from 'expo-router';
-import { getServerLabel, isBroadcastSeconds } from '../src/state/storage';
+import {
+  getServerLabel,
+  hasMultiplePCs,
+  isBroadcastSeconds,
+  LaunchScreen,
+} from '../src/state/storage';
 import { useConfigBackup } from '../src/state/useConfigBackup';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { usePCRemote } from '../src/state/usePCRemote';
@@ -284,6 +292,23 @@ function SettingsForm() {
                   void vm.wakeOnly();
                 }}
               />
+            </Section>
+          ) : null}
+
+          {hasMultiplePCs(vm.servers) ? (
+            <Section title="Startup">
+              <Picker<LaunchScreen>
+                label="Open To"
+                selection={vm.launchScreen}
+                onSelectionChange={(val) => {
+                  triggerHaptic('light');
+                  vm.updateSetting('launchScreen', val);
+                }}
+                modifiers={[pickerStyle('menu')]}
+              >
+                <Text modifiers={[tag('last-pc')]}>Last Connected PC</Text>
+                <Text modifiers={[tag('manage-pcs')]}>Manage PCs</Text>
+              </Picker>
             </Section>
           ) : null}
 

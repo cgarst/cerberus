@@ -18,7 +18,11 @@ import { clickable, fillMaxSize, fillMaxWidth, paddingAll } from '@expo/ui/jetpa
 import { useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable } from '../src/components/SteamSurface';
-import { getServerLabel, isBroadcastSeconds } from '../src/state/storage';
+import {
+  getServerLabel,
+  hasMultiplePCs,
+  isBroadcastSeconds,
+} from '../src/state/storage';
 import { useConfigBackup } from '../src/state/useConfigBackup';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { usePCRemote } from '../src/state/usePCRemote';
@@ -352,6 +356,43 @@ function SettingsForm() {
                 >
                   <Text>Send Wake-on-LAN Packet</Text>
                 </Button>
+              </Column>
+            </Card>
+          </>
+        ) : null}
+
+        {hasMultiplePCs(vm.servers) ? (
+          <>
+            <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
+              OPEN APP TO
+            </Text>
+            <Card modifiers={[fillMaxWidth()]}>
+              <Column modifiers={[fillMaxWidth()]}>
+                {(
+                  [
+                    ['last-pc', 'Last Connected PC'],
+                    ['manage-pcs', 'Manage PCs'],
+                  ] as const
+                ).map(([value, label]) => {
+                  const select = () => {
+                    if (vm.launchScreen === value) return;
+                    triggerHaptic('light');
+                    vm.updateSetting('launchScreen', value);
+                  };
+                  return (
+                    <ListItem key={value} modifiers={[clickable(select)]}>
+                      <ListItem.LeadingContent>
+                        <RadioButton
+                          selected={vm.launchScreen === value}
+                          onClick={select}
+                        />
+                      </ListItem.LeadingContent>
+                      <ListItem.HeadlineContent>
+                        <Text>{label}</Text>
+                      </ListItem.HeadlineContent>
+                    </ListItem>
+                  );
+                })}
               </Column>
             </Card>
           </>

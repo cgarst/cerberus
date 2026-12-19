@@ -34,16 +34,17 @@ function ServerPrompt() {
   const [attemptedUnreachable, setAttemptedUnreachable] = useState(false);
   const [password, setPassword] = useState('');
 
-  const isSettingsRoute = pathname === '/settings';
-  const [modalReady, setModalReady] = useState(!isSettingsRoute);
+  // Manage PCs shows each PC's sign-in state itself.
+  const isHiddenRoute = pathname === '/settings' || pathname === '/group';
+  const [modalReady, setModalReady] = useState(!isHiddenRoute);
 
   useEffect(() => {
     const timer = setTimeout(
-      () => setModalReady(!isSettingsRoute),
-      isSettingsRoute ? 0 : 180
+      () => setModalReady(!isHiddenRoute),
+      isHiddenRoute ? 0 : 180
     );
     return () => clearTimeout(timer);
-  }, [isSettingsRoute]);
+  }, [isHiddenRoute]);
 
   const showHostStep = vm.needsHostSetup;
   const showAuthStep = !vm.needsHostSetup && vm.authRequired;
@@ -51,7 +52,7 @@ function ServerPrompt() {
   const visible =
     !vm.isDemoMode &&
     (showHostStep || showAuthStep || showPasswordNotSet) &&
-    !isSettingsRoute &&
+    !isHiddenRoute &&
     modalReady;
 
   const parsedPort = Number(portInput);

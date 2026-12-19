@@ -1,4 +1,10 @@
-import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -29,6 +35,7 @@ import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
 import { WindowsPanel } from '../src/components/WindowsPanel';
+import { hasMultiplePCs } from '../src/state/storage';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
@@ -48,7 +55,16 @@ export default function HomeScreen() {
   const canManagePCs =
     Platform.OS !== 'web' &&
     !vm.isDemoMode &&
-    vm.servers.filter((s) => s.pcHost.trim()).length > 1;
+    hasMultiplePCs(vm.servers);
+
+  // Decided once, when the saved settings arrive, so that adding a second PC
+  // or changing the setting doesn't navigate anywhere.
+  const launchHandled = useRef(false);
+  useEffect(() => {
+    if (!vm.settingsLoaded || launchHandled.current) return;
+    launchHandled.current = true;
+    if (canManagePCs && vm.launchScreen === 'manage-pcs') router.push('/group');
+  }, [canManagePCs, router, vm.launchScreen, vm.settingsLoaded]);
 
   // A frozen game stays on the banner, though it no longer renders any frames.
   const frozenGame = vm.pcOnline ? vm.health?.frozenGame : null;
