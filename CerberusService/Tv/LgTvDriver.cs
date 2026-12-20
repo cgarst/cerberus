@@ -17,6 +17,28 @@ namespace RoomAgent
         public TimeSpan PowerOnTimeout { get; set; } = TimeSpan.FromSeconds(45);
         public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(2);
         public Action<string> SendWake { get; set; } = WakeOnLanSender.Send;
+        // How long the connection for remote buttons is kept after the last press.
+        public TimeSpan RemoteIdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
+        // Remote button names in the API, and what webOS calls them.
+        private static readonly Dictionary<string, string> Buttons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "up", "UP" }, { "down", "DOWN" }, { "left", "LEFT" }, { "right", "RIGHT" },
+            { "ok", "ENTER" }, { "back", "BACK" }, { "home", "HOME" }, { "exit", "EXIT" },
+            { "settings", "MENU" }, { "info", "INFO" },
+            { "channelup", "CHANNELUP" }, { "channeldown", "CHANNELDOWN" },
+            { "play", "PLAY" }, { "pause", "PAUSE" }, { "stop", "STOP" },
+            { "rewind", "REWIND" }, { "fastforward", "FASTFORWARD" },
+            { "0", "0" }, { "1", "1" }, { "2", "2" }, { "3", "3" }, { "4", "4" },
+            { "5", "5" }, { "6", "6" }, { "7", "7" }, { "8", "8" }, { "9", "9" }
+        };
+
+        private readonly Dictionary<string, Remote> _remotes = new Dictionary<string, Remote>();
+
+        public static bool IsButton(string button)
+        {
+            return button != null && Buttons.ContainsKey(button);
+        }
 
         public async Task<TvState> GetStateAsync(DisplayConfig tv, CancellationToken token)
         {
@@ -112,6 +134,94 @@ namespace RoomAgent
             }
         }
 
+        public async Task SendButtonAsync(DisplayConfig tv, string button, CancellationToken token)
+        {
+            if (!IsButton(button)) throw new ArgumentException("Unknown remote button: " + button);
+            Remote remote;
+            string key = tv.Host + "\n" + tv.ClientKey;
+            lock (_remotes)
+            {
+                if (!_remotes.TryGetValue(key, out remote)) _remotes[key] = remote = new Remote();
+            }
+
+            // One press at a time, so they arrive in order and share the connection.
+            await remote.Gate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                byte[] message = Encoding.UTF8.GetBytes("type:button\nname:" + Buttons[button] + "\n\n");
+                for (int attempt = 0; ; attempt++)
+                {
+                    bool reused = remote.IsOpen;
+                    if (!reused) await OpenRemoteAsync(remote, tv, token).ConfigureAwait(false);
+                    try
+                    {
+                        using (CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(token))
+                        {
+                            limit.CancelAfter(ConnectTimeout);
+                            await remote.Buttons.SendAsync(new ArraySegment<byte>(message), WebSocketMessageType.Text, true, limit.Token).ConfigureAwait(false);
+                        }
+                        break;
+                    }
+                    catch (Exception ex) when (ex is WebSocketException || (ex is OperationCanceledException && !token.IsCancellationRequested))
+                    {
+                        remote.Close();
+                        // A kept connection can be stale; a new one failing is not.
+                        if (!reused || attempt > 0) throw new TvUnreachableException(ex.Message);
+                    }
+                }
+                remote.CloseAfter(RemoteIdleTimeout);
+            }
+            finally
+            {
+                remote.Gate.Release();
+            }
+        }
+
+        // Buttons go over a second socket, whose address the TV gives out.
+        private async Task OpenRemoteAsync(Remote remote, DisplayConfig tv, CancellationToken token)
+        {
+            remote.Close();
+            Session session = await ConnectAsync(tv, token, remoteControl: true).ConfigureAwait(false);
+            ClientWebSocket buttons = null;
+            try
+            {
+                JsonNode reply = await session.RequestAsync("ssap://com.webos.service.networkinput/getPointerInputSocket", null, token).ConfigureAwait(false);
+                string path = (string)reply["socketPath"];
+                if (string.IsNullOrEmpty(path)) throw new TvRequestException("The TV did not offer remote buttons.");
+                buttons = NewSocket();
+                using (CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    limit.CancelAfter(ConnectTimeout);
+                    await buttons.ConnectAsync(new Uri(path), limit.Token).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                buttons?.Dispose();
+                session.Dispose();
+                // A pairing made before the remote existed lacks the permission for it.
+                if (ex is TvRequestException && ex.Message.StartsWith("401", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(RepairForRemote);
+                }
+                if (ex is WebSocketException || (ex is OperationCanceledException && !token.IsCancellationRequested))
+                {
+                    throw new TvUnreachableException(ex.Message);
+                }
+                throw;
+            }
+            remote.Open(session, buttons);
+        }
+
+        private static ClientWebSocket NewSocket()
+        {
+            ClientWebSocket socket = new ClientWebSocket();
+            socket.Options.Proxy = null;
+            // The TV's certificate is self-signed.
+            socket.Options.RemoteCertificateValidationCallback = (sender, certificate, chain, errors) => true;
+            return socket;
+        }
+
         public async Task<TvPairing> PairAsync(DisplayConfig tv, CancellationToken token)
         {
             using (Session session = await ConnectAsync(tv, token, pairing: true).ConfigureAwait(false))
@@ -148,7 +258,7 @@ namespace RoomAgent
             return state == null || state == "Active" || state == "Screen Saver";
         }
 
-        private async Task<Session> ConnectAsync(DisplayConfig tv, CancellationToken token, bool pairing = false)
+        private async Task<Session> ConnectAsync(DisplayConfig tv, CancellationToken token, bool pairing = false, bool remoteControl = false)
         {
             string host = (tv.Host ?? "").Trim();
             if (host.Length == 0) throw new InvalidOperationException("The TV has no IP address.");
@@ -166,10 +276,7 @@ namespace RoomAgent
             string failure = "";
             foreach (string url in urls)
             {
-                ClientWebSocket socket = new ClientWebSocket();
-                socket.Options.Proxy = null;
-                // The TV's certificate is self-signed.
-                socket.Options.RemoteCertificateValidationCallback = (sender, certificate, chain, errors) => true;
+                ClientWebSocket socket = NewSocket();
                 Session session = new Session(socket);
                 try
                 {
@@ -188,8 +295,13 @@ namespace RoomAgent
 
                 try
                 {
-                    await session.RegisterAsync(pairing ? null : tv.ClientKey, token).ConfigureAwait(false);
+                    await session.RegisterAsync(pairing ? null : tv.ClientKey, pairing || remoteControl, token).ConfigureAwait(false);
                     return session;
+                }
+                catch (InvalidOperationException) when (remoteControl)
+                {
+                    session.Dispose();
+                    throw new InvalidOperationException(RepairForRemote);
                 }
                 catch
                 {
@@ -200,6 +312,54 @@ namespace RoomAgent
             throw new TvUnreachableException("Cannot reach " + host + " (" + failure + ")");
         }
 
+        private const string RepairForRemote = "Pair the TV again in Setup to use the remote buttons.";
+
+        private sealed class Remote
+        {
+            public readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
+            public ClientWebSocket Buttons { get; private set; }
+            private Session _session;
+            private Timer _idle;
+
+            public bool IsOpen => Buttons != null && Buttons.State == WebSocketState.Open;
+
+            public void Open(Session session, ClientWebSocket buttons)
+            {
+                _session = session;
+                Buttons = buttons;
+                // The TV sends nothing here; reading is how a close from its end is noticed.
+                _ = buttons.ReceiveAsync(new ArraySegment<byte>(new byte[256]), CancellationToken.None)
+                    .ContinueWith(t =>
+                    {
+                        _ = t.Exception;
+                        buttons.Abort();
+                    }, TaskScheduler.Default);
+            }
+
+            public void CloseAfter(TimeSpan idle)
+            {
+                if (_idle == null)
+                {
+                    _idle = new Timer(_ =>
+                    {
+                        // A press under way restarts the clock when it finishes.
+                        if (!Gate.Wait(0)) return;
+                        Close();
+                        Gate.Release();
+                    });
+                }
+                _idle.Change(idle, Timeout.InfiniteTimeSpan);
+            }
+
+            public void Close()
+            {
+                Buttons?.Dispose();
+                _session?.Dispose();
+                Buttons = null;
+                _session = null;
+            }
+        }
+
         private sealed class Session : IDisposable
         {
             private static readonly string[] Permissions =
@@ -207,6 +367,9 @@ namespace RoomAgent
                 "CONTROL_AUDIO", "CONTROL_INPUT_TV", "CONTROL_POWER", "CONTROL_TV_SCREEN", "LAUNCH",
                 "READ_INPUT_DEVICE_LIST", "READ_NETWORK_STATE", "READ_POWER_STATE"
             };
+            // Asked for only when pairing and by the remote, so that a TV paired before
+            // there was a remote does not prompt again for everything else.
+            private const string RemotePermission = "CONTROL_MOUSE_AND_KEYBOARD";
             private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(8);
 
             private readonly ClientWebSocket _socket;
@@ -220,10 +383,11 @@ namespace RoomAgent
             }
 
             // With no key the TV shows a prompt, so the caller's token bounds the wait.
-            public async Task RegisterAsync(string clientKey, CancellationToken token)
+            public async Task RegisterAsync(string clientKey, bool remoteControl, CancellationToken token)
             {
                 JsonArray permissions = new JsonArray();
                 foreach (string permission in Permissions) permissions.Add(permission);
+                if (remoteControl) permissions.Add(RemotePermission);
                 JsonObject payload = new JsonObject
                 {
                     ["pairingType"] = "PROMPT",

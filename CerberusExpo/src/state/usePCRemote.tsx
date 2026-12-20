@@ -53,6 +53,7 @@ import {
 } from './storage';
 import { isWakeOnLanSupported, sendWakeOnLanPacket } from '../utils/wakeOnLan';
 import { cacheGames, clearCachedGames, loadCachedGames } from './gameCache';
+import { clearCachedTvs } from './tvCache';
 import { useKeepDisplayOn } from '../utils/keepDisplayOn';
 import {
   getClientVersion,
@@ -460,6 +461,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       if (index === -1 || current.servers.length < 2) return;
       const servers = current.servers.filter((s) => s.id !== id);
       void clearCachedGames(id);
+      void clearCachedTvs(id);
       activateStore({
         ...current,
         servers,
@@ -1874,6 +1876,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(() => {
     updateSetting('bearerToken', '');
     void clearCachedGames(storeRef.current.activeServerId);
+    void clearCachedTvs(storeRef.current.activeServerId);
     setHealth(null);
     shortcutsLoadedRef.current = false;
     setShortcuts([]);

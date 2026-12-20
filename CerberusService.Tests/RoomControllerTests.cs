@@ -353,6 +353,8 @@ namespace RoomAgent.Tests
             Run("TvsMigrateToDisplays", TvTests.TvsMigrateToDisplays);
             Run("DisplayCatalogMergesDisplays", TvTests.DisplayCatalogMergesDisplays);
             Run("LgDriverSpeaksSsap", () => TvTests.LgDriverSpeaksSsap(FreePort()));
+            Run("LgDriverSendsButtons", () => TvTests.LgDriverSendsButtons(FreePort()));
+            Run("LgDriverAsksToPairAgainForButtons", () => TvTests.LgDriverAsksToPairAgainForButtons(FreePort()));
             Run("UnreachableTvReadsAsOff", () => TvTests.UnreachableTvReadsAsOff(FreePort()));
             Run("WakePacketRepeatsTheAddress", TvTests.WakePacketRepeatsTheAddress);
 

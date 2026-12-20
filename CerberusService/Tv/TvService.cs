@@ -79,6 +79,12 @@ namespace RoomAgent
             return DriverFor(tv).SetMuteAsync(tv, muted, CancellationToken.None);
         }
 
+        public Task SendButtonAsync(string tvId, string button)
+        {
+            DisplayConfig tv = Require(tvId);
+            return DriverFor(tv).SendButtonAsync(tv, button, CancellationToken.None);
+        }
+
         private async Task ChangeAsync(string tvId, string what, Func<ITvDriver, DisplayConfig, CancellationToken, Task> change)
         {
             DisplayConfig tv = Require(tvId);

@@ -60,6 +60,8 @@ namespace RoomAgent
         Task SetInputAsync(DisplayConfig tv, string input, CancellationToken token);
         Task StepVolumeAsync(DisplayConfig tv, bool up, CancellationToken token);
         Task SetMuteAsync(DisplayConfig tv, bool muted, CancellationToken token);
+        // Presses a button of the TV's remote, such as "up" or "home".
+        Task SendButtonAsync(DisplayConfig tv, string button, CancellationToken token);
         // Waits for someone to accept the prompt on the TV.
         Task<TvPairing> PairAsync(DisplayConfig tv, CancellationToken token);
     }

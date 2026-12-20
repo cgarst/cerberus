@@ -84,6 +84,8 @@ export interface HealthResponse {
   windowsUpdateSupported?: boolean | null;
   broadcastSupported?: boolean | null;
   displays?: DisplaySummary[] | null;
+  /** The PC can press TV remote buttons. Absent from older services. */
+  tvRemoteSupported?: boolean | null;
   audioDevice?: string | null;
   consoleEnvironmentMode?: string | null;
   wolMac?: string | null;
@@ -112,7 +114,28 @@ export type TvCommand =
   | { action: 'power'; on: boolean }
   | { action: 'mute'; muted: boolean }
   | { action: 'volume'; direction: 'up' | 'down' }
-  | { action: 'input' };
+  | { action: 'input' }
+  | { action: 'button'; button: TvButtonName };
+
+export type TvButtonName =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'ok'
+  | 'back'
+  | 'home'
+  | 'exit'
+  | 'settings'
+  | 'info'
+  | 'channelup'
+  | 'channeldown'
+  | 'play'
+  | 'pause'
+  | 'stop'
+  | 'rewind'
+  | 'fastforward'
+  | `${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
 
 export interface WindowsUpdateStatus {
   state: 'idle' | 'checking' | 'downloading' | 'installing';

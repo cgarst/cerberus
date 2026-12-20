@@ -25,6 +25,10 @@ namespace RoomAgent.Tests
         private readonly HttpListener _listener = new HttpListener();
         public readonly List<string> Requests = new List<string>();
         public string PowerState = "Active";
+        // False answers as a TV paired without the remote's permission.
+        public bool AllowRemote = true;
+        public int RemoteConnections;
+        private WebSocket _buttons;
         public string Host { get; }
 
         public FakeLgServer(int port)
@@ -43,12 +47,36 @@ namespace RoomAgent.Tests
                 {
                     HttpListenerContext ctx = await _listener.GetContextAsync();
                     HttpListenerWebSocketContext ws = await ctx.AcceptWebSocketAsync(null);
+                    if (ctx.Request.Url.AbsolutePath == "/buttons")
+                    {
+                        _buttons = ws.WebSocket;
+                        RemoteConnections++;
+                        _ = Task.Run(() => ServeButtonsAsync(ws.WebSocket));
+                        continue;
+                    }
                     _ = Task.Run(() => ServeAsync(ws.WebSocket));
                 }
             }
             catch (HttpListenerException) { }
             catch (ObjectDisposedException) { }
         }
+
+        private async Task ServeButtonsAsync(WebSocket socket)
+        {
+            byte[] buffer = new byte[1024];
+            try
+            {
+                while (true)
+                {
+                    WebSocketReceiveResult received = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+                    if (received.MessageType == WebSocketMessageType.Close) return;
+                    lock (Requests) Requests.Add(Encoding.UTF8.GetString(buffer, 0, received.Count).Trim().Replace("\n", " "));
+                }
+            }
+            catch (WebSocketException) { }
+        }
+
+        public void DropRemote() { _buttons.Abort(); }
 
         private async Task ServeAsync(WebSocket socket)
         {
@@ -73,8 +101,14 @@ namespace RoomAgent.Tests
 
                     string uri = ((string)message["uri"]).Substring("ssap://".Length);
                     lock (Requests) Requests.Add(uri + (message["payload"] != null ? " " + message["payload"].ToJsonString() : ""));
+                    if (uri.EndsWith("getPointerInputSocket") && !AllowRemote)
+                    {
+                        await SendAsync(socket, "{\"id\":\"" + id + "\",\"type\":\"error\",\"error\":\"401 insufficient permissions\"}");
+                        continue;
+                    }
                     string payload = "{\"returnValue\":true}";
-                    if (uri.EndsWith("getPowerState")) payload = "{\"returnValue\":true,\"state\":\"" + PowerState + "\"}";
+                    if (uri.EndsWith("getPointerInputSocket")) payload = "{\"returnValue\":true,\"socketPath\":\"ws://" + Host + "/buttons\"}";
+                    else if (uri.EndsWith("getPowerState")) payload = "{\"returnValue\":true,\"state\":\"" + PowerState + "\"}";
                     else if (uri == "audio/getVolume") payload = "{\"returnValue\":true,\"volumeStatus\":{\"volume\":7,\"muteStatus\":false}}";
                     else if (uri.EndsWith("turnOnScreen")) PowerState = "Active";
                     else if (uri == "system/turnOff") PowerState = "Active Standby";
@@ -284,6 +318,54 @@ namespace RoomAgent.Tests
 
                 driver.PowerOnAsync(tv, none).GetAwaiter().GetResult();
                 Assert(wakes.Count == 1 && server.PowerState == "Active", "Expected a wake from standby");
+            }
+        }
+
+        public static void LgDriverSendsButtons(int port)
+        {
+            using (FakeLgServer server = new FakeLgServer(port))
+            {
+                LgTvDriver driver = new LgTvDriver();
+                DisplayConfig tv = new DisplayConfig { Host = server.Host, ClientKey = "abc" };
+                CancellationToken none = CancellationToken.None;
+                const string open = "com.webos.service.networkinput/getPointerInputSocket";
+
+                driver.SendButtonAsync(tv, "up", none).GetAwaiter().GetResult();
+                driver.SendButtonAsync(tv, "ok", none).GetAwaiter().GetResult();
+                WaitFor(server.Log, open + ";type:button name:UP;type:button name:ENTER");
+                Assert(server.RemoteConnections == 1, "Presses must share a connection");
+
+                server.DropRemote();
+                Thread.Sleep(200);
+                server.Requests.Clear();
+                driver.SendButtonAsync(tv, "home", none).GetAwaiter().GetResult();
+                WaitFor(server.Log, open + ";type:button name:HOME");
+
+                driver.RemoteIdleTimeout = TimeSpan.FromMilliseconds(20);
+                driver.SendButtonAsync(tv, "back", none).GetAwaiter().GetResult();
+                Thread.Sleep(200);
+                driver.SendButtonAsync(tv, "back", none).GetAwaiter().GetResult();
+                SpinWait.SpinUntil(() => server.RemoteConnections == 3, 3000);
+                Assert(server.RemoteConnections == 3, "An idle connection must be closed");
+
+                Assert(!LgTvDriver.IsButton("power") && !LgTvDriver.IsButton(null), "Unexpected button");
+            }
+        }
+
+        public static void LgDriverAsksToPairAgainForButtons(int port)
+        {
+            using (FakeLgServer server = new FakeLgServer(port) { AllowRemote = false })
+            {
+                DisplayConfig tv = new DisplayConfig { Host = server.Host, ClientKey = "abc" };
+                try
+                {
+                    new LgTvDriver().SendButtonAsync(tv, "up", CancellationToken.None).GetAwaiter().GetResult();
+                    Assert(false, "Expected the button to be refused");
+                }
+                catch (InvalidOperationException ex)
+                {
+                    Assert(ex.Message.Contains("Pair the TV again"), ex.Message);
+                }
             }
         }
 

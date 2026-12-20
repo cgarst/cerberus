@@ -184,7 +184,7 @@ namespace RoomAgent
             }
         }
 
-        // GET /api/displays/{id}, and POST /api/displays/{id}/power|volume|mute|input.
+        // GET /api/displays/{id}, and POST /api/displays/{id}/power|volume|mute|input|button.
         private async Task HandleTvRequestAsync(HttpListenerRequest req, HttpListenerResponse res, string method, string path)
         {
             string[] parts = path.Substring("/api/displays/".Length).Split('/');
@@ -217,7 +217,7 @@ namespace RoomAgent
                 }
 
                 Dictionary<string, object> body = ReadJsonBody(req);
-                string value = GetString(body, action == "power" ? "on" : action == "mute" ? "muted" : "direction") ?? "";
+                string value = GetString(body, action == "power" ? "on" : action == "mute" ? "muted" : action == "button" ? "button" : "direction") ?? "";
                 bool flag;
                 bool isFlag = bool.TryParse(value, out flag);
 
@@ -249,6 +249,10 @@ namespace RoomAgent
                 else if (action == "mute" && isFlag)
                 {
                     await _tvService.SetMuteAsync(tvId, flag).ConfigureAwait(false);
+                }
+                else if (action == "button" && LgTvDriver.IsButton(value))
+                {
+                    await _tvService.SendButtonAsync(tvId, value).ConfigureAwait(false);
                 }
                 else
                 {
@@ -638,6 +642,7 @@ namespace RoomAgent
                         { "windowsUpdateSupported", true },
                         { "broadcastSupported", true },
                         { "gameFreezeSupported", true },
+                        { "tvRemoteSupported", true },
                         { "displays", DisplayCatalog.Build(_config, NativeInterop.GetAllDisplayInfos()).ConvertAll(d => new Dictionary<string, object>
                             {
                                 { "id", d.Id },

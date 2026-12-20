@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { HealthResponse, WindowsUpdateStatus } from '../api/models';
 import { RoomAgentClient, RoomAgentClientError } from '../api/roomAgentClient';
 import { sendWakeOnLanPacket } from '../utils/wakeOnLan';
 import { ServerProfile } from './storage';
+import { cacheTvs, controllableTvs, KnownTv, loadCachedTvs } from './tvCache';
 import { usePCRemote } from './usePCRemote';
 
 export type GroupAction =
@@ -126,6 +127,16 @@ export function useGroupPCs() {
   const pollingRef = useRef(new Set<string>());
   const failuresRef = useRef(new Map<string, number>());
 
+  const [tvs, setTvs] = useState<Record<string, KnownTv[]>>({});
+  const savedTvsRef = useRef(new Map<string, string>());
+  useEffect(() => {
+    servers.forEach(async ({ id }) => {
+      const cached = await loadCachedTvs(id);
+      // A PC that has already answered knows better than the cache.
+      setTvs((prev) => (prev[id] ? prev : { ...prev, [id]: cached }));
+    });
+  }, [servers]);
+
   const getStatus = useCallback(
     (id: string): PCStatus => statuses[id] ?? INITIAL,
     [statuses]
@@ -156,6 +167,17 @@ export function useGroupPCs() {
           wakeDeadline: null,
           ...(woke ? { notice: null } : null),
         });
+
+        // A signed-out PC cannot say which TVs it has.
+        if (health.displays && !health.signedOut) {
+          const found = controllableTvs(health.displays);
+          const serialized = JSON.stringify(found);
+          if (savedTvsRef.current.get(id) !== serialized) {
+            savedTvsRef.current.set(id, serialized);
+            setTvs((prev) => ({ ...prev, [id]: found }));
+            void cacheTvs(id, found);
+          }
+        }
 
         const mac = health.wolMac?.trim();
         if (mac && !server.pcMac.trim()) updateServer(id, 'pcMac', mac);
@@ -272,5 +294,5 @@ export function useGroupPCs() {
     [patch, poll, servers]
   );
 
-  return { servers, getStatus, run };
+  return { servers, getStatus, run, tvs };
 }

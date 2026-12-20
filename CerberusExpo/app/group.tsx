@@ -140,7 +140,10 @@ function GroupScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { selectServer, broadcastSeconds } = usePCRemote();
-  const { servers, getStatus, run } = useGroupPCs();
+  const { servers, getStatus, run, tvs } = useGroupPCs();
+  const allTvs = servers.flatMap((server) =>
+    (tvs[server.id] ?? []).map((tv) => ({ server, tv }))
+  );
   // PCs are selected unless unchecked, so newly added ones are included.
   const [excluded, setExcluded] = useState<string[]>([]);
   const selected = servers.filter((s) => !excluded.includes(s.id));
@@ -353,6 +356,52 @@ function GroupScreen() {
           );
         })}
       </SteamSurface>
+
+      {allTvs.length > 0 ? (
+        <>
+          <Text style={styles.sectionHeader}>TVs</Text>
+          <SteamSurface>
+            {allTvs.map(({ server, tv }, index) => {
+              const online = getStatus(server.id).connection === 'online';
+              return (
+                <SteamPressable
+                  key={`${server.id}/${tv.id}`}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    router.push({
+                      pathname: '/tv',
+                      params: { server: server.id, tv: tv.id, name: tv.name },
+                    });
+                  }}
+                  disabled={!online}
+                  accessibilityRole="button"
+                  style={[
+                    styles.row,
+                    index > 0 && styles.divider,
+                    !online && styles.disabled,
+                  ]}
+                >
+                  <Ionicons name="tv-outline" size={20} color={Colors.steamBlue} />
+                  <View style={styles.flexOne}>
+                    <Text style={styles.title} numberOfLines={1}>
+                      {tv.name}
+                    </Text>
+                    <Text style={styles.detail} numberOfLines={1}>
+                      via {getServerLabel(server)}
+                      {online ? '' : ' · unavailable'}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={Colors.textSecondary}
+                  />
+                </SteamPressable>
+              );
+            })}
+          </SteamSurface>
+        </>
+      ) : null}
     </ScrollView>
   );
 }
