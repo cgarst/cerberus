@@ -57,7 +57,7 @@ export function getServerLabel(server: ServerProfile): string {
   return server.name.trim() || server.pcName.trim() || server.pcHost.trim() || 'New Server';
 }
 
-/** Managing PCs together takes at least two with an address. */
+/** Whether there are at least two PCs with an address. */
 export function hasMultiplePCs(servers: ServerProfile[]): boolean {
   return servers.filter((s) => s.pcHost.trim()).length > 1;
 }

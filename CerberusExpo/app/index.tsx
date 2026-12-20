@@ -56,7 +56,7 @@ export default function HomeScreen() {
   const canManagePCs =
     Platform.OS !== 'web' &&
     !vm.isDemoMode &&
-    hasMultiplePCs(vm.servers);
+    vm.servers.some((s) => s.pcHost.trim());
 
   // Decided once, when the saved settings arrive, so that adding a second PC
   // or changing the setting doesn't navigate anywhere.
@@ -64,8 +64,11 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!vm.settingsLoaded || launchHandled.current) return;
     launchHandled.current = true;
-    if (canManagePCs && vm.launchScreen === 'manage-pcs') router.push('/group');
-  }, [canManagePCs, router, vm.launchScreen, vm.settingsLoaded]);
+    // The startup setting is only offered with two or more PCs.
+    if (canManagePCs && hasMultiplePCs(vm.servers) && vm.launchScreen === 'manage-pcs') {
+      router.push('/group');
+    }
+  }, [canManagePCs, router, vm.launchScreen, vm.servers, vm.settingsLoaded]);
 
   // A frozen game stays on the banner, though it no longer renders any frames.
   const frozenGame = vm.pcOnline ? vm.health?.frozenGame : null;
