@@ -184,6 +184,9 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** What the service answers when it has no signed-in app to pass a request to. */
+const SIGNED_OUT_ERROR = 'Nobody is signed in on the PC.';
+
 export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<LoadedSettings>(getDefaultSettings);
   const activeServer = findActiveServer(store);
@@ -613,6 +616,10 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         setAuthError(null);
         setHealth(result);
         rememberProfiles(result);
+        // A request refused while the PC was starting up no longer applies.
+        if (!result.signedOut) {
+          setLastError((error) => (error === SIGNED_OUT_ERROR ? null : error));
+        }
         const healthVersion = result.version?.trim();
         if (healthVersion) {
           updateProbeDoneRef.current = true;
