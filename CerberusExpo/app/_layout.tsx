@@ -38,6 +38,8 @@ export default function RootLayout() {
               fontSize: 16,
             },
             headerShadowVisible: false,
+            // Every screen is portrait except the full screen keyboard.
+            orientation: Platform.OS === 'web' ? undefined : 'portrait_up',
             contentStyle: { backgroundColor: Colors.bg },
           }}
         >
@@ -72,6 +74,15 @@ export default function RootLayout() {
           <Stack.Screen
             name="remote"
             options={{ title: 'Remote Input', gestureEnabled: false }}
+          />
+          <Stack.Screen
+            name="keyboard"
+            options={{
+              title: 'Keyboard',
+              headerShown: false,
+              orientation: Platform.OS === 'web' ? undefined : 'landscape',
+              gestureEnabled: false,
+            }}
           />
           <Stack.Screen
             name="settings"

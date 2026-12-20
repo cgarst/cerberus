@@ -246,6 +246,13 @@ namespace RoomAgent.Tests
             detected.Add(new NativeInterop.DisplayDeviceInfo { FriendlyName = "LG TV SSCR2" });
             entries = DisplayCatalog.Build(config, detected);
             Assert(entries.Count == 2 && entries[1].Connected, "A connected TV must not be listed twice");
+
+            EnvironmentConfig tvProfile = new EnvironmentConfig { Monitor = "SSCR2" };
+            Assert(DisplayCatalog.IsUsedBy(config, entries[1], tvProfile), "The profile's TV is in use");
+            Assert(!DisplayCatalog.IsUsedBy(config, entries[0], tvProfile), "Another monitor is not in the profile");
+            EnvironmentConfig anyProfile = new EnvironmentConfig { Monitor = "" };
+            Assert(DisplayCatalog.IsUsedBy(config, entries[0], anyProfile), "Without a monitor the active one counts");
+            Assert(!DisplayCatalog.IsUsedBy(config, entries[1], anyProfile), "Without a monitor an inactive TV does not");
         }
 
         public static void LgDriverSpeaksSsap(int port)

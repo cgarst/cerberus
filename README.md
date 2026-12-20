@@ -63,7 +63,7 @@ Cerberus can power an LG webOS TV on and off, change its volume, and switch it t
 2. With the TV on, open **Setup → Displays**, choose the TV, set **Network Control** to **LG webOS TV**, enter its IP address, select **Pair**, and accept the prompt on the TV. Choose your PC's HDMI input, then **Save Config**.
 3. Any room profile that targets that display now turns the TV on and selects your PC's input. Turn on **Turn it off when leaving this profile or powering down** to have it switch off again, including when the PC sleeps or shuts down from that profile, even if it is your default. Restarting from the web or mobile UI leaves the default profile's TV on.
 
-The web and mobile UI list your displays, with power, input, volume and mute buttons on the TV. These go through the PC, so they work only while it is awake. When the TV's audio goes to a soundbar, volume steps up and down through the soundbar.
+The web and mobile UI list the displays the current profile uses, with power, input, volume and mute buttons on the TV. These go through the PC, so they work only while it is awake. When the TV's audio goes to a soundbar, volume steps up and down through the soundbar.
 
 ---
 

@@ -164,7 +164,7 @@ function MonitorRow({ display }: { display: DisplaySummary }) {
           {display.name}
         </Text>
         <Text style={styles.status}>
-          {display.active ? 'In use' : display.connected ? '' : 'Not detected'}
+          {display.active ? 'In use' : ''}
         </Text>
       </View>
     </SteamSurface>
@@ -172,11 +172,15 @@ function MonitorRow({ display }: { display: DisplaySummary }) {
 }
 
 export function DisplaysSection({ displays }: { displays?: DisplaySummary[] | null }) {
-  if (!displays?.length) return null;
+  // Only the current profile's displays. A TV that is off keeps its card, to turn it on.
+  const shown = displays?.filter(
+    (d) => d.inProfile !== false && (d.connected !== false || d.controllable)
+  );
+  if (!shown?.length) return null;
   return (
     <View style={styles.section}>
       <Text style={styles.sectionHeader}>DISPLAYS</Text>
-      {displays.map((display) =>
+      {shown.map((display) =>
         display.controllable ? (
           <TvCard key={display.id} tv={display} />
         ) : (

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   GestureResponderEvent,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -10,14 +11,12 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
-import {
-  RemoteInputClient,
-  RemoteInputConnectionState,
-} from '../src/api/remoteInputClient';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { router, Stack } from 'expo-router';
+import { ConnectionStatus } from '../src/components/ConnectionStatus';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { usePCRemote } from '../src/state/usePCRemote';
+import { useRemoteInput } from '../src/state/useRemoteInput';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 
@@ -53,6 +52,7 @@ const QUICK_KEYS: QuickKeyDef[] = [
   { id: 'win', label: 'Win', vk: 0x5b },
   { id: 'win-tab', label: 'Win+Tab', combo: [0x5b, 0x09] },
   { id: 'alt-f4', label: 'Alt+F4', combo: [0x12, 0x73] },
+  { id: 'alt-enter', label: 'Alt+Enter', combo: [0x12, 0x0d] },
   { id: 'left', label: '←', vk: 0x25 },
   { id: 'up', label: '↑', vk: 0x26 },
   { id: 'down', label: '↓', vk: 0x28 },
@@ -66,15 +66,13 @@ const QUICK_KEYS: QuickKeyDef[] = [
 export default function RemoteInputScreen() {
   const vm = usePCRemote();
   const insets = useSafeAreaInsets();
-  const [connState, setConnState] = useState<RemoteInputConnectionState>(
-    vm.isDemoMode ? 'connected' : 'connecting'
-  );
   const [sensitivity, setSensitivity] = useState<SensitivityLevel>('med');
   const [dragLock, setDragLock] = useState(false);
   const [touchActive, setTouchActive] = useState(false);
   const [textDraft, setTextDraft] = useState('');
+  const [typing, setTyping] = useState(false);
+  const textInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
-  const clientRef = useRef<RemoteInputClient | null>(null);
   const sensitivityRef = useRef<SensitivityLevel>(sensitivity);
   const dragLockRef = useRef<boolean>(dragLock);
   const isDemoRef = useRef<boolean>(vm.isDemoMode);
@@ -105,41 +103,11 @@ export default function RemoteInputScreen() {
     lastTouchCount: 0,
   });
 
-  useEffect(() => {
-    if (vm.isDemoMode) {
-      return;
+  const { clientRef, connState } = useRemoteInput((client) => {
+    if (dragLockRef.current) {
+      client.sendButton('left', 'up');
     }
-
-    const client = new RemoteInputClient(
-      {
-        pcHost: vm.pcHost,
-        pcPort: vm.pcPort,
-        pcMac: vm.pcMac,
-        broadcastIp: vm.broadcastIp,
-        bearerToken: vm.bearerToken,
-        wakeTimeoutSeconds: vm.wakeTimeoutSeconds,
-      },
-      (nextState) => setConnState(nextState)
-    );
-    clientRef.current = client;
-    client.connect();
-
-    return () => {
-      if (dragLockRef.current) {
-        client.sendButton('left', 'up');
-      }
-      client.disconnect();
-      clientRef.current = null;
-    };
-  }, [
-    vm.isDemoMode,
-    vm.pcHost,
-    vm.pcPort,
-    vm.pcMac,
-    vm.broadcastIp,
-    vm.bearerToken,
-    vm.wakeTimeoutSeconds,
-  ]);
+  });
 
   const flushMotion = useCallback(() => {
     if (isDemoRef.current) {
@@ -165,7 +133,7 @@ export default function RemoteInputScreen() {
       pendingScrollYRef.current -= intScroll;
       client.sendScroll(0, intScroll);
     }
-  }, []);
+  }, [clientRef]);
 
   const getTouchCentroid = (evt: GestureResponderEvent) => {
     const touches = evt.nativeEvent.touches;
@@ -308,24 +276,6 @@ export default function RemoteInputScreen() {
     }
   };
 
-  const effectiveConnState: RemoteInputConnectionState = vm.isDemoMode
-    ? 'connected'
-    : connState;
-
-  const statusColor =
-    effectiveConnState === 'connected'
-      ? Colors.steamGreenBright
-      : effectiveConnState === 'connecting'
-      ? Colors.orange
-      : Colors.red;
-
-  const statusLabel =
-    effectiveConnState === 'connected'
-      ? 'Connected'
-      : effectiveConnState === 'connecting'
-      ? 'Connecting'
-      : 'Disconnected';
-
   return (
     <KeyboardAvoidingView
       style={styles.keyboardAvoid}
@@ -346,10 +296,7 @@ export default function RemoteInputScreen() {
 
       {/* Status bar */}
       <View style={styles.statusRow}>
-        <View style={styles.statusLeft}>
-          <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-          <Text style={styles.statusText}>{statusLabel}</Text>
-        </View>
+        <ConnectionStatus state={connState} />
         <View style={styles.speedSelect} accessibilityRole="radiogroup">
           {SENSITIVITY_ORDER.map((level) => {
             const selected = level === sensitivity;
@@ -473,6 +420,9 @@ export default function RemoteInputScreen() {
           color={Colors.textSecondary}
         />
         <TextInput
+          ref={textInputRef}
+          onFocus={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
           style={styles.textInput}
           value={textDraft}
           onChangeText={handleTextChange}
@@ -499,6 +449,34 @@ export default function RemoteInputScreen() {
         >
           <Text style={styles.enterBtnText}>Enter</Text>
         </SteamPressable>
+        {/* iOS has no system control that closes the keyboard. */}
+        {typing ? (
+          <SteamPressable
+            style={styles.barIconBtn}
+            onPress={() => {
+              triggerHaptic('light');
+              textInputRef.current?.blur();
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Hide keyboard"
+          >
+            <MaterialCommunityIcons name="keyboard-close" size={20} color={Colors.text} />
+          </SteamPressable>
+        ) : null}
+        <SteamPressable
+          style={styles.barIconBtn}
+          onPress={() => {
+            triggerHaptic('light');
+            Keyboard.dismiss();
+            router.push('/keyboard');
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Full screen keyboard"
+        >
+          <Ionicons name="expand-outline" size={18} color={Colors.text} />
+        </SteamPressable>
       </SteamSurface>
       </View>
     </KeyboardAvoidingView>
@@ -522,21 +500,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  statusLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
   },
   speedSelect: {
     flexDirection: 'row',
@@ -673,6 +636,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.steamBlueDeep,
     borderWidth: 1,
     borderColor: Colors.steamBlueButtonBorder,
+  },
+  barIconBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 6,
   },
   enterBtnText: {
     fontSize: 12,

@@ -24,6 +24,15 @@ namespace RoomAgent
                 name.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        // A profile without a monitor keeps whatever is on screen.
+        public static bool IsUsedBy(AgentConfig config, DisplayEntry entry, EnvironmentConfig profile)
+        {
+            string monitor = profile?.Monitor;
+            if (string.IsNullOrWhiteSpace(monitor)) return entry.Active;
+            DisplayConfig saved = config.GetDisplayFor(monitor);
+            return (saved != null && entry.Config == saved) || Contains(entry.Name, monitor);
+        }
+
         internal static List<DisplayEntry> Build(AgentConfig config, IList<NativeInterop.DisplayDeviceInfo> detected)
         {
             List<DisplayEntry> entries = new List<DisplayEntry>();

@@ -83,7 +83,7 @@ Until a password is set on the PC, every `/api` request except `GET /auth/status
 | `GET /profiles` | Configured profiles, availability, and active/default profile IDs |
 | `POST /profiles/{id}/activate` | Activate any profile by ID (optional `consoleEnvironmentMode`) |
 | `GET /config` / `POST /config` | Read or update and save `config.json` live |
-| `GET /displays/{id}` | TV state: `on`, `volume`, `muted` (displays are listed in `GET /health`; `controllable` ones accept these) |
+| `GET /displays/{id}` | TV state: `on`, `volume`, `muted` (displays are listed in `GET /health`, with `inProfile` for those the current profile uses; `controllable` ones accept these) |
 | `POST /displays/{id}/power` / `volume` / `mute` / `input` | `{"on":bool}`, `{"direction":"up"\|"down"}`, `{"muted":bool}`, or no body to turn on and select the PC's input. Power-on and input answer before the TV has finished |
 | `GET /health` | Status, active mode/profile, streaming state, idle seconds, and live telemetry |
 | `POST /mode/living-room` / `POST /mode/office` | Switch to Living Room or Office/Default mode |

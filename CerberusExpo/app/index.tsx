@@ -17,7 +17,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -215,6 +215,11 @@ export default function HomeScreen() {
 
   const remoteInputEnabled = Boolean(vm.health) || vm.isDemoMode;
 
+  const handleOpenManagePCs = React.useCallback(() => {
+    triggerHaptic('light');
+    router.push('/group');
+  }, [router]);
+
   const handleOpenRemoteInput = React.useCallback(() => {
     if (remoteInputEnabled) {
       triggerHaptic('light');
@@ -251,6 +256,17 @@ export default function HomeScreen() {
               color={remoteInputEnabled ? Colors.text : Colors.textMuted}
             />
           </SteamPressable>
+          {canManagePCs ? (
+            <SteamPressable
+              onPress={handleOpenManagePCs}
+              hitSlop={10}
+              style={styles.headerBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Manage PCs"
+            >
+              <MaterialCommunityIcons name="monitor-multiple" size={18} color={Colors.text} />
+            </SteamPressable>
+          ) : null}
           {/* Native clients refresh by pulling down. */}
           {Platform.OS === 'web' && (
             <SteamPressable
@@ -277,7 +293,7 @@ export default function HomeScreen() {
         </View>
       ),
     });
-  }, [handleOpenRemoteInput, navigation, remoteInputEnabled, router, vm]);
+  }, [canManagePCs, handleOpenManagePCs, handleOpenRemoteInput, navigation, remoteInputEnabled, router, vm]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -330,6 +346,13 @@ export default function HomeScreen() {
               tintColor={remoteInputEnabled ? undefined : Colors.textMuted}
               onPress={handleOpenRemoteInput}
             />
+            {canManagePCs ? (
+              <Stack.Toolbar.Button
+                icon="display.2"
+                accessibilityLabel="Manage PCs"
+                onPress={handleOpenManagePCs}
+              />
+            ) : null}
             <Stack.Toolbar.Button
               icon="gearshape"
               accessibilityLabel="Settings"
@@ -476,27 +499,6 @@ export default function HomeScreen() {
         ) : null}
 
         <ServerUpdateBanner />
-
-        {canManagePCs ? (
-          <SteamPressable
-            onPress={() => {
-              triggerHaptic('light');
-              router.push('/group');
-            }}
-            accessibilityRole="button"
-          >
-            <SteamSurface>
-              <View style={styles.updateRow}>
-                <Ionicons
-                  name="layers-outline"
-                  size={17}
-                  color={Colors.steamBlue}
-                />
-                <Text style={styles.navTileTitle}>Manage PCs</Text>
-              </View>
-            </SteamSurface>
-          </SteamPressable>
-        ) : null}
 
         {vm.wakeInProgress ? (
           <WakingSection
@@ -919,9 +921,9 @@ function OnlineSection({
         {vm.health?.metrics ? (
           <TelemetrySection metrics={vm.health.metrics} />
         ) : null}
-        {desktopSection}
         {desktopTilesSection}
         {displaysSection}
+        {desktopSection}
         {osdSection}
         {toolsRow}
         <PowerSection
@@ -955,8 +957,8 @@ function OnlineSection({
 
         <View style={styles.onlineGrid}>
           <View style={[styles.onlineColumn, styles.tabletLeftCol]}>
-            {desktopSection}
             {displaysSection}
+            {desktopSection}
             {osdSection}
             {signedOut ? null : <WindowsPanel inline />}
             {toolsRow}
@@ -1006,8 +1008,8 @@ function OnlineSection({
 
       <View style={styles.onlineGrid}>
         <View style={[styles.onlineColumn, { width: leftWidth }]}>
-          {desktopSection}
           {displaysSection}
+          {desktopSection}
           {osdSection}
           {signedOut ? null : <WindowsPanel inline />}
           {toolsRow}

@@ -18,6 +18,11 @@
       "bundleIdentifier": "net.zathu.cerberus",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ],
         "NSLocalNetworkUsageDescription": "Cerberus needs local network access to communicate with CerberusService and send Wake-on-LAN packets.",
         "NSBonjourServices": ["_cerberus-perm._tcp"],
         "NSAppTransportSecurity": {

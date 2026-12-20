@@ -94,6 +94,8 @@ export interface DisplaySummary {
   name: string;
   connected?: boolean;
   active?: boolean;
+  /** The current profile uses it. Absent from older services. */
+  inProfile?: boolean;
   /** Cerberus can control its power, volume and input over the network. */
   controllable?: boolean;
 }

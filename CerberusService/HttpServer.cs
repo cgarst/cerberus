@@ -643,6 +643,7 @@ namespace RoomAgent
                                 { "name", d.Name },
                                 { "connected", d.Connected },
                                 { "active", d.Active },
+                                { "inProfile", DisplayCatalog.IsUsedBy(_config, d, activeProfile) },
                                 { "controllable", d.Config != null }
                             })
                         },
