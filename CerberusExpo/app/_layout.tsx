@@ -63,6 +63,7 @@ export default function RootLayout() {
                 : null),
             }}
           />
+          <Stack.Screen name="games" options={{ title: 'Game Library' }} />
           <Stack.Screen
             name="shortcuts"
             options={{ title: 'Desktop Shortcuts' }}

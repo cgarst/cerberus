@@ -131,6 +131,21 @@ export interface DesktopShortcut {
   icon?: string | null;
 }
 
+export interface SteamGame {
+  /** Steam's game id, a string because non-Steam ids do not fit a number. */
+  id: string;
+  name: string;
+  /** Unix seconds, or 0 if never played. */
+  lastPlayed: number;
+  nonSteam?: boolean;
+  /** Relative to the server, and needs the same sign-in as the API. */
+  artUrl?: string | null;
+}
+
+export interface GamesResponse {
+  games?: SteamGame[] | null;
+}
+
 export interface OpenWindow {
   hwnd: number;
   pid?: number | null;

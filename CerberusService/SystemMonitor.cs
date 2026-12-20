@@ -43,6 +43,8 @@ namespace RoomAgent
     {
         SystemMetricsSnapshot GetSnapshot();
         bool TryGetHeroImage(string key, out byte[] bytes, out string contentType);
+        IList<SteamGame> GetInstalledGames();
+        bool TryGetGameArt(string id, out byte[] bytes, out string contentType);
     }
 
     public class WindowsSystemMonitor : ISystemMonitor
@@ -93,6 +95,16 @@ namespace RoomAgent
         public bool TryGetHeroImage(string key, out byte[] bytes, out string contentType)
         {
             return _heroResolver.TryGetHeroImage(key, out bytes, out contentType);
+        }
+
+        public IList<SteamGame> GetInstalledGames()
+        {
+            return _heroResolver.GetInstalledGames();
+        }
+
+        public bool TryGetGameArt(string id, out byte[] bytes, out string contentType)
+        {
+            return _heroResolver.TryGetGameArt(id, out bytes, out contentType);
         }
 
         public SystemMetricsSnapshot GetSnapshot()

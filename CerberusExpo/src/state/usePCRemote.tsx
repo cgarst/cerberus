@@ -11,6 +11,7 @@ import { AppState, AppStateStatus, Platform } from 'react-native';
 import {
   ConsoleEnvironmentMode,
   DesktopShortcut,
+  SteamGame,
   HealthResponse,
   OpenWindow,
   OsdMode,
@@ -26,6 +27,7 @@ import {
   buildDemoSeed,
   DEMO_ACTIVE_GAME,
   DEMO_INITIAL_WINDOWS,
+  DEMO_GAMES,
   DEMO_SHORTCUTS,
 } from './demoData';
 import {
@@ -107,6 +109,7 @@ interface PCRemoteContextValue {
   hasCompletedInitialCheck: boolean;
   health: HealthResponse | null;
   shortcuts: DesktopShortcut[];
+  games: SteamGame[];
   windows: OpenWindow[];
   busy: boolean;
   wakeInProgress: boolean;
@@ -162,6 +165,8 @@ interface PCRemoteContextValue {
   sleepPC: () => Promise<void>;
   shutdownPC: () => Promise<void>;
   fetchShortcuts: () => Promise<void>;
+  fetchGames: () => Promise<void>;
+  launchGame: (game: SteamGame) => Promise<void>;
   launchShortcut: (shortcut: DesktopShortcut) => Promise<void>;
   fetchWindows: () => Promise<void>;
   focusWindow: (win: OpenWindow) => Promise<void>;
@@ -213,6 +218,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [hasCompletedInitialCheck, setHasCompletedInitialCheck] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [shortcuts, setShortcuts] = useState<DesktopShortcut[]>([]);
+  const [games, setGames] = useState<SteamGame[]>([]);
   const [windows, setWindows] = useState<OpenWindow[]>([]);
   const [busy, setBusy] = useState(false);
   const [wakeInProgress, setWakeInProgress] = useState(false);
@@ -322,6 +328,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     setHasCompletedInitialCheck(false);
     setHealth(null);
     setShortcuts([]);
+    setGames([]);
     setWindows([]);
     setBusy(false);
     setWakeInProgress(false);
@@ -505,6 +512,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     setPcOnline(true);
     setHasCompletedInitialCheck(true);
     setShortcuts((prev) => (prev.length > 0 ? prev : DEMO_SHORTCUTS));
+    setGames(DEMO_GAMES);
     setWindows((prev) => (prev.length > 0 ? prev : DEMO_INITIAL_WINDOWS));
     setHealth(
       buildDemoHealth({
@@ -530,6 +538,18 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       setShortcuts(list);
     } catch {
       // Keep existing list on transient error
+    }
+  }, [getConfig]);
+
+  const fetchGames = useCallback(async () => {
+    if (settingsRef.current.isDemoMode) return;
+    const session = sessionRef.current;
+    try {
+      const list = await new RoomAgentClient(getConfig()).fetchGames();
+      if (session !== sessionRef.current) return;
+      setGames(list);
+    } catch {
+      // Keep the list on a transient error; older PCs have no library.
     }
   }, [getConfig]);
 
@@ -666,10 +686,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           // Drop the lists, and load them again once someone signs in.
           shortcutsLoadedRef.current = false;
           setShortcuts([]);
+          setGames([]);
           setWindows([]);
         } else if (!shortcutsLoadedRef.current) {
           shortcutsLoadedRef.current = true;
           void fetchShortcuts();
+          void fetchGames();
           void fetchWindows();
         }
         return true;
@@ -702,6 +724,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           setLastError(null);
           shortcutsLoadedRef.current = false;
           setShortcuts([]);
+          setGames([]);
           setWindows([]);
           return true;
         } else if (
@@ -739,6 +762,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             setLegacyServerDetected(false);
             shortcutsLoadedRef.current = false;
             setShortcuts([]);
+            setGames([]);
             setWindows([]);
           }
           return false;
@@ -750,7 +774,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
 
     statusInFlightRef.current = req;
     return req;
-  }, [fetchShortcuts, fetchWindows, getConfig, updateSetting, rememberProfiles]);
+  }, [fetchShortcuts, fetchGames, fetchWindows, getConfig, updateSetting, rememberProfiles]);
 
   const refreshStatus = useCallback(async () => {
     await refreshStatusInternal();
@@ -763,9 +787,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     }
     const online = await refreshStatusInternal();
     if (online) {
-      await Promise.all([fetchShortcuts(), fetchWindows()]);
+      await Promise.all([fetchShortcuts(), fetchGames(), fetchWindows()]);
     }
-  }, [applyDemoTick, fetchShortcuts, fetchWindows, refreshStatusInternal]);
+  }, [applyDemoTick, fetchShortcuts, fetchGames, fetchWindows, refreshStatusInternal]);
 
   useEffect(() => {
     if (!settingsLoaded) return;
@@ -1289,6 +1313,22 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     [getConfig, performAction]
   );
 
+  const launchGame = useCallback(
+    async (game: SteamGame) => {
+      if (settingsRef.current.isDemoMode) {
+        demoActiveGameRef.current = game.name;
+        demoFrozenRef.current = false;
+        applyDemoTick();
+        return;
+      }
+      await performAction(
+        () => new RoomAgentClient(getConfig()).launchGame(game.id),
+        { refreshWindowsAfter: true }
+      );
+    },
+    [applyDemoTick, getConfig, performAction]
+  );
+
   const focusWindow = useCallback(
     async (win: OpenWindow) => {
       if (settingsRef.current.isDemoMode) return;
@@ -1714,6 +1754,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     setHealth(null);
     shortcutsLoadedRef.current = false;
     setShortcuts([]);
+    setGames([]);
     setWindows([]);
     void refreshStatus();
   }, [refreshStatus, updateSetting]);
@@ -1743,6 +1784,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     hasCompletedInitialCheck,
     health,
     shortcuts,
+    games,
     windows,
     busy,
     wakeInProgress,
@@ -1790,6 +1832,8 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     shutdownPC,
     fetchShortcuts,
     launchShortcut,
+    fetchGames,
+    launchGame,
     fetchWindows,
     focusWindow,
     closeWindow,

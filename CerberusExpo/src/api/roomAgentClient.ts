@@ -2,6 +2,7 @@ import { ensureLocalNetworkAccess } from '../../modules/local-network';
 import {
   ApiErrorResponse,
   DesktopShortcut,
+  GamesResponse,
   getBaseUrl,
   HealthResponse,
   OpenWindow,
@@ -9,6 +10,7 @@ import {
   OsdResponse,
   PCConnectionConfig,
   ShortcutsResponse,
+  SteamGame,
   TvCommand,
   TvState,
   UpdateStatusResponse,
@@ -298,6 +300,16 @@ export class RoomAgentClient {
       { path },
       5000
     );
+  }
+
+  async fetchGames(): Promise<SteamGame[]> {
+    // Reading a large library off a slow disk takes longer than the other lists.
+    const resp = await this.request<GamesResponse>('GET', '/api/games', undefined, 10000);
+    return resp.games ?? [];
+  }
+
+  async launchGame(id: string): Promise<void> {
+    await this.request<unknown>('POST', `/api/games/${encodeURIComponent(id)}/launch`, undefined, 5000);
   }
 
   async fetchWindows(): Promise<OpenWindow[]> {

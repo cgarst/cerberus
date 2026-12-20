@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace RoomAgent
 {
-    public sealed class SteamHeroResolver
+    public sealed partial class SteamHeroResolver
     {
         private static readonly string[] ImageExtensions = new[] { ".png", ".jpg", ".jpeg", ".webp" };
         private static readonly string[] SteamCacheImageExtensions = new[] { ".jpg", ".png", ".jpeg", ".webp" };
@@ -32,6 +32,8 @@ namespace RoomAgent
             public uint AppId;
             public string Name;
             public string InstallDir;
+            public long LastPlayed;
+            public bool Installed;
         }
 
         private sealed class NonSteamShortcutEntry
@@ -41,6 +43,7 @@ namespace RoomAgent
             public string AppName;
             public string ExePath;
             public string StartDir;
+            public long LastPlayed;
         }
 
         public SteamHeroResolver(string configuredSteamExePath = null, string explicitSteamRootDir = null, SteamStoreArtResolver storeArt = null)
@@ -425,6 +428,9 @@ namespace RoomAgent
                         uint appId = 0;
                         string name = null;
                         string installDirName = null;
+                        long lastPlayed = 0;
+                        // Bit 4 means fully installed; a manifest without flags is taken at its word.
+                        int stateFlags = 4;
 
                         foreach (KeyValuePair<string, string> kv in EnumerateVdfKeyValues(acfText))
                         {
@@ -440,6 +446,14 @@ namespace RoomAgent
                             {
                                 installDirName = kv.Value;
                             }
+                            else if (string.Equals(kv.Key, "LastPlayed", StringComparison.OrdinalIgnoreCase))
+                            {
+                                long.TryParse(kv.Value, out lastPlayed);
+                            }
+                            else if (string.Equals(kv.Key, "StateFlags", StringComparison.OrdinalIgnoreCase))
+                            {
+                                int.TryParse(kv.Value, out stateFlags);
+                            }
                         }
 
                         if (appId > 0 && !string.IsNullOrWhiteSpace(installDirName))
@@ -451,7 +465,9 @@ namespace RoomAgent
                                 {
                                     AppId = appId,
                                     Name = name,
-                                    InstallDir = fullInstallDir
+                                    InstallDir = fullInstallDir,
+                                    LastPlayed = lastPlayed,
+                                    Installed = (stateFlags & 4) != 0
                                 });
                             }
                         }
@@ -779,6 +795,7 @@ namespace RoomAgent
             string appName = null;
             string rawExe = null;
             string rawStartDir = null;
+            long lastPlayed = 0;
 
             while (pos < data.Length)
             {
@@ -828,6 +845,10 @@ namespace RoomAgent
                         appId = unchecked((uint)intVal);
                         hasAppId = true;
                     }
+                    else if (string.Equals(key, "LastPlayTime", StringComparison.OrdinalIgnoreCase))
+                    {
+                        lastPlayed = unchecked((uint)intVal);
+                    }
                 }
                 else
                 {
@@ -854,7 +875,8 @@ namespace RoomAgent
                 UserId = userId,
                 AppName = appName,
                 ExePath = NormalizePath(ExtractExeFromCommand(rawExe)),
-                StartDir = NormalizePath(rawStartDir)
+                StartDir = NormalizePath(rawStartDir),
+                LastPlayed = lastPlayed
             };
         }
 

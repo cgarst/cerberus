@@ -4,6 +4,7 @@ import {
   HealthResponse,
   OpenWindow,
   OsdMode,
+  SteamGame,
   WindowsUpdateStatus,
 } from '../api/models';
 
@@ -178,6 +179,24 @@ export const DEMO_SHORTCUTS: DemoShortcutEntry[] = [
     isGame: false,
     processName: 'WindowsTerminal',
   },
+];
+
+const demoGame = (appId: number, name: string, daysAgo: number): SteamGame => ({
+  id: String(appId),
+  name,
+  lastPlayed: 1_795_000_000 - daysAgo * 86_400,
+  artUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/library_600x900.jpg`,
+});
+
+export const DEMO_GAMES: SteamGame[] = [
+  demoGame(1903340, 'Clair Obscur: Expedition 33', 1),
+  demoGame(1771300, 'Kingdom Come: Deliverance II', 2),
+  demoGame(1091500, 'Cyberpunk 2077', 3),
+  demoGame(553850, 'HELLDIVERS 2', 4),
+  demoGame(292030, 'The Witcher 3: Wild Hunt', 5),
+  demoGame(2322010, 'God of War Ragnarök', 6),
+  demoGame(782330, 'DOOM Eternal', 7),
+  demoGame(870780, 'Control Ultimate Edition', 8),
 ];
 
 /** Open windows include at most one game alongside Steam and standard Windows utilities. */

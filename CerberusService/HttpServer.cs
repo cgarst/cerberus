@@ -1050,6 +1050,70 @@ namespace RoomAgent
                     return;
                 }
 
+                if (method == "GET" && path == "/api/games")
+                {
+                    List<Dictionary<string, object>> items = new List<Dictionary<string, object>>();
+                    if (_systemMonitor != null)
+                    {
+                        foreach (SteamGame game in _systemMonitor.GetInstalledGames())
+                        {
+                            items.Add(new Dictionary<string, object>
+                            {
+                                { "id", game.Id },
+                                { "name", game.Name },
+                                { "lastPlayed", game.LastPlayed },
+                                { "nonSteam", game.NonSteam },
+                                { "artUrl", game.ArtPath != null ? "/api/games/" + game.Id + "/art" : null }
+                            });
+                        }
+                    }
+                    WriteJson(res, 200, JsonSerializer.Serialize(new Dictionary<string, object> { { "games", items } }, JsonOptions));
+                    return;
+                }
+
+                if (method == "GET" && path.StartsWith("/api/games/", StringComparison.Ordinal) && path.EndsWith("/art", StringComparison.Ordinal))
+                {
+                    string[] parts = path.Split('/');
+                    byte[] artBytes;
+                    string artType;
+                    if (parts.Length == 5 && _systemMonitor != null && _systemMonitor.TryGetGameArt(parts[3], out artBytes, out artType))
+                    {
+                        WriteBytes(res, 200, artType, artBytes, "private, max-age=3600");
+                        return;
+                    }
+                    WriteJson(res, 404, "{\"error\":\"art_not_found\"}");
+                    return;
+                }
+
+                if (method == "POST" && path.StartsWith("/api/games/", StringComparison.Ordinal) && path.EndsWith("/launch", StringComparison.Ordinal))
+                {
+                    string[] parts = path.Split('/');
+                    SteamGame game = null;
+                    if (parts.Length == 5 && _systemMonitor != null)
+                    {
+                        foreach (SteamGame candidate in _systemMonitor.GetInstalledGames())
+                        {
+                            if (candidate.Id == parts[3])
+                            {
+                                game = candidate;
+                                break;
+                            }
+                        }
+                    }
+                    if (game == null)
+                    {
+                        WriteJson(res, 404, "{\"error\":\"game_not_found\"}");
+                        return;
+                    }
+                    _controller.LaunchSteamGame(game);
+                    WriteJson(res, 200, JsonSerializer.Serialize(new Dictionary<string, object>
+                    {
+                        { "status", "ok" },
+                        { "launched", game.Name }
+                    }, JsonOptions));
+                    return;
+                }
+
                 if (method == "GET" && path == "/api/windows")
                 {
                     IList<OpenWindowInfo> windows = _controller.GetOpenWindows();

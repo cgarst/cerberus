@@ -2628,6 +2628,23 @@ namespace RoomAgent.Tests
                 Assert(resolver.ResolveGameName(nonSteamChildExe) == "My Non-Steam Game", "Expected shortcut name by StartDir");
                 Assert(resolver.ResolveGameName(System.IO.Path.Combine(tempDir, "Other", "Test Steam Game.exe")) == null, "Expected no name for an exe outside any game folder");
 
+                // The library lists both, newest first, with covers, and leaves out what cannot be played.
+                string coverPath = System.IO.Path.Combine(libCacheAppDir, "library_600x900.jpg");
+                System.IO.File.WriteAllBytes(coverPath, steamHeroBytes);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(secondSteamApps, "appmanifest_123456.acf"),
+                    acf.Replace("\"installdir\"", "\"LastPlayed\"\t\t\"1700000000\"\n\t\"installdir\""));
+                System.IO.File.WriteAllText(System.IO.Path.Combine(steamApps, "appmanifest_228980.acf"),
+                    "\"AppState\"\n{\n\t\"appid\"\t\t\"228980\"\n\t\"name\"\t\t\"Steamworks Common Redistributables\"\n\t\"installdir\"\t\t\"Steamworks Shared\"\n}\n");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(steamApps, "appmanifest_555.acf"),
+                    "\"AppState\"\n{\n\t\"appid\"\t\t\"555\"\n\t\"name\"\t\t\"Still Downloading\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Downloading\"\n}\n");
+                SteamHeroResolver library = new SteamHeroResolver(null, steamRoot);
+                System.Collections.Generic.IList<SteamGame> games = library.GetInstalledGames();
+                Assert(games.Count == 2, "Expected one Steam game and one shortcut, got " + games.Count);
+                Assert(games[0].Id == "123456" && games[0].LastPlayed == 1700000000 && games[0].ArtPath == coverPath, "Expected the played Steam game first, with its cover");
+                Assert(games[1].NonSteam && games[1].Id == (((ulong)nonSteamAppId << 32) | 0x02000000UL).ToString(), "Expected the shortcut's 64-bit game id");
+                Assert(library.TryGetGameArt("123456", out outBytes, out outType) && outType == "image/jpeg", "Expected cover bytes");
+                Assert(!library.TryGetGameArt("228980", out outBytes, out outType), "Expected no art for an unlisted app");
+
                 // 6. A shortcut with a broad StartDir does not rename an installed Steam game
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(userConfigDir, "shortcuts.vdf"),
                     BuildTestShortcutsVdf(nonSteamAppId, "Broad Shortcut", "\"" + nonSteamExe + "\"", "\"" + tempDir + "\""));

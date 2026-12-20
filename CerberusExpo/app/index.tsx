@@ -32,6 +32,7 @@ import { DisplaysSection } from '../src/components/DisplaysSection';
 import { PowerSection } from '../src/components/PowerSection';
 import { RoomModeCard } from '../src/components/RoomModeCard';
 import { ServerUpdateBanner } from '../src/components/ServerUpdateBanner';
+import { GameShelf } from '../src/components/GameLibrary';
 import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
@@ -756,6 +757,30 @@ function OnlineSection({
     <View style={styles.section}>
       <Text style={styles.sectionHeader}>DESKTOP</Text>
       <View style={styles.tilesRow}>
+        {vm.games.length > 0 ? (
+          <SteamPressable
+            onPress={() => {
+              triggerHaptic('light');
+              router.push('/games');
+            }}
+            style={styles.navTilePressable}
+          >
+            <SteamSurface glass isInteractive style={styles.navTile}>
+              <View style={styles.navTileTop}>
+                <Ionicons
+                  name="game-controller-outline"
+                  size={19}
+                  color={Colors.steamBlue}
+                />
+                <View style={styles.countBadge}>
+                  <Text style={styles.countBadgeText}>{vm.games.length}</Text>
+                </View>
+              </View>
+              <Text style={styles.navTileTitle}>Games</Text>
+            </SteamSurface>
+          </SteamPressable>
+        ) : null}
+
         <SteamPressable
           onPress={() => {
             triggerHaptic('light');
@@ -981,6 +1006,7 @@ function OnlineSection({
           ) : null}
         </View>
 
+        {signedOut ? null : <GameShelf onSeeAll={() => router.push('/games')} />}
         {signedOut ? null : <ShortcutsPanel inline columns={3} />}
       </View>
     );
@@ -1031,6 +1057,7 @@ function OnlineSection({
               alwaysShowGameStats
             />
           ) : null}
+          {signedOut ? null : <GameShelf onSeeAll={() => router.push('/games')} />}
           {signedOut ? null : (
             <ShortcutsPanel inline columns={isXL ? 4 : 3} />
           )}

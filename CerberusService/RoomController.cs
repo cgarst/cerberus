@@ -331,6 +331,12 @@ namespace RoomAgent
             return _actions.LaunchDesktopShortcut(pathOrName, out launchedName);
         }
 
+        public void LaunchSteamGame(SteamGame game)
+        {
+            _logger.Info("Launching Steam game \"" + game.Name + "\" (" + game.Id + ")");
+            _actions.LaunchApp("steam://rungameid/" + game.Id);
+        }
+
         public IList<OpenWindowInfo> GetOpenWindows()
         {
             return _actions.GetOpenWindows();

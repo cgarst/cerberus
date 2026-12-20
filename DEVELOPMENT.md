@@ -97,5 +97,7 @@ Until a password is set on the PC, every `/api` request except `GET /auth/status
 | `POST /sleep` / `POST /shutdown` | Switch to default profile, then sleep (S3) or shut down |
 | `GET /shortcuts` / `POST /shortcuts/launch` | List or launch desktop shortcuts |
 | `GET /icon?path=...` | Extract and return a shell file icon data URL |
+| `GET /games` | Installed Steam games and non-Steam shortcuts, most recently played first |
+| `GET /games/{id}/art` / `POST /games/{id}/launch` | A game's cached cover, or start it through `steam://rungameid` |
 | `GET /windows` / `POST /windows/focus` / `POST /windows/close` / `POST /windows/task-view` | List, focus, close windows, or open Task View (`Win+Tab`) |
 | `POST /osd` | Set or toggle the RTSS/Afterburner On-Screen Display |
