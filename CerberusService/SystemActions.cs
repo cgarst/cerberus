@@ -113,8 +113,26 @@ namespace RoomAgent
         void RestartComputer();
     }
 
+    internal interface IVirtualDesktops
+    {
+        Guid[] GetIds();
+        bool SwitchToNew(out Guid newDesktopId);
+        bool SwitchTo(Guid desktopId);
+        bool Close(Guid desktopId);
+    }
+
+    internal sealed class NativeVirtualDesktops : IVirtualDesktops
+    {
+        public Guid[] GetIds() { return NativeInterop.GetVirtualDesktopIds(); }
+        public bool SwitchToNew(out Guid newDesktopId) { return NativeInterop.SwitchToNewVirtualDesktop(out newDesktopId); }
+        public bool SwitchTo(Guid desktopId) { return NativeInterop.SwitchToVirtualDesktop(desktopId); }
+        public bool Close(Guid desktopId) { return NativeInterop.CloseCurrentVirtualDesktop(desktopId); }
+    }
+
     public class WindowsSystemActions : ISystemActions
     {
+        internal IVirtualDesktops VirtualDesktops { get; set; } = new NativeVirtualDesktops();
+
         private sealed class ConsoleEnvironmentState
         {
             public bool CreatedVirtualDesktop { get; set; }
@@ -250,13 +268,16 @@ namespace RoomAgent
 
         public void SwitchToFreshVirtualDesktop()
         {
-            Guid newId;
-            bool ok = NativeInterop.SwitchToNewVirtualDesktop(out newId);
+            // A desktop an earlier revert could not close is used again rather than left behind.
+            bool reuse = _createdVirtualDesktop &&
+                         Array.IndexOf(VirtualDesktops.GetIds(), _createdVirtualDesktopId) >= 0;
+            Guid newId = _createdVirtualDesktopId;
+            bool ok = reuse ? VirtualDesktops.SwitchTo(newId) : VirtualDesktops.SwitchToNew(out newId);
             if (ok)
             {
                 _createdVirtualDesktop = true;
                 _createdVirtualDesktopId = newId;
-                _logger.Info("Switched to fresh virtual desktop (" + (newId != Guid.Empty ? newId.ToString() : "unknown-id") + ").");
+                _logger.Info("Switched to " + (reuse ? "existing" : "fresh") + " virtual desktop (" + newId + ").");
 
                 if (_config.LivingRoomDesktopColorEnabled && !string.IsNullOrWhiteSpace(_config.LivingRoomDesktopColor))
                 {
@@ -286,7 +307,7 @@ namespace RoomAgent
             }
             else
             {
-                _logger.Warn("Failed to switch to a fresh virtual desktop.");
+                _logger.Warn("Failed to switch to a " + (reuse ? "previously created" : "fresh") + " virtual desktop.");
             }
         }
 
@@ -299,10 +320,15 @@ namespace RoomAgent
 
             if (_createdVirtualDesktop)
             {
-                bool ok = NativeInterop.CloseCurrentVirtualDesktop(_createdVirtualDesktopId);
+                bool ok = VirtualDesktops.Close(_createdVirtualDesktopId);
                 _logger.Info("RevertVirtualDesktop -> " + ok);
-                _createdVirtualDesktop = false;
-                _createdVirtualDesktopId = Guid.Empty;
+                // Keep a desktop that did not close so a later revert retries it. Without an ID
+                // a retry could close one of the user's own desktops.
+                if (ok || _createdVirtualDesktopId == Guid.Empty)
+                {
+                    _createdVirtualDesktop = false;
+                    _createdVirtualDesktopId = Guid.Empty;
+                }
             }
 
             if (_wallpaperChangedByUs)

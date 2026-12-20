@@ -301,6 +301,7 @@ namespace RoomAgent.Tests
             Run("SetConsoleEnvironmentModeOffRevertsPendingStateEvenWhenAlreadyOff", TestSetConsoleEnvironmentModeOffRevertsPendingStateEvenWhenAlreadyOff);
             Run("OnSessionEndingRevertsToOfficeAndForcesConsoleEnvironmentRevertOnError", TestOnSessionEndingRevertsToOfficeAndForcesConsoleEnvironmentRevertOnError);
             Run("WindowsSystemActionsLoadsPersistedConsoleEnvironmentState", TestWindowsSystemActionsLoadsPersistedConsoleEnvironmentState);
+            Run("WindowsSystemActionsRetriesAndReusesUnclosedVirtualDesktop", TestWindowsSystemActionsRetriesAndReusesUnclosedVirtualDesktop);
             Run("WindowsSystemActionsRecordsAndRecoversWallpaperHistory", TestWindowsSystemActionsRecordsAndRecoversWallpaperHistory);
             Run("SetConsoleEnvironmentModePersistsToConfigAndIsRemembered", TestSetConsoleEnvironmentModePersistsToConfigAndIsRemembered);
             Run("StopStreamingAndSwitchToOffice", TestStopStreamingAndSwitchToOffice);
@@ -1741,6 +1742,69 @@ namespace RoomAgent.Tests
                 {
                     System.IO.File.Delete(tempStatePath);
                 }
+            }
+        }
+
+        private sealed class FakeVirtualDesktops : IVirtualDesktops
+        {
+            public readonly List<Guid> Ids = new List<Guid> { Guid.NewGuid() };
+            public bool CloseSucceeds;
+            public int Created;
+            public int Switched;
+
+            public Guid[] GetIds() { return Ids.ToArray(); }
+            public bool SwitchToNew(out Guid newDesktopId)
+            {
+                Created++;
+                newDesktopId = Guid.NewGuid();
+                Ids.Add(newDesktopId);
+                return true;
+            }
+            public bool SwitchTo(Guid desktopId) { Switched++; return Ids.Contains(desktopId); }
+            public bool Close(Guid desktopId)
+            {
+                if (CloseSucceeds) Ids.Remove(desktopId);
+                return CloseSucceeds;
+            }
+        }
+
+        private static void TestWindowsSystemActionsRetriesAndReusesUnclosedVirtualDesktop()
+        {
+            string statePath = Path.Combine(Path.GetTempPath(), "vdesktop-state-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                AgentConfig cfg = CreateTestConfig();
+                cfg.LivingRoomDesktopColorEnabled = false;
+                FakeVirtualDesktops desktops = new FakeVirtualDesktops();
+                WindowsSystemActions actions = new WindowsSystemActions(cfg, new FakeLogger(), statePath);
+                actions.VirtualDesktops = desktops;
+
+                actions.SwitchToFreshVirtualDesktop();
+                actions.RevertVirtualDesktop();
+                Assert(actions.HasPendingConsoleEnvironmentRevert(), "A failed close should stay pending");
+
+                // The desktop is still tracked after a restart, and is reused.
+                actions = new WindowsSystemActions(cfg, new FakeLogger(), statePath);
+                actions.VirtualDesktops = desktops;
+                actions.SwitchToFreshVirtualDesktop();
+                Assert(desktops.Created == 1 && desktops.Switched == 1, "Expected the unclosed desktop to be reused");
+
+                desktops.CloseSucceeds = true;
+                actions.RevertVirtualDesktop();
+                Assert(!actions.HasPendingConsoleEnvironmentRevert(), "A successful retry should clear the state");
+                Assert(desktops.Ids.Count == 1, "Expected the created desktop to be closed");
+
+                // A desktop the user closed themselves is replaced.
+                desktops.CloseSucceeds = false;
+                actions.SwitchToFreshVirtualDesktop();
+                actions.RevertVirtualDesktop();
+                desktops.Ids.RemoveAt(1);
+                actions.SwitchToFreshVirtualDesktop();
+                Assert(desktops.Created == 3, "Expected a new desktop when the tracked one is gone");
+            }
+            finally
+            {
+                if (File.Exists(statePath)) File.Delete(statePath);
             }
         }
 

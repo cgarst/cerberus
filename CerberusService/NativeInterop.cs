@@ -667,7 +667,7 @@ namespace RoomAgent
         public static bool SwitchToNewVirtualDesktop(out Guid newDesktopId)
         {
             Guid beforeId = GetCurrentVirtualDesktopId();
-            int beforeCount = GetVirtualDesktopIds().Length;
+            Guid[] beforeIds = GetVirtualDesktopIds();
 
             if (!SendWinCtrlChord(VK_D))
             {
@@ -675,19 +675,19 @@ namespace RoomAgent
                 return false;
             }
 
-            for (int i = 0; i < 20; i++)
+            // Only an ID that did not exist before is ours to close later.
+            for (int i = 0; i < 60; i++)
             {
                 Thread.Sleep(50);
                 Guid currentId = GetCurrentVirtualDesktopId();
-                int currentCount = GetVirtualDesktopIds().Length;
-                if ((currentId != Guid.Empty && currentId != beforeId) || currentCount > beforeCount)
+                if (currentId != Guid.Empty && currentId != beforeId && Array.IndexOf(beforeIds, currentId) < 0)
                 {
                     newDesktopId = currentId;
                     return true;
                 }
             }
 
-            newDesktopId = GetCurrentVirtualDesktopId();
+            newDesktopId = Guid.Empty;
             return false;
         }
 
@@ -783,7 +783,7 @@ namespace RoomAgent
             }
 
             bool closed = false;
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 40; i++)
             {
                 Thread.Sleep(50);
                 if (GetCurrentVirtualDesktopId() != currentId || GetVirtualDesktopIds().Length < ids.Length)
