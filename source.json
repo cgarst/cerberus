@@ -18,6 +18,11 @@
         "entitlements": [],
         "privacy": {
           "ITSAppUsesNonExemptEncryption": false,
+          "UISupportedInterfaceOrientations": [
+            "UIInterfaceOrientationPortrait",
+            "UIInterfaceOrientationLandscapeLeft",
+            "UIInterfaceOrientationLandscapeRight"
+          ],
           "NSLocalNetworkUsageDescription": "Cerberus needs local network access to communicate with CerberusService and send Wake-on-LAN packets.",
           "NSBonjourServices": [
             "_cerberus-perm._tcp"
@@ -28,6 +33,13 @@
         }
       },
       "versions": [
+        {
+          "version": "1.0.0-alpha.20261220022139-7f25b2b",
+          "date": "2026-12-20T02:35:33Z",
+          "localizedDescription": "[Alpha] Automated alpha build of `7f25b2b93d292ff28d1ac137dc2387478e5d9104`.\n\n- Version: `1.0.0-alpha.20261220022139-7f25b2b`\n- Channel: `alpha`",
+          "downloadURL": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261220022139-7f25b2b/Cerberus-1.0.0-alpha.20261220022139-7f25b2b-ios-unsigned.ipa",
+          "size": 14264105
+        },
         {
           "version": "1.0.0-alpha.20261219232814-dfd731d",
           "date": "2026-12-19T23:46:45Z",
@@ -55,13 +67,6 @@
           "localizedDescription": "[Alpha] Automated alpha build of `1b7d97aed2ab3f796ab1ef33a628547f1158ae62`.\n\n- Version: `1.0.0-alpha.20261219152224-1b7d97a`\n- Channel: `alpha`",
           "downloadURL": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261219152224-1b7d97a/Cerberus-1.0.0-alpha.20261219152224-1b7d97a-ios-unsigned.ipa",
           "size": 14252063
-        },
-        {
-          "version": "1.0.0-alpha.20261219013620-d5f552a",
-          "date": "2026-12-19T01:48:45Z",
-          "localizedDescription": "[Alpha] Automated alpha build of `d5f552ae3dd9872b893e2416858bc17021c88b41`.\n\n- Version: `1.0.0-alpha.20261219013620-d5f552a`\n- Channel: `alpha`",
-          "downloadURL": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261219013620-d5f552a/Cerberus-1.0.0-alpha.20261219013620-d5f552a-ios-unsigned.ipa",
-          "size": 14253195
         }
       ]
     }
