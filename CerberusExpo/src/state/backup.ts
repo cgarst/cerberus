@@ -46,6 +46,7 @@ export function serializeBackup(settings: LoadedSettings): string {
         broadcastIp: s.broadcastIp,
         wakeTimeoutSeconds: s.wakeTimeoutSeconds,
         knownProfiles: s.knownProfiles,
+        pcName: s.pcName,
       })),
     },
     null,

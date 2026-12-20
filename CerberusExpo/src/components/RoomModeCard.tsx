@@ -15,7 +15,6 @@ interface RoomModeCardProps {
   isStreaming: boolean;
   isNonDefaultActive: boolean;
   busy: boolean;
-  pcHost?: string;
   compact?: boolean;
   onSwitchMode: (profileId: string) => void;
   onStopStreaming: (targetProfileId: string) => void;
@@ -79,7 +78,6 @@ export function RoomModeCard({
   isStreaming,
   isNonDefaultActive,
   busy,
-  pcHost,
   compact = false,
   onSwitchMode,
   onStopStreaming,
@@ -123,14 +121,6 @@ export function RoomModeCard({
           {soundLabel}
         </Text>
       </View>
-      {pcHost ? (
-        <View style={styles.metaCol}>
-          <Text style={styles.metaLabel}>HOST</Text>
-          <Text style={styles.metaValue} numberOfLines={1}>
-            {pcHost}
-          </Text>
-        </View>
-      ) : null}
     </View>
   );
 

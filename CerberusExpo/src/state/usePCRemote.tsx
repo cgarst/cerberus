@@ -30,10 +30,12 @@ import {
   DEMO_INITIAL_WINDOWS,
   DEMO_GAMES,
   DEMO_SHORTCUTS,
+  DEMO_SYSTEM_SPECS,
 } from './demoData';
 import {
   createServer,
   getDefaultSettings,
+  getServerLabel,
   getDemoInitialMode,
   isDemoIdleEnabled,
   isDemoStreamingEnabled,
@@ -118,6 +120,8 @@ interface PCRemoteContextValue {
   wakeTargetMode: string | null;
   /** The game to start once the PC being woken is ready. */
   wakeGameName: string | null;
+  /** What to call the selected PC on screen. */
+  pcLabel: string;
   lastError: string | null;
   clearError: () => void;
   serverUpdateAdvisory: ServerUpdateAdvisory | null;
@@ -600,6 +604,14 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   /** Saves the PC's profiles so they can be offered while it is asleep. */
   const rememberProfiles = useCallback(
     (result: HealthResponse) => {
+      const pcName = result.pcName?.trim();
+      if (pcName) {
+        const { activeServerId, servers } = storeRef.current;
+        const current = servers.find((s) => s.id === activeServerId);
+        if (current && current.pcName !== pcName) {
+          updateServer(activeServerId, 'pcName', pcName);
+        }
+      }
       if (!result.profiles) return;
       const known = result.profiles.map(({ id, name }) => ({
         id,
@@ -1901,6 +1913,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     wakeInProgress,
     wakeTargetMode,
     wakeGameName,
+    pcLabel: store.isDemoMode ? DEMO_SYSTEM_SPECS.pcName : getServerLabel(activeServer),
     lastError,
     clearError,
     serverUpdateAdvisory,

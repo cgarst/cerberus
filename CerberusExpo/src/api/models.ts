@@ -68,6 +68,8 @@ export interface HealthResponse {
   activeProfileId?: string | null;
   activeProfileName?: string | null;
   defaultProfileId?: string | null;
+  /** The PC's Windows computer name. */
+  pcName?: string | null;
   pendingProfileId?: string | null;
   pendingSwitchReason?: string | null;
   profiles?: ProfileSummary[] | null;

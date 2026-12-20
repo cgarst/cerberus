@@ -621,6 +621,7 @@ namespace RoomAgent
                         { "status", "ok" },
                         { "version", UpdateService.GetCurrentVersion() },
                         { "authEnabled", AuthService.HasPassword(_config) },
+                        { "pcName", Environment.MachineName },
                         { "mode", modeStr },
                         { "underlyingMode", underlyingMode },
                         { "activeProfileId", _controller.ActiveProfileId },

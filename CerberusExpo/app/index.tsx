@@ -444,22 +444,26 @@ export default function HomeScreen() {
               displayHeroUri ? styles.heroGradientWithArt : null,
             ]}
           >
-            {vm.isDemoMode || frozenGame ? (
-              <View style={styles.heroTopRow}>
-                <View style={styles.heroTags}>
-                  {frozenGame ? (
-                    <View style={styles.heroTag}>
-                      <Text style={styles.heroTagText}>FROZEN</Text>
-                    </View>
-                  ) : null}
-                  {vm.isDemoMode ? (
-                    <View style={styles.heroTag}>
-                      <Text style={styles.heroTagText}>DEMO</Text>
-                    </View>
-                  ) : null}
-                </View>
+            <View style={styles.heroTopRow}>
+              <View style={styles.pcNameRow}>
+                <Ionicons name="desktop-outline" size={13} color={Colors.text} />
+                <Text style={styles.pcName} numberOfLines={1}>
+                  {vm.pcLabel}
+                </Text>
               </View>
-            ) : null}
+              <View style={styles.heroTags}>
+                {frozenGame ? (
+                  <View style={styles.heroTag}>
+                    <Text style={styles.heroTagText}>FROZEN</Text>
+                  </View>
+                ) : null}
+                {vm.isDemoMode ? (
+                  <View style={styles.heroTag}>
+                    <Text style={styles.heroTagText}>DEMO</Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
 
             <View style={styles.heroTitleBlock}>
               <Text style={styles.heroTitle} numberOfLines={2}>
@@ -519,8 +523,6 @@ export default function HomeScreen() {
         ) : (
           <>
             <OfflineSection
-              pcHost={vm.pcHost}
-              pcPort={vm.pcPort}
               busy={vm.busy}
               defaultProfile={vm.defaultProfile}
               otherProfile={vm.nonDefaultProfiles[0]}
@@ -539,16 +541,12 @@ export default function HomeScreen() {
 }
 
 function OfflineSection({
-  pcHost,
-  pcPort,
   busy,
   defaultProfile,
   otherProfile,
   onWake,
   onWakeProfile,
 }: {
-  pcHost: string;
-  pcPort: number;
   busy: boolean;
   defaultProfile?: ProfileSummary;
   otherProfile?: ProfileSummary;
@@ -576,9 +574,6 @@ function OfflineSection({
             </View>
           </View>
         </SteamSurface>
-        <Text style={styles.targetCaption}>
-          {pcHost}:{pcPort}
-        </Text>
       </View>
     );
   }
@@ -631,9 +626,6 @@ function OfflineSection({
         ) : null}
       </SteamSurface>
 
-      <Text style={styles.targetCaption}>
-        {pcHost}:{pcPort}
-      </Text>
     </View>
   );
 }
@@ -948,7 +940,6 @@ function OnlineSection({
           isStreaming={vm.isStreaming}
           isNonDefaultActive={vm.isNonDefaultActive}
           busy={vm.busy}
-          pcHost={vm.pcHost}
           onSwitchMode={(m) => void vm.switchMode(m)}
           onStopStreaming={(m) => void vm.stopStreaming(m)}
           onCancelPending={() => void vm.cancelPendingSwitch()}
@@ -983,7 +974,6 @@ function OnlineSection({
           isStreaming={vm.isStreaming}
           isNonDefaultActive={vm.isNonDefaultActive}
           busy={vm.busy}
-          pcHost={vm.pcHost}
           compact
           onSwitchMode={(m) => void vm.switchMode(m)}
           onStopStreaming={(m) => void vm.stopStreaming(m)}
@@ -1035,7 +1025,6 @@ function OnlineSection({
         isStreaming={vm.isStreaming}
         isNonDefaultActive={vm.isNonDefaultActive}
         busy={vm.busy}
-        pcHost={vm.pcHost}
         compact
         onSwitchMode={(m) => void vm.switchMode(m)}
         onStopStreaming={(m) => void vm.stopStreaming(m)}
@@ -1164,8 +1153,20 @@ const styles = StyleSheet.create({
   heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     gap: 8,
+  },
+  pcNameRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pcName: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
   },
   heroTags: {
     flexDirection: 'row',
@@ -1342,13 +1343,6 @@ const styles = StyleSheet.create({
   cancelWakeText: {
     fontSize: 13,
     color: Colors.textSecondary,
-  },
-  targetCaption: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    textAlign: 'center',
-    letterSpacing: 0.4,
-    marginTop: 2,
   },
   onlineGrid: {
     flexDirection: 'row',

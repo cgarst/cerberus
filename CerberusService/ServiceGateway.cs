@@ -176,6 +176,7 @@ namespace RoomAgent
 
             // Only the service knows these: the app cannot read the password, and it sees a loopback address.
             health["authEnabled"] = AuthService.HasPassword(_config);
+            health["pcName"] = Environment.MachineName;
             WakeOnLanNetworkInfo wol = NetworkAddressHelper.GetWakeOnLanInfo(req.LocalEndPoint?.Address);
             health["wolMac"] = wol?.MacAddress ?? "";
             health["wolBroadcastIp"] = wol?.BroadcastIp ?? "";

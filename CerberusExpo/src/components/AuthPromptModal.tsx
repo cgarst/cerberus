@@ -259,7 +259,7 @@ function ServerPrompt() {
               </View>
               <Text style={styles.subtitle}>
                 Enter the Cerberus password configured on{' '}
-                {vm.pcHost.trim() || 'your PC'} to sign in.
+                {vm.pcHost.trim() ? vm.pcLabel : 'your PC'} to sign in.
               </Text>
 
               <TextInput

@@ -28,6 +28,8 @@ export interface ServerProfile extends PCConnectionConfig {
   name: string;
   /** Profiles the PC last reported, for use while it is unreachable. */
   knownProfiles: ProfileSummary[];
+  /** The Windows computer name the PC last reported. */
+  pcName: string;
 }
 
 export interface ServerStore {
@@ -52,7 +54,7 @@ export interface LoadedSettings extends ServerStore {
 }
 
 export function getServerLabel(server: ServerProfile): string {
-  return server.name.trim() || server.pcHost.trim() || 'New Server';
+  return server.name.trim() || server.pcName.trim() || server.pcHost.trim() || 'New Server';
 }
 
 /** Managing PCs together takes at least two with an address. */
@@ -86,6 +88,7 @@ export function createServer(id?: string): ServerProfile {
     bearerToken: '',
     wakeTimeoutSeconds: 90,
     knownProfiles: [],
+    pcName: '',
   };
 }
 
@@ -205,6 +208,7 @@ export function parseServer(raw: unknown, fallback: ServerProfile): ServerProfil
             typeof p?.id === 'string' && typeof p.name === 'string'
         )
       : fallback.knownProfiles,
+    pcName: text(value.pcName, fallback.pcName),
   };
 }
 
