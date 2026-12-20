@@ -848,41 +848,15 @@ function OnlineSection({
     </SteamPressable>
   ) : null;
 
-  const locked = Boolean(vm.health?.locked);
-  const broadcastTile = vm.health?.broadcastSupported ? (
-    <SteamPressable
-      onPress={() => {
-        triggerHaptic('light');
-        router.push('/broadcast');
-      }}
-      disabled={locked}
-      style={[styles.navTilePressable, locked && styles.disabled]}
-    >
-      <SteamSurface>
-        <View style={styles.updateRow}>
-          <Ionicons name="megaphone-outline" size={17} color={Colors.steamBlue} />
-          <Text style={styles.navTileTitle}>Broadcast</Text>
-        </View>
-      </SteamSurface>
-    </SteamPressable>
-  ) : null;
-
-  const toolsRow =
-    windowsUpdateTile || broadcastTile ? (
-      <View style={styles.tilesRow}>
-        {windowsUpdateTile}
-        {broadcastTile}
-      </View>
-    ) : null;
-
-  // Wide layouts have no DESKTOP tiles, so shortcuts get a button of their own.
-  const shortcutsButton = signedOut ? null : (
+  // Phones reach shortcuts from the DESKTOP tiles instead.
+  const shortcutsTile = isWide && !signedOut ? (
     <SteamPressable
       onPress={() => {
         triggerHaptic('light');
         router.push('/shortcuts');
       }}
       accessibilityRole="button"
+      style={styles.navTilePressable}
     >
       <SteamSurface>
         <View style={styles.updateRow}>
@@ -894,7 +868,15 @@ function OnlineSection({
         </View>
       </SteamSurface>
     </SteamPressable>
-  );
+  ) : null;
+
+  const toolsRow =
+    windowsUpdateTile || shortcutsTile ? (
+      <View style={styles.tilesRow}>
+        {windowsUpdateTile}
+        {shortcutsTile}
+      </View>
+    ) : null;
 
   const osdEnabled = vm.health?.metrics?.osdEnabled;
   const availableOsdIds = vm.health?.metrics?.availableOsdModes;
@@ -1027,7 +1009,6 @@ function OnlineSection({
         </View>
 
         {signedOut ? null : <GameShelf onSeeAll={() => router.push('/games')} />}
-        {shortcutsButton}
       </View>
     );
   }
@@ -1077,7 +1058,6 @@ function OnlineSection({
             />
           ) : null}
           {signedOut ? null : <GameShelf onSeeAll={() => router.push('/games')} />}
-          {shortcutsButton}
         </View>
       </View>
     </View>
