@@ -33,7 +33,6 @@ import { PowerSection } from '../src/components/PowerSection';
 import { RoomModeCard } from '../src/components/RoomModeCard';
 import { ServerUpdateBanner } from '../src/components/ServerUpdateBanner';
 import { GameShelf } from '../src/components/GameLibrary';
-import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
 import { WindowsPanel } from '../src/components/WindowsPanel';
@@ -876,6 +875,27 @@ function OnlineSection({
       </View>
     ) : null;
 
+  // Wide layouts have no DESKTOP tiles, so shortcuts get a button of their own.
+  const shortcutsButton = signedOut ? null : (
+    <SteamPressable
+      onPress={() => {
+        triggerHaptic('light');
+        router.push('/shortcuts');
+      }}
+      accessibilityRole="button"
+    >
+      <SteamSurface>
+        <View style={styles.updateRow}>
+          <Ionicons name="grid-outline" size={17} color={Colors.steamBlue} />
+          <Text style={[styles.navTileTitle, styles.flexOne]}>Shortcuts</Text>
+          <View style={styles.countBadge}>
+            <Text style={styles.countBadgeText}>{vm.shortcuts.length}</Text>
+          </View>
+        </View>
+      </SteamSurface>
+    </SteamPressable>
+  );
+
   const osdEnabled = vm.health?.metrics?.osdEnabled;
   const availableOsdIds = vm.health?.metrics?.availableOsdModes;
   const visibleOsdModes = availableOsdIds
@@ -1007,7 +1027,7 @@ function OnlineSection({
         </View>
 
         {signedOut ? null : <GameShelf onSeeAll={() => router.push('/games')} />}
-        {signedOut ? null : <ShortcutsPanel inline columns={3} />}
+        {shortcutsButton}
       </View>
     );
   }
@@ -1057,9 +1077,7 @@ function OnlineSection({
             />
           ) : null}
           {signedOut ? null : <GameShelf onSeeAll={() => router.push('/games')} />}
-          {signedOut ? null : (
-            <ShortcutsPanel inline columns={isXL ? 4 : 3} />
-          )}
+          {shortcutsButton}
         </View>
       </View>
     </View>
