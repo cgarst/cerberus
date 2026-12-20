@@ -23,7 +23,6 @@ import {
 import { Stack, useRouter } from 'expo-router';
 import {
   getServerLabel,
-  hasMultiplePCs,
   isBroadcastSeconds,
   LaunchScreen,
 } from '../src/state/storage';
@@ -295,22 +294,20 @@ function SettingsForm() {
             </Section>
           ) : null}
 
-          {hasMultiplePCs(vm.servers) ? (
-            <Section title="Startup">
-              <Picker<LaunchScreen>
-                label="Open To"
-                selection={vm.launchScreen}
-                onSelectionChange={(val) => {
-                  triggerHaptic('light');
-                  vm.updateSetting('launchScreen', val);
-                }}
-                modifiers={[pickerStyle('menu')]}
-              >
-                <Text modifiers={[tag('last-pc')]}>Last Connected PC</Text>
-                <Text modifiers={[tag('manage-pcs')]}>Manage PCs</Text>
-              </Picker>
-            </Section>
-          ) : null}
+          <Section title="Startup">
+            <Picker<LaunchScreen>
+              label="Open To"
+              selection={vm.launchScreen}
+              onSelectionChange={(val) => {
+                triggerHaptic('light');
+                vm.updateSetting('launchScreen', val);
+              }}
+              modifiers={[pickerStyle('menu')]}
+            >
+              <Text modifiers={[tag('last-pc')]}>Last Connected PC</Text>
+              <Text modifiers={[tag('manage-pcs')]}>Manage PCs</Text>
+            </Picker>
+          </Section>
 
           <Section
             title="Broadcast"

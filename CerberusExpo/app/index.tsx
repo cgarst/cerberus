@@ -36,7 +36,6 @@ import { GameShelf } from '../src/components/GameLibrary';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
 import { WindowsPanel } from '../src/components/WindowsPanel';
-import { hasMultiplePCs } from '../src/state/storage';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
@@ -64,11 +63,8 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!vm.settingsLoaded || launchHandled.current) return;
     launchHandled.current = true;
-    // The startup setting is only offered with two or more PCs.
-    if (canManagePCs && hasMultiplePCs(vm.servers) && vm.launchScreen === 'manage-pcs') {
-      router.push('/group');
-    }
-  }, [canManagePCs, router, vm.launchScreen, vm.servers, vm.settingsLoaded]);
+    if (canManagePCs && vm.launchScreen === 'manage-pcs') router.push('/group');
+  }, [canManagePCs, router, vm.launchScreen, vm.settingsLoaded]);
 
   // A frozen game stays on the banner, though it no longer renders any frames.
   const frozenGame = vm.pcOnline ? vm.health?.frozenGame : null;

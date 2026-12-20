@@ -57,11 +57,6 @@ export function getServerLabel(server: ServerProfile): string {
   return server.name.trim() || server.pcName.trim() || server.pcHost.trim() || 'New Server';
 }
 
-/** Whether there are at least two PCs with an address. */
-export function hasMultiplePCs(servers: ServerProfile[]): boolean {
-  return servers.filter((s) => s.pcHost.trim()).length > 1;
-}
-
 export function isBroadcastSeconds(value: number): boolean {
   return Number.isInteger(value) && value >= 3 && value <= 300;
 }
