@@ -11,6 +11,7 @@ import { AppState, AppStateStatus, Platform } from 'react-native';
 import {
   ConsoleEnvironmentMode,
   DesktopShortcut,
+  getBaseUrl,
   SteamGame,
   HealthResponse,
   OpenWindow,
@@ -48,7 +49,8 @@ import {
   saveServers,
   ServerProfile,
 } from './storage';
-import { sendWakeOnLanPacket } from '../utils/wakeOnLan';
+import { isWakeOnLanSupported, sendWakeOnLanPacket } from '../utils/wakeOnLan';
+import { cacheGames, clearCachedGames, loadCachedGames } from './gameCache';
 import { useKeepDisplayOn } from '../utils/keepDisplayOn';
 import {
   getClientVersion,
@@ -114,6 +116,8 @@ interface PCRemoteContextValue {
   busy: boolean;
   wakeInProgress: boolean;
   wakeTargetMode: string | null;
+  /** The game to start once the PC being woken is ready. */
+  wakeGameName: string | null;
   lastError: string | null;
   clearError: () => void;
   serverUpdateAdvisory: ServerUpdateAdvisory | null;
@@ -223,6 +227,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [wakeInProgress, setWakeInProgress] = useState(false);
   const [wakeTargetMode, setWakeTargetMode] = useState<string | null>(null);
+  const [wakeGameName, setWakeGameName] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
   const [passwordNotSet, setPasswordNotSet] = useState(false);
@@ -250,6 +255,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const osdPendingRef = useRef(false);
   const wakeCancelledRef = useRef(false);
   const wakeActiveRef = useRef(false);
+  // Tells a cancelled wake apart from the one started after it.
+  const wakeRunRef = useRef(0);
+  const pendingGameRef = useRef<SteamGame | null>(null);
   const statusInFlightRef = useRef<Promise<boolean> | null>(null);
   const windowsInFlightRef = useRef<Promise<void> | null>(null);
   const consecutiveFailuresRef = useRef(0);
@@ -332,6 +340,8 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     setWindows([]);
     setBusy(false);
     setWakeInProgress(false);
+    pendingGameRef.current = null;
+    setWakeGameName(null);
     setLastError(null);
     setAuthRequired(false);
     setPasswordNotSet(false);
@@ -445,6 +455,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       const index = current.servers.findIndex((s) => s.id === id);
       if (index === -1 || current.servers.length < 2) return;
       const servers = current.servers.filter((s) => s.id !== id);
+      void clearCachedGames(id);
       activateStore({
         ...current,
         servers,
@@ -545,13 +556,27 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     if (settingsRef.current.isDemoMode) return;
     const session = sessionRef.current;
     try {
-      const list = await new RoomAgentClient(getConfig()).fetchGames();
+      const config = getConfig();
+      const serverId = storeRef.current.activeServerId;
+      const list = await new RoomAgentClient(config).fetchGames();
       if (session !== sessionRef.current) return;
       setGames(list);
+      void cacheGames(serverId, list, getBaseUrl(config), config.bearerToken.trim());
     } catch {
       // Keep the list on a transient error; older PCs have no library.
     }
   }, [getConfig]);
+
+  useEffect(() => {
+    if (!settingsLoaded || store.isDemoMode) return;
+    const session = sessionRef.current;
+    void loadCachedGames(store.activeServerId).then((cached) => {
+      // A list the PC has already sent is newer than the saved one.
+      if (session === sessionRef.current) {
+        setGames((prev) => (prev.length > 0 ? prev : cached));
+      }
+    });
+  }, [settingsLoaded, store.activeServerId, store.isDemoMode, settings.pcHost, settings.pcPort]);
 
   const fetchWindows = useCallback(async () => {
     if (settingsRef.current.isDemoMode) return;
@@ -686,7 +711,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           // Drop the lists, and load them again once someone signs in.
           shortcutsLoadedRef.current = false;
           setShortcuts([]);
-          setGames([]);
           setWindows([]);
         } else if (!shortcutsLoadedRef.current) {
           shortcutsLoadedRef.current = true;
@@ -724,7 +748,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           setLastError(null);
           shortcutsLoadedRef.current = false;
           setShortcuts([]);
-          setGames([]);
           setWindows([]);
           return true;
         } else if (
@@ -762,7 +785,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             setLegacyServerDetected(false);
             shortcutsLoadedRef.current = false;
             setShortcuts([]);
-            setGames([]);
             setWindows([]);
           }
           return false;
@@ -901,10 +923,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   );
 
   const startWakeAndSwitch = useCallback(
-    (targetMode: string | null) => {
+    (targetMode: string | null, game: SteamGame | null = null) => {
       setWakeTargetMode(targetMode);
       wakeTargetRef.current = targetMode;
       setLastError(null);
+      pendingGameRef.current = game;
+      setWakeGameName(game?.name ?? null);
       if (wakeActiveRef.current) return;
 
       if (Platform.OS === 'web') {
@@ -913,9 +937,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       }
 
       const session = sessionRef.current;
+      const run = ++wakeRunRef.current;
       // A server switch cancels the wake, even if a later wake clears the flag.
       const cancelled = () =>
-        wakeCancelledRef.current || session !== sessionRef.current;
+        wakeCancelledRef.current ||
+        run !== wakeRunRef.current ||
+        session !== sessionRef.current;
       wakeActiveRef.current = true;
       wakeCancelledRef.current = false;
       setWakeInProgress(true);
@@ -958,9 +985,63 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
           }
 
           try {
+            // Waking to the sign-in screen, or still loading the desktop, is not ready.
+            const waitFor = async (
+              ready: (health: HealthResponse) => boolean,
+              failure: string
+            ): Promise<HealthResponse | null> => {
+              const limit = Date.now() + Math.max(60, s.wakeTimeoutSeconds) * 1000;
+              while (!cancelled()) {
+                try {
+                  const result = await new RoomAgentClient(getConfig()).fetchHealth(2500);
+                  if (ready(result)) return result;
+                } catch (err) {
+                  if (!(err instanceof RoomAgentClientError && err.isConnectivityError)) {
+                    throw err;
+                  }
+                }
+                if (Date.now() >= limit) throw new Error(failure);
+                await sleep(1500);
+              }
+              return null;
+            };
+            const signedOutMessage = 'The PC woke, but nobody is signed in, so the game was not started.';
+
+            if (pendingGameRef.current) {
+              await waitFor((h) => !h.signedOut, signedOutMessage);
+              if (cancelled()) return;
+            }
             const target = wakeTargetRef.current;
             if (target) {
               await new RoomAgentClient(getConfig()).switchMode(target);
+            }
+            if (cancelled()) return;
+            if (pendingGameRef.current) {
+              // Starting before the display is there would put the game on the wrong screen.
+              const ready = await waitFor(
+                (h) => !h.signedOut && !h.pendingProfileId,
+                'The display never became available, so the game was not started.'
+              );
+              // Read again: another game may have been picked while waiting.
+              const queued = pendingGameRef.current;
+              if (cancelled() || !ready || !queued) return;
+              for (let attempt = 1; ; attempt++) {
+                try {
+                  await new RoomAgentClient(getConfig()).launchGame(queued.id);
+                  break;
+                } catch (err) {
+                  // Just after waking, a game drive or the desktop app can lag behind.
+                  const notYet =
+                    err instanceof RoomAgentClientError &&
+                    (err.statusCode === 404 || err.statusCode === 409);
+                  if (!notYet || attempt >= 5) throw err;
+                  await sleep(2000);
+                  if (cancelled()) return;
+                }
+              }
+              if (ready.locked) {
+                setLastError(`Started ${queued.name}, but the PC is locked. Unlock it to play.`);
+              }
             }
             if (cancelled()) return;
             wakeActiveRef.current = false;
@@ -987,7 +1068,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             setLastError(`Wake failed: ${msg}`);
           }
         } finally {
-          if (session === sessionRef.current) {
+          if (session === sessionRef.current && run === wakeRunRef.current) {
+            pendingGameRef.current = null;
+            setWakeGameName(null);
             wakeActiveRef.current = false;
             setWakeInProgress(false);
           }
@@ -1051,6 +1134,8 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     wakeCancelledRef.current = true;
     wakeActiveRef.current = false;
     setWakeInProgress(false);
+    pendingGameRef.current = null;
+    setWakeGameName(null);
   }, []);
 
   const wakePC = useCallback(
@@ -1321,12 +1406,37 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         applyDemoTick();
         return;
       }
+      // Picking another game while waking replaces the queued one.
+      if (wakeActiveRef.current) {
+        pendingGameRef.current = game;
+        setWakeGameName(game.name);
+        return;
+      }
+      if (isWakeOnLanSupported) {
+        // What the screen shows can be seconds old, so ask before deciding to wake.
+        const session = sessionRef.current;
+        let asleep = false;
+        setBusy(true);
+        try {
+          await new RoomAgentClient(getConfig()).fetchHealth(2000);
+        } catch (err) {
+          asleep = err instanceof RoomAgentClientError && err.isConnectivityError;
+        }
+        if (session !== sessionRef.current) return;
+        setBusy(false);
+        if (asleep) {
+          // The same target as the main Wake button: the first non-default profile.
+          const target = findActiveServer(storeRef.current).knownProfiles.find((p) => !p.isDefault);
+          startWakeAndSwitch(target?.id ?? null, game);
+          return;
+        }
+      }
       await performAction(
         () => new RoomAgentClient(getConfig()).launchGame(game.id),
         { refreshWindowsAfter: true }
       );
     },
-    [applyDemoTick, getConfig, performAction]
+    [applyDemoTick, getConfig, performAction, startWakeAndSwitch]
   );
 
   const focusWindow = useCallback(
@@ -1751,6 +1861,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(() => {
     updateSetting('bearerToken', '');
+    void clearCachedGames(storeRef.current.activeServerId);
     setHealth(null);
     shortcutsLoadedRef.current = false;
     setShortcuts([]);
@@ -1789,6 +1900,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     busy,
     wakeInProgress,
     wakeTargetMode,
+    wakeGameName,
     lastError,
     clearError,
     serverUpdateAdvisory,

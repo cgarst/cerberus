@@ -11,12 +11,15 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getBaseUrl, SteamGame } from '../api/models';
+import { cachedCoverUri } from '../state/gameCache';
 import { usePCRemote } from '../state/usePCRemote';
 import { Colors, Radii } from '../theme';
 import { triggerHaptic } from '../utils/haptics';
+import { isWakeOnLanSupported } from '../utils/wakeOnLan';
 import { SteamPressable, SteamSurface } from './SteamSurface';
 
 const GAP = 8;
@@ -52,8 +55,10 @@ function useGameSort() {
 }
 
 /** Cover art sits behind the PC's sign-in. Web images cannot send headers, so they are fetched first. */
-function useCoverSource(artUrl: string | null | undefined) {
+function useCoverSource(game: SteamGame) {
   const vm = usePCRemote();
+  const artUrl = game.artUrl;
+  const saved = cachedCoverUri(vm.activeServerId, game);
   const token = vm.bearerToken.trim();
   const base = getBaseUrl({
     pcHost: vm.pcHost,
@@ -92,17 +97,26 @@ function useCoverSource(artUrl: string | null | undefined) {
   }, [needsFetch, uri, token]);
 
   return useMemo(() => {
+    if (saved) return { uri: saved };
     if (!uri) return null;
     if (needsFetch) return fetched?.uri === uri ? { uri: fetched.objectUrl } : null;
     return relative && token
       ? { uri, headers: { Authorization: `Bearer ${token}` } }
       : { uri };
-  }, [uri, needsFetch, fetched, relative, token]);
+  }, [saved, uri, needsFetch, fetched, relative, token]);
 }
 
-function GameTile({ game, width }: { game: SteamGame; width: number }) {
+function GameTile({
+  game,
+  width,
+  onPicked,
+}: {
+  game: SteamGame;
+  width: number;
+  onPicked?: () => void;
+}) {
   const vm = usePCRemote();
-  const source = useCoverSource(game.artUrl);
+  const source = useCoverSource(game);
   const [failedUri, setFailedUri] = useState<string | null>(null);
 
   return (
@@ -110,6 +124,7 @@ function GameTile({ game, width }: { game: SteamGame; width: number }) {
       onPress={() => {
         triggerHaptic('medium');
         void vm.launchGame(game);
+        onPicked?.();
       }}
       disabled={vm.busy}
       accessibilityLabel={`Play ${game.name}`}
@@ -155,6 +170,11 @@ export function GameShelf({ onSeeAll }: { onSeeAll: () => void }) {
 /** Every installed game as a searchable grid of covers. */
 export function GameGrid() {
   const vm = usePCRemote();
+  const router = useRouter();
+  // The home screen shows the wake's progress and its cancel button.
+  const onPicked = () => {
+    if (!vm.pcOnline || vm.wakeInProgress) router.dismissTo('/');
+  };
   const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -221,18 +241,20 @@ export function GameGrid() {
           // FlatList cannot change its column count in place.
           key={columns}
           numColumns={columns}
-          data={vm.pcOnline ? filtered : []}
+          data={vm.pcOnline || isWakeOnLanSupported ? filtered : []}
           keyExtractor={(game) => game.id}
-          renderItem={({ item }) => <GameTile game={item} width={tileWidth} />}
+          renderItem={({ item }) => (
+            <GameTile game={item} width={tileWidth} onPicked={onPicked} />
+          )}
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={[styles.gridContent, { paddingBottom: 24 + insets.bottom }]}
           ListEmptyComponent={
             <Text style={styles.emptyText}>
-              {!vm.pcOnline
+              {vm.games.length > 0 && (vm.pcOnline || isWakeOnLanSupported)
+                ? 'No matching games'
+                : !vm.pcOnline
                 ? 'PC offline'
-                : vm.games.length === 0
-                ? 'No installed Steam games found'
-                : 'No matching games'}
+                : 'No installed Steam games found'}
             </Text>
           }
           refreshControl={

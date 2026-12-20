@@ -1063,7 +1063,8 @@ namespace RoomAgent
                                 { "name", game.Name },
                                 { "lastPlayed", game.LastPlayed },
                                 { "nonSteam", game.NonSteam },
-                                { "artUrl", game.ArtPath != null ? "/api/games/" + game.Id + "/art" : null }
+                                // The version lets apps that keep covers notice a changed one.
+                                { "artUrl", game.ArtPath != null ? "/api/games/" + game.Id + "/art?v=" + File.GetLastWriteTimeUtc(game.ArtPath).Ticks : null }
                             });
                         }
                     }

@@ -504,6 +504,7 @@ export default function HomeScreen() {
         {vm.wakeInProgress ? (
           <WakingSection
             targetMode={vm.wakeTargetMode}
+            gameName={vm.wakeGameName}
             profiles={vm.profiles}
             defaultProfile={vm.defaultProfile}
             onSwitchTarget={vm.switchWakeTarget}
@@ -516,15 +517,20 @@ export default function HomeScreen() {
             isXL={isXL}
           />
         ) : (
-          <OfflineSection
-            pcHost={vm.pcHost}
-            pcPort={vm.pcPort}
-            busy={vm.busy}
-            defaultProfile={vm.defaultProfile}
-            otherProfile={vm.nonDefaultProfiles[0]}
-            onWake={vm.wakePC}
-            onWakeProfile={(id) => void vm.switchMode(id)}
-          />
+          <>
+            <OfflineSection
+              pcHost={vm.pcHost}
+              pcPort={vm.pcPort}
+              busy={vm.busy}
+              defaultProfile={vm.defaultProfile}
+              otherProfile={vm.nonDefaultProfiles[0]}
+              onWake={vm.wakePC}
+              onWakeProfile={(id) => void vm.switchMode(id)}
+            />
+            {isWakeOnLanSupported ? (
+              <GameShelf onSeeAll={() => router.push('/games')} />
+            ) : null}
+          </>
         )}
       </View>
     </ScrollView>
@@ -634,12 +640,14 @@ function OfflineSection({
 
 function WakingSection({
   targetMode,
+  gameName,
   profiles,
   defaultProfile,
   onSwitchTarget,
   onCancel,
 }: {
   targetMode: string | null;
+  gameName: string | null;
   profiles: ProfileSummary[];
   defaultProfile?: ProfileSummary;
   onSwitchTarget: (mode: string) => void;
@@ -667,7 +675,9 @@ function WakingSection({
               {target ? `WAKING FOR ${target.name.toUpperCase()}…` : 'WAKING PC…'}
             </Text>
             <Text style={styles.cardSub}>
-              Magic packet sent · waiting for CerberusService
+              {gameName
+                ? `${gameName} starts when the PC is ready`
+                : 'Magic packet sent · waiting for CerberusService'}
             </Text>
           </View>
         </View>
