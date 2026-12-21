@@ -39,6 +39,19 @@ Required PC service:
 Optional mobile apps (can alternatively use web UI):
 - **Android**: `Cerberus-*-android.apk` (also available via [Obtainium](https://obtainium.imranr.dev/): [add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/cgarst/cerberus) and enable **Include prereleases**)
 - **iOS**: `Cerberus-*-ios-unsigned.ipa` (also available via the [SideStore / AltStore source](https://raw.githubusercontent.com/cgarst/cerberus/altstore/source.json))
+- **iPhone without installing the app**: `Cerberus-*-scriptable.js`, for [Scriptable](https://scriptable.app) (see below)
+
+---
+
+## Manage PCs in Scriptable
+
+[Scriptable](https://scriptable.app) can run **Manage PCs** on an iPhone without the Cerberus app. The screen works while every PC is off, and **Open** shows a PC's own web UI.
+
+1. Make a shortcut named `SendWOL` that sends a Wake-on-LAN packet to the MAC address given as **Shortcut Input**, such as with [WebSSH](https://webssh.net)'s **Send Wake-on-LAN Packet** action.
+2. Save `Cerberus-*-scriptable.js` from [Releases](https://github.com/cgarst/cerberus/releases) into Scriptable's folder in iCloud Drive as `Cerberus.js`.
+3. Run it. It downloads its screens from the same release channel. Add PCs with the gear button, or save a backup exported from the app's settings into the folder as `cerberus-pcs.json`.
+
+The script checks for a newer release when it opens and asks before installing it. Updates run code with access to your PC sign-ins, which the script keeps in the iOS Keychain. PCs need a Cerberus release from the same time or later for the TV remote and the matching header.
 
 ---
 

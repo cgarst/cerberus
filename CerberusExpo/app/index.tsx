@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Stack, useNavigation, useRouter } from 'expo-router';
+import { Redirect, Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CONSOLE_ENVIRONMENT_MODES,
@@ -41,8 +41,14 @@ import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 import { getCachedSteamHeroArt } from '../src/utils/steamHero';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
+import { shellMode } from '../src/shell';
 
-export default function HomeScreen() {
+/** The copy inside the Scriptable script is only for managing PCs. */
+export default function HomeRoute() {
+  return shellMode === 'manager' ? <Redirect href="/group" /> : <HomeScreen />;
+}
+
+function HomeScreen() {
   const vm = usePCRemote();
   const router = useRouter();
   const navigation = useNavigation();

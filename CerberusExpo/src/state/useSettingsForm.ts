@@ -5,10 +5,17 @@ import { normalizeHostInput } from '../api/models';
 import { getServerLabel, ServerProfile } from './storage';
 import { usePCRemote } from './usePCRemote';
 import { triggerHaptic } from '../utils/haptics';
+import { callShell, shellMode } from '../shell';
 
 function confirmRemove(server: ServerProfile, onConfirm: () => void) {
   const title = 'Remove Server';
   const message = `Remove ${getServerLabel(server)} and its saved sign-in from this device?`;
+  if (shellMode === 'manager') {
+    void callShell<boolean>('confirm', { title, body: message, action: 'Remove' }).then(
+      (yes) => yes && onConfirm()
+    );
+    return;
+  }
   if (Platform.OS === 'web') {
     if (window.confirm(`${title}\n\n${message}`)) onConfirm();
     return;

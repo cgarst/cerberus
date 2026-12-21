@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { getServerLabel, ServerProfile } from '../src/state/storage';
@@ -22,6 +22,9 @@ import {
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
+import { RoomAgentClient } from '../src/api/roomAgentClient';
+import { getBaseUrl } from '../src/api/models';
+import { callShell, shellMode } from '../src/shell';
 
 interface ActionSpec {
   id: GroupAction;
@@ -131,15 +134,19 @@ function describeUpdate(pc: PCStatus): string | null {
   return status.lastCheckedUtc ? 'Windows is up to date' : 'Updates not checked';
 }
 
-/** Managing several PCs is for the mobile apps only. */
+/** Managing several PCs is for the mobile apps and the Scriptable script. */
 export default function GroupRoute() {
-  return Platform.OS === 'web' ? <Redirect href="/" /> : <GroupScreen />;
+  return Platform.OS === 'web' && shellMode !== 'manager' ? (
+    <Redirect href="/" />
+  ) : (
+    <GroupScreen />
+  );
 }
 
 function GroupScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { selectServer, broadcastSeconds } = usePCRemote();
+  const { selectServer, updateServer, broadcastSeconds } = usePCRemote();
   const { servers, getStatus, run, tvs } = useGroupPCs();
   const allTvs = servers.flatMap((server) =>
     (tvs[server.id] ?? []).map((tv) => ({ server, tv }))
@@ -182,6 +189,13 @@ function GroupScreen() {
         ? ''
         : `${targets.map(getServerLabel).join(', ')}\n\n`;
     const body = `${names}${action.confirm.body}`;
+    // React Native's alerts do nothing on web.
+    if (shellMode === 'manager') {
+      void callShell<boolean>('confirm', { title, body, action: action.label }).then(
+        (yes) => yes && run(action.id, ids)
+      );
+      return;
+    }
     Alert.alert(title, body, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -190,6 +204,30 @@ function GroupScreen() {
         onPress: () => run(action.id, ids),
       },
     ]);
+  };
+
+  /** In Scriptable, the PC's own web UI takes the place of this screen. */
+  const openInShell = (server: ServerProfile, path = '/') =>
+    void callShell('open', {
+      url: getBaseUrl(server),
+      token: server.bearerToken,
+      path,
+    });
+
+  const signIn = async (server: ServerProfile) => {
+    const password = await callShell<string | null>('password', {
+      name: getServerLabel(server),
+    });
+    if (!password) return;
+    try {
+      const { token } = await new RoomAgentClient(server).login(password);
+      updateServer(server.id, 'bearerToken', token);
+    } catch (err) {
+      void callShell('notify', {
+        title: 'Sign-in failed',
+        body: err instanceof Error ? err.message : String(err),
+      });
+    }
   };
 
   const buttons = (actions: ActionSpec[]) => (
@@ -231,6 +269,22 @@ function GroupScreen() {
         },
       ]}
     >
+      {shellMode === 'manager' ? (
+        <Stack.Screen
+          options={{
+            headerRight: () => (
+              <SteamPressable
+                onPress={() => router.push('/settings')}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Add or edit PCs"
+              >
+                <Ionicons name="settings-outline" size={22} color={Colors.textBright} />
+              </SteamPressable>
+            ),
+          }}
+        />
+      ) : null}
       <SteamSurface featured>
         <View style={styles.card}>
           <View style={styles.header}>
@@ -341,16 +395,42 @@ function GroupScreen() {
                   ) : null}
                 </View>
               </SteamPressable>
+              {shellMode === 'manager' && pc.connection === 'signin' ? (
+                <SteamPressable
+                  onPress={() => void signIn(server)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.link}>Sign in</Text>
+                </SteamPressable>
+              ) : null}
               <SteamPressable
                 onPress={() => {
                   triggerHaptic('light');
+                  if (shellMode === 'manager') {
+                    openInShell(server);
+                    return;
+                  }
                   selectServer(server.id);
                   router.back();
                 }}
+                disabled={
+                  shellMode === 'manager' &&
+                  (pc.connection === 'offline' || pc.connection === 'checking')
+                }
                 hitSlop={10}
                 accessibilityRole="button"
               >
-                <Text style={styles.link}>Open</Text>
+                <Text
+                  style={[
+                    styles.link,
+                    shellMode === 'manager' &&
+                      (pc.connection === 'offline' || pc.connection === 'checking') &&
+                      styles.disabled,
+                  ]}
+                >
+                  Open
+                </Text>
               </SteamPressable>
             </View>
           );
@@ -368,6 +448,13 @@ function GroupScreen() {
                   key={`${server.id}/${tv.id}`}
                   onPress={() => {
                     triggerHaptic('light');
+                    if (shellMode === 'manager') {
+                      openInShell(
+                        server,
+                        `/tv?tv=${encodeURIComponent(tv.id)}&name=${encodeURIComponent(tv.name)}`
+                      );
+                      return;
+                    }
                     router.push({
                       pathname: '/tv',
                       params: { server: server.id, tv: tv.id, name: tv.name },

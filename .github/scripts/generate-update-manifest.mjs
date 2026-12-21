@@ -85,6 +85,9 @@ for (const release of releases) {
     (asset) => asset.name.toLowerCase() === `${setupAsset.name.toLowerCase()}.sha256`
   );
   const sha256 = await fetchSha256(shaAsset);
+  // The Scriptable script updates itself from these.
+  const script = assets.find((asset) => /^Cerberus-.*-scriptable\.js$/i.test(asset.name));
+  const ui = assets.find((asset) => /^Cerberus-.*-scriptable-ui\.html$/i.test(asset.name));
 
   channels[channel] = {
     version,
@@ -94,6 +97,9 @@ for (const release of releases) {
     publishedAt,
     releaseUrl: release.html_url,
     notes: (release.body || '').trim(),
+    ...(script && ui
+      ? { scriptable: { version, scriptUrl: script.browser_download_url, uiUrl: ui.browser_download_url } }
+      : null),
   };
 }
 

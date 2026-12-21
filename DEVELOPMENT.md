@@ -38,6 +38,10 @@ The tray app enforces a single instance per user session. The executable support
 - `--apply-setup <pipe>`: used by the Setup window to save with administrator rights
 - `--demo-setup`: launch the WPF Setup & Profiles window with safe demo values
 
+## Scriptable script
+
+`scripts/scriptable/` holds Manage PCs for [Scriptable](https://scriptable.app). `Cerberus.js` does only what a page cannot (storage, requests, Wake-on-LAN), `runtime.js` connects it to the web app, and the web app's shell mode is in `CerberusExpo/src/shell.ts`. Build it with `node scripts/scriptable/build.mjs`, then copy the two files in `scripts/scriptable/dist/` to Scriptable's folder. A local build is version `dev` and never updates itself.
+
 ## Exporting the web UI and demo mode
 
 To rebuild and sync `CerberusExpo` into `CerberusService/WebUI/`:
