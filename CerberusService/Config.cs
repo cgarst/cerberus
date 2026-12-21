@@ -35,6 +35,7 @@ namespace RoomAgent
             Audio = "";
             Hdr = true;
             HueSync = false;
+            PowerOffDisplayOnExit = true;
             CloseApps = new string[0];
             Integrations = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
         }
@@ -435,7 +436,7 @@ namespace RoomAgent
                 EnvironmentConfig owner = users.Find(p => !string.IsNullOrWhiteSpace(p.Monitor));
                 foreach (EnvironmentConfig profile in users)
                 {
-                    profile.PowerOffDisplayOnExit |= IntegrationConfigHelper.GetProfileBool(profile, "tv", "powerOffOnExit", false);
+                    profile.PowerOffDisplayOnExit = IntegrationConfigHelper.GetProfileBool(profile, "tv", "powerOffOnExit", true);
                 }
                 Displays.Add(new DisplayConfig
                 {
