@@ -34,6 +34,8 @@ namespace RoomAgent
             public string InstallDir;
             public long LastPlayed;
             public bool Installed;
+            /// <summary>Steam records no owning account (LastOwner 0).</summary>
+            public bool Unowned;
         }
 
         private sealed class NonSteamShortcutEntry
@@ -431,6 +433,7 @@ namespace RoomAgent
                         long lastPlayed = 0;
                         // Bit 4 means fully installed; a manifest without flags is taken at its word.
                         int stateFlags = 4;
+                        bool unowned = false;
 
                         foreach (KeyValuePair<string, string> kv in EnumerateVdfKeyValues(acfText))
                         {
@@ -454,6 +457,10 @@ namespace RoomAgent
                             {
                                 int.TryParse(kv.Value, out stateFlags);
                             }
+                            else if (string.Equals(kv.Key, "LastOwner", StringComparison.OrdinalIgnoreCase))
+                            {
+                                unowned = kv.Value == "0";
+                            }
                         }
 
                         if (appId > 0 && !string.IsNullOrWhiteSpace(installDirName))
@@ -467,7 +474,8 @@ namespace RoomAgent
                                     Name = name,
                                     InstallDir = fullInstallDir,
                                     LastPlayed = lastPlayed,
-                                    Installed = (stateFlags & 4) != 0
+                                    Installed = (stateFlags & 4) != 0,
+                                    Unowned = unowned
                                 });
                             }
                         }
@@ -475,6 +483,24 @@ namespace RoomAgent
                     catch
                     {
                     }
+                }
+            }
+
+            // Steam keeps an ownerless manifest for the full game when an owned app, such as a free
+            // starter pack, installs into the same folder. Only the owned one is playable.
+            HashSet<string> ownedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (SteamAppEntry app in _steamApps)
+            {
+                if (app.Installed && !app.Unowned)
+                {
+                    ownedDirs.Add(app.InstallDir);
+                }
+            }
+            foreach (SteamAppEntry app in _steamApps)
+            {
+                if (app.Unowned && ownedDirs.Contains(app.InstallDir))
+                {
+                    app.Installed = false;
                 }
             }
         }
