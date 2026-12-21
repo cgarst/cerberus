@@ -78,16 +78,15 @@ function NumberPad({
   );
 }
 
-/** A remote for one TV, reached through the PC it belongs to. */
-export default function TvRoute() {
-  return Platform.OS === 'web' ? <Redirect href="/" /> : <TvScreen />;
-}
-
-function TvScreen() {
+/**
+ * A remote for one TV, reached through the PC it belongs to. On web that is the
+ * PC serving the page, at `/tv?tv=<id>&name=<name>`.
+ */
+export default function TvScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ server: string; tv: string; name: string }>();
-  const { servers } = usePCRemote();
-  const server = servers.find((s) => s.id === params.server);
+  const { servers, activeServerId, settingsLoaded } = usePCRemote();
+  const server = servers.find((s) => s.id === (params.server ?? activeServerId));
   // Undefined until first read.
   const [state, setState] = useState<TvState | undefined>(undefined);
   // False for a PC whose Cerberus has no remote buttons.
@@ -98,7 +97,8 @@ function TvScreen() {
   const reading = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (!server || reading.current) return;
+    // Before the settings load, the server has no sign-in yet.
+    if (!settingsLoaded || !server || reading.current) return;
     reading.current = true;
     const client = new RoomAgentClient(server);
     try {
@@ -112,7 +112,7 @@ function TvScreen() {
     } finally {
       reading.current = false;
     }
-  }, [params.tv, server]);
+  }, [params.tv, server, settingsLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -122,7 +122,11 @@ function TvScreen() {
     }, [refresh])
   );
 
-  if (!server) return <Redirect href="/group" />;
+  // Opened by its address, the screen renders before the servers are read.
+  if (!settingsLoaded) return null;
+  if (!server || !params.tv) {
+    return <Redirect href={Platform.OS === 'web' ? '/' : '/group'} />;
+  }
 
   const send = async (command: TvCommand) => {
     try {

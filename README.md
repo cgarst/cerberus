@@ -65,7 +65,7 @@ Cerberus can power an LG webOS TV on and off, change its volume, and switch it t
 
 The web and mobile UI list the displays the current profile uses, with power, input, volume and mute buttons on the TV. These go through the PC, so they work only while it is awake. When the TV's audio goes to a soundbar, volume steps up and down through the soundbar.
 
-The mobile app also has a full TV remote. Under **Manage PCs**, **TVs** lists every paired TV on your PCs, whether or not the current profile uses it. Tap one for arrows, **OK**, **Back**, **Home**, **Settings**, volume, channel, playback and number buttons. If you paired the TV before the remote was added, pair it again to use the navigation buttons.
+The mobile app also has a full TV remote. Under **Manage PCs**, **TVs** lists every paired TV on your PCs, whether or not the current profile uses it. Tap one for arrows, **OK**, **Back**, **Home**, **Settings**, volume, channel, playback and number buttons. If you paired the TV before the remote was added, pair it again to use the navigation buttons. The web UI shows the same remote for one of its PC's TVs at `http://<pc-name>:8090/tv?tv=<display id>`.
 
 ---
 
