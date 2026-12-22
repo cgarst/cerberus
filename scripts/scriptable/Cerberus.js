@@ -272,6 +272,21 @@ function prepare(token) {
 }
 
 /**
+ * Stops pinching from zooming the page. Set from here so it also covers a PC on
+ * an older Cerberus. Safe to run again and again.
+ */
+const NO_ZOOM = `(() => {
+  const viewport = document.querySelector('meta[name="viewport"]');
+  if (viewport && !viewport.content.includes("user-scalable")) {
+    viewport.content += ", maximum-scale=1, user-scalable=no";
+  }
+  if (!window.cerberusNoZoom) {
+    window.cerberusNoZoom = true;
+    document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+  }
+})();`;
+
+/**
  * Reports whether the web UI asked to go back. A PC on an older Cerberus has no
  * button for that, so it gets one here.
  */
@@ -337,12 +352,12 @@ async function main() {
     if (closed || screen === "loading") continue;
     try {
       if (screen === "web") {
-        if (await run(WEB_CHECK)) await showHome();
+        if (await run(`${NO_ZOOM} ${WEB_CHECK}`)) await showHome();
         continue;
       }
       const due = replies.splice(0).map(
         ({ id, value }) => `CerberusShell.reply(${JSON.stringify(id)}, ${JSON.stringify(value ?? null)});`);
-      const taken = await run(`${due.join("")} window.CerberusShell ? CerberusShell.take() : "[]"`);
+      const taken = await run(`${NO_ZOOM} ${due.join("")} window.CerberusShell ? CerberusShell.take() : "[]"`);
       for (const { id, type, data } of JSON.parse(taken || "[]")) {
         Promise.resolve(handlers[type](data)).then(
           (value) => replies.push({ id, value }),
