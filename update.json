@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-22T01:07:50.816Z",
+  "generatedAt": "2026-12-22T01:22:30.579Z",
   "channels": {
+    "stable": {
+      "version": "1.0.0",
+      "url": "https://github.com/cgarst/cerberus/releases/download/v1.0.0/CerberusServiceSetup-1.0.0-win-x64.exe",
+      "sha256": "ecc8e481026e499f50a412f504b75a30cb78e52de8429ceb2f501a0dc1a8c229",
+      "size": 73834693,
+      "publishedAt": "2026-12-22T01:22:14Z",
+      "releaseUrl": "https://github.com/cgarst/cerberus/releases/tag/v1.0.0",
+      "notes": "**Full Changelog**: https://github.com/cgarst/cerberus/compare/v1.0.0-alpha.20261221220246-0c7fca7...v1.0.0",
+      "scriptable": {
+        "version": "1.0.0",
+        "scriptUrl": "https://github.com/cgarst/cerberus/releases/download/v1.0.0/Cerberus-1.0.0-scriptable.js",
+        "uiUrl": "https://github.com/cgarst/cerberus/releases/download/v1.0.0/Cerberus-1.0.0-scriptable-ui.html"
+      }
+    },
     "alpha": {
       "version": "1.0.0-alpha.20261222010251-5e5a0ab",
       "url": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261222010251-5e5a0ab/CerberusServiceSetup-1.0.0-alpha.20261222010251-5e5a0ab-win-x64.exe",
