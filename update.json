@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T22:37:47.240Z",
+  "generatedAt": "2026-12-22T01:07:50.816Z",
   "channels": {
     "alpha": {
-      "version": "1.0.0-alpha.20261221220246-0c7fca7",
-      "url": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261221220246-0c7fca7/CerberusServiceSetup-1.0.0-alpha.20261221220246-0c7fca7-win-x64.exe",
-      "sha256": "82e39e1195bac210260a37fbe59efb4803557c51b68ef5c12cf09af7081b5118",
-      "size": 73835447,
-      "publishedAt": "2026-12-21T22:37:26Z",
-      "releaseUrl": "https://github.com/cgarst/cerberus/releases/tag/v1.0.0-alpha.20261221220246-0c7fca7",
-      "notes": "Automated alpha build of `0c7fca74be0b29e7d139b492ac0df7dd9b635f46`.\n\n- Version: `1.0.0-alpha.20261221220246-0c7fca7`\n- Channel: `alpha`",
+      "version": "1.0.0-alpha.20261222010251-5e5a0ab",
+      "url": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261222010251-5e5a0ab/CerberusServiceSetup-1.0.0-alpha.20261222010251-5e5a0ab-win-x64.exe",
+      "sha256": "94950510a2a4c74d34c478d24a5701ec18c74b7b6cd307c5fd2c1ebc9cbb5ecd",
+      "size": 73835086,
+      "publishedAt": "2026-12-22T01:07:35Z",
+      "releaseUrl": "https://github.com/cgarst/cerberus/releases/tag/v1.0.0-alpha.20261222010251-5e5a0ab",
+      "notes": "Automated alpha build of `5e5a0ab0d87b15b5bf0ca73e423ab74300d77ff4`.\n\n- Version: `1.0.0-alpha.20261222010251-5e5a0ab`\n- Channel: `alpha`",
       "scriptable": {
-        "version": "1.0.0-alpha.20261221220246-0c7fca7",
-        "scriptUrl": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261221220246-0c7fca7/Cerberus-1.0.0-alpha.20261221220246-0c7fca7-scriptable.js",
-        "uiUrl": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261221220246-0c7fca7/Cerberus-1.0.0-alpha.20261221220246-0c7fca7-scriptable-ui.html"
+        "version": "1.0.0-alpha.20261222010251-5e5a0ab",
+        "scriptUrl": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261222010251-5e5a0ab/Cerberus-1.0.0-alpha.20261222010251-5e5a0ab-scriptable.js",
+        "uiUrl": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261222010251-5e5a0ab/Cerberus-1.0.0-alpha.20261222010251-5e5a0ab-scriptable-ui.html"
       }
     }
   }
