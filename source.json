@@ -34,6 +34,13 @@
       },
       "versions": [
         {
+          "version": "1.0.0",
+          "date": "2026-12-22T01:22:11Z",
+          "localizedDescription": "[Stable] **Full Changelog**: https://github.com/cgarst/cerberus/compare/v1.0.0-alpha.20261221220246-0c7fca7...v1.0.0",
+          "downloadURL": "https://github.com/cgarst/cerberus/releases/download/v1.0.0/Cerberus-1.0.0-ios-unsigned.ipa",
+          "size": 14283887
+        },
+        {
           "version": "1.0.0-alpha.20261221220246-0c7fca7",
           "date": "2026-12-21T22:37:24Z",
           "localizedDescription": "[Alpha] Automated alpha build of `0c7fca74be0b29e7d139b492ac0df7dd9b635f46`.\n\n- Version: `1.0.0-alpha.20261221220246-0c7fca7`\n- Channel: `alpha`",
@@ -46,13 +53,6 @@
           "localizedDescription": "[Alpha] Automated alpha build of `b15dd9376835f305ef6c96f9cf8987b8b0e044a9`.\n\n- Version: `1.0.0-alpha.20261220192913-b15dd93`\n- Channel: `alpha`",
           "downloadURL": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261220192913-b15dd93/Cerberus-1.0.0-alpha.20261220192913-b15dd93-ios-unsigned.ipa",
           "size": 14280363
-        },
-        {
-          "version": "1.0.0-alpha.20261220035708-aedc6e6",
-          "date": "2026-12-20T04:12:35Z",
-          "localizedDescription": "[Alpha] Automated alpha build of `aedc6e66fca776cb2686d31260a9346d9bb6be45`.\n\n- Version: `1.0.0-alpha.20261220035708-aedc6e6`\n- Channel: `alpha`",
-          "downloadURL": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261220035708-aedc6e6/Cerberus-1.0.0-alpha.20261220035708-aedc6e6-ios-unsigned.ipa",
-          "size": 14275816
         }
       ]
     }
