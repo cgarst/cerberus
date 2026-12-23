@@ -19,6 +19,8 @@ export interface Pc {
   wakeIp: string
   /** Wake with the SendWOL shortcut instead of sending the packet from here. */
   useShortcut: boolean
+  /** The profile picked to wake into. Empty until one is picked. */
+  wakeProfileId: string
 }
 
 export interface Settings {
@@ -56,6 +58,7 @@ export function createPc(): Pc {
     bearerToken: "",
     wakeIp: "",
     useShortcut: false,
+    wakeProfileId: "",
   }
 }
 
@@ -78,6 +81,7 @@ export function parsePc(raw: any): Pc {
     pcName: text(raw?.pcName, ""),
     wakeIp: text(raw?.wakeIp, ""),
     useShortcut: raw?.useShortcut === true,
+    wakeProfileId: text(raw?.wakeProfileId, ""),
   }
 }
 

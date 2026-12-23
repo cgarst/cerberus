@@ -12,7 +12,7 @@ import { GamesScreen, ShortcutsScreen, UpdatesScreen, WindowsScreen } from "./sc
 import { RemoteScreen } from "./remote"
 import {
   action, cancelWake, clearError, dismissServerUpdate, launchGame, profiles, refresh, refreshAll,
-  session, startSession, startWake, switchMode, switchWakeTarget, updateServer,
+  session, startSession, startWake, pickWakeProfile, wakeProfile, switchMode, switchWakeTarget, updateServer,
 } from "./session"
 import { SettingsScreen } from "./settings"
 import { label, loadTvs, Pc } from "./store"
@@ -62,7 +62,9 @@ function Hero({ pc }: { pc: Pc }) {
 
   const active = health?.activeProfileId
   const nonDefault = Boolean(active && !same(active, health?.defaultProfileId))
+  const asleep = session.checked && !online && !waking
   const colors = waking ? ["#281f15", "#1d222c"]
+    : asleep ? ["#3a4266", "#232940"]
     : !online ? ["#161b22", "#19202a"]
     : health?.streamingActive ? ["#221b33", "#1c2433"]
     : nonDefault ? ["#11283f", "#192638"]
@@ -80,6 +82,12 @@ function Hero({ pc }: { pc: Pc }) {
         gradient: [{ color: colors[0] as any, location: 0 }, { color: colors[1] as any, location: 1 }],
         startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 1 },
       }} />
+      {asleep ? (
+        <HStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} padding={{ trailing: 22 }}>
+          <Spacer />
+          <Image systemName="moon.zzz.fill" font={76} foregroundStyle="rgba(150, 165, 230, 0.28)" />
+        </HStack>
+      ) : null}
       {image ? <Image image={image} resizable scaleToFill opacity={0.55}
         frame={{ maxWidth: "infinity", height: 150 }} clipped /> : null}
       <VStack alignment="leading" spacing={4} padding={14}>
@@ -256,15 +264,9 @@ function primaryAction(): Primary | null {
   const rooms = list.filter((p) => !p.isDefault)
 
   if (!session.online) {
-    const room = rooms[0]
     return {
-      title: room ? `WAKE & ${room.name.toUpperCase()}` : "WAKE PC",
-      icon: "power",
-      color: Colors.green,
-      run: () => startWake(room?.id ?? null),
-      others: room && fallback
-        ? [{ title: `WAKE TO ${fallback.name.toUpperCase()} ONLY`, run: () => startWake(fallback.id) }]
-        : [],
+      title: "WAKE PC", icon: "power", color: Colors.green, others: [],
+      run: () => startWake(wakeProfile()?.id ?? null),
     }
   }
 
@@ -297,8 +299,21 @@ function primaryAction(): Primary | null {
 }
 
 function ActionBar({ primary }: { primary: Primary }) {
+  useModel()
+  const list = profiles()
+  const picked = wakeProfile()
   return (
     <VStack spacing={8} padding={{ horizontal: 14, vertical: 8 }}>
+      {!session.online && list.length > 1 && picked ? (
+        <Picker title="Wake into" pickerStyle={list.length > 3 ? "menu" : "segmented"} value={picked.id}
+          background="regularMaterial" clipShape={{ type: "rect", cornerRadius: 9 }}
+          onChanged={(id: string) => {
+            haptic()
+            pickWakeProfile(id)
+          }}>
+          {list.map((p) => <Text key={p.id} tag={p.id}>{p.name}</Text>)}
+        </Picker>
+      ) : null}
       {primary.others.length ? (
         <HStack spacing={8}>
           {primary.others.map((other) => (

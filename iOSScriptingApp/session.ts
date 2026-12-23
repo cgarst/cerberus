@@ -77,6 +77,18 @@ export function profiles(): Profile[] {
   return (activePc()?.knownProfiles ?? []) as Profile[]
 }
 
+/** What waking switches to: the picked profile, or the first non-default one. */
+export function wakeProfile(): Profile | undefined {
+  const list = profiles()
+  const picked = activePc()?.wakeProfileId?.toLowerCase()
+  return list.find((p) => p.id.toLowerCase() === picked) ?? list.find((p) => !p.isDefault)
+}
+
+export function pickWakeProfile(id: string) {
+  const pc = activePc()
+  if (pc) updatePc(pc.id, { wakeProfileId: id })
+}
+
 async function loadLists(pc: Pc, run: number) {
   // Not a generic arrow: Scripting's compiler reads "<T>(" as markup.
   function keep<T>(work: Promise<T>, apply: (value: T) => void) {
@@ -382,8 +394,8 @@ export async function launchGame(game: Game) {
   }
   if (run !== generation) return
   set({ busy: false })
-  // The same target as the main Wake button: the first non-default profile.
-  if (asleep) return startWake(profiles().find((p) => !p.isDefault)?.id ?? null, game)
+  // The same target as the Wake button.
+  if (asleep) return startWake(wakeProfile()?.id ?? null, game)
   await action(`/api/games/${encodeURIComponent(game.id)}/launch`, undefined, true)
 }
 
