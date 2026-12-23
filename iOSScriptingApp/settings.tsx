@@ -181,6 +181,24 @@ function PcScreen({ id }: { id: string }) {
   )
 }
 
+const HOME_SHORTCUT = "https://www.icloud.com/shortcuts/37620b14b036464fa07ffd32bf1e8b03"
+// The iOS app's icon. A shared shortcut can't carry it, so it goes to Photos.
+const HOME_ICON = "https://raw.githubusercontent.com/cgarst/cerberus/master/CerberusExpo/assets/ios-icon-light.png"
+
+async function saveHomeIcon() {
+  try {
+    const response = await fetch(HOME_ICON)
+    if (!response.ok) throw new Error(`Could not download the icon (${response.status}).`)
+    if (!(await Photos.savePhoto(await response.data(), { fileName: "Cerberus.png" }))) {
+      throw new Error("Photos did not accept the icon.")
+    }
+    haptic("success")
+    await notify("Icon saved", "Choose it from Photos when you add the shortcut to your Home Screen.")
+  } catch (e: any) {
+    await notify("Could not save the icon", String(e?.message || e))
+  }
+}
+
 export function SettingsScreen() {
   const arrive = useArrival()
   const { settings } = useModel()
@@ -254,6 +272,17 @@ export function SettingsScreen() {
             const broadcastSeconds = Number(text)
             if (isBroadcastSeconds(broadcastSeconds)) replaceSettings({ ...settings, broadcastSeconds })
           }} />
+      </Section>
+      <Section header={<Text>Home Screen Icon</Text>}
+        footer={<Text>Save the icon, then add the shortcut. In Shortcuts, choose Add to Home Screen, tap the icon beside the name and choose the saved photo.</Text>}>
+        <Button title="Save Icon to Photos" systemImage="photo" action={() => {
+          haptic()
+          saveHomeIcon()
+        }} />
+        <Button title="Get the Shortcut" systemImage="plus.app" action={() => {
+          haptic()
+          Safari.openURL(HOME_SHORTCUT)
+        }} />
       </Section>
       <Section header={<Text>Backup</Text>} footer={<Text>Sign-ins are not included in backup files.</Text>}>
         <Button title="Back Up to File" systemImage="square.and.arrow.up" action={() => {
