@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -109,6 +110,57 @@ namespace RoomAgent
             }
         }
 
+        public async Task<List<TvInput>> GetInputsAsync(DisplayConfig tv, CancellationToken token)
+        {
+            JsonNode reply;
+            using (Session session = await ConnectAsync(tv, token).ConfigureAwait(false))
+            {
+                reply = await session.RequestAsync("ssap://tv/getExternalInputList", null, token).ConfigureAwait(false);
+            }
+            List<TvInput> inputs = ReadInputs(reply);
+            string app = await ReadForegroundAppAsync(tv, token).ConfigureAwait(false);
+            if (app != null && reply["devices"] is JsonArray devices)
+            {
+                // Each input is an app to webOS.
+                string id = (string)devices.FirstOrDefault(device => (string)device?["appId"] == app)?["id"];
+                foreach (TvInput input in inputs) input.Current = input.Id == id;
+            }
+            return inputs;
+        }
+
+        // What is on screen, or null when the TV will not say.
+        private async Task<string> ReadForegroundAppAsync(DisplayConfig tv, CancellationToken token)
+        {
+            try
+            {
+                using (Session session = await ConnectAsync(tv, token, extraPermission: RunningAppsPermission).ConfigureAwait(false))
+                {
+                    if (!await IsScreenOnAsync(session, token).ConfigureAwait(false)) return null;
+                    JsonNode app = await session.RequestAsync("ssap://com.webos.applicationManager/getForegroundAppInfo", null, token).ConfigureAwait(false);
+                    return (string)app["appId"];
+                }
+            }
+            // A TV paired without the permission refuses; the list is still good.
+            catch (Exception ex) when (ex is InvalidOperationException || ex is TvUnreachableException)
+            {
+                return null;
+            }
+        }
+
+        private static List<TvInput> ReadInputs(JsonNode reply)
+        {
+            List<TvInput> inputs = new List<TvInput>();
+            if (reply?["devices"] is JsonArray devices)
+            {
+                foreach (JsonNode device in devices)
+                {
+                    string id = (string)device?["id"];
+                    if (!string.IsNullOrEmpty(id)) inputs.Add(new TvInput { Id = id, Label = (string)device["label"] ?? id });
+                }
+            }
+            return inputs;
+        }
+
         public async Task SetInputAsync(DisplayConfig tv, string input, CancellationToken token)
         {
             using (Session session = await ConnectAsync(tv, token).ConfigureAwait(false))
@@ -181,7 +233,7 @@ namespace RoomAgent
         private async Task OpenRemoteAsync(Remote remote, DisplayConfig tv, CancellationToken token)
         {
             remote.Close();
-            Session session = await ConnectAsync(tv, token, remoteControl: true).ConfigureAwait(false);
+            Session session = await ConnectAsync(tv, token, extraPermission: RemotePermission).ConfigureAwait(false);
             ClientWebSocket buttons = null;
             try
             {
@@ -238,14 +290,7 @@ namespace RoomAgent
                 pairing.MacAddress = string.Join(",", macs);
 
                 JsonNode inputs = await session.TryRequestAsync("ssap://tv/getExternalInputList", null, token).ConfigureAwait(false);
-                if (inputs?["devices"] is JsonArray devices)
-                {
-                    foreach (JsonNode device in devices)
-                    {
-                        string id = (string)device?["id"];
-                        if (!string.IsNullOrEmpty(id)) pairing.Inputs[id] = (string)device["label"] ?? id;
-                    }
-                }
+                foreach (TvInput input in ReadInputs(inputs)) pairing.Inputs[input.Id] = input.Label;
                 return pairing;
             }
         }
@@ -258,7 +303,7 @@ namespace RoomAgent
             return state == null || state == "Active" || state == "Screen Saver";
         }
 
-        private async Task<Session> ConnectAsync(DisplayConfig tv, CancellationToken token, bool pairing = false, bool remoteControl = false)
+        private async Task<Session> ConnectAsync(DisplayConfig tv, CancellationToken token, bool pairing = false, string extraPermission = null)
         {
             string host = (tv.Host ?? "").Trim();
             if (host.Length == 0) throw new InvalidOperationException("The TV has no IP address.");
@@ -295,10 +340,13 @@ namespace RoomAgent
 
                 try
                 {
-                    await session.RegisterAsync(pairing ? null : tv.ClientKey, pairing || remoteControl, token).ConfigureAwait(false);
+                    string[] extras = pairing ? new[] { RemotePermission, RunningAppsPermission }
+                        : extraPermission != null ? new[] { extraPermission }
+                        : Array.Empty<string>();
+                    await session.RegisterAsync(pairing ? null : tv.ClientKey, extras, token).ConfigureAwait(false);
                     return session;
                 }
-                catch (InvalidOperationException) when (remoteControl)
+                catch (InvalidOperationException) when (extraPermission == RemotePermission)
                 {
                     session.Dispose();
                     throw new InvalidOperationException(RepairForRemote);
@@ -312,6 +360,10 @@ namespace RoomAgent
             throw new TvUnreachableException("Cannot reach " + host + " (" + failure + ")");
         }
 
+        // Asked for only when pairing and by what needs them, so that a TV paired before
+        // they were added does not prompt again for everything else.
+        private const string RemotePermission = "CONTROL_MOUSE_AND_KEYBOARD";
+        private const string RunningAppsPermission = "READ_RUNNING_APPS";
         private const string RepairForRemote = "Pair the TV again in Setup to use the remote buttons.";
 
         private sealed class Remote
@@ -367,9 +419,6 @@ namespace RoomAgent
                 "CONTROL_AUDIO", "CONTROL_INPUT_TV", "CONTROL_POWER", "CONTROL_TV_SCREEN", "LAUNCH",
                 "READ_INPUT_DEVICE_LIST", "READ_NETWORK_STATE", "READ_POWER_STATE"
             };
-            // Asked for only when pairing and by the remote, so that a TV paired before
-            // there was a remote does not prompt again for everything else.
-            private const string RemotePermission = "CONTROL_MOUSE_AND_KEYBOARD";
             private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(8);
 
             private readonly ClientWebSocket _socket;
@@ -383,11 +432,11 @@ namespace RoomAgent
             }
 
             // With no key the TV shows a prompt, so the caller's token bounds the wait.
-            public async Task RegisterAsync(string clientKey, bool remoteControl, CancellationToken token)
+            public async Task RegisterAsync(string clientKey, string[] extras, CancellationToken token)
             {
                 JsonArray permissions = new JsonArray();
                 foreach (string permission in Permissions) permissions.Add(permission);
-                if (remoteControl) permissions.Add(RemotePermission);
+                foreach (string permission in extras) permissions.Add(permission);
                 JsonObject payload = new JsonObject
                 {
                     ["pairingType"] = "PROMPT",

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TvButtonName, TvCommand, TvState } from '../src/api/models';
+import { TvButtonName, TvCommand, TvInput, TvState } from '../src/api/models';
 import { RoomAgentClient } from '../src/api/roomAgentClient';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { getServerLabel } from '../src/state/storage';
@@ -53,6 +53,37 @@ function Key({
   );
 }
 
+function SourceRow({
+  label,
+  pc,
+  current,
+  onPress,
+}: {
+  label: string;
+  pc?: boolean;
+  current?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <SteamPressable
+      accessibilityRole="button"
+      accessibilityLabel={pc ? `${label}, PC input` : label}
+      accessibilityState={{ selected: Boolean(current) }}
+      onPress={() => {
+        triggerHaptic('light');
+        onPress();
+      }}
+      style={[styles.source, pc && styles.ok]}
+    >
+      <View style={styles.sourceName}>
+        <Text style={styles.keyText}>{label}</Text>
+        {current ? <Ionicons name="checkmark" size={18} color={Colors.steamGreenBright} /> : null}
+      </View>
+      {pc ? <Text style={styles.caption}>PC Input</Text> : null}
+    </SteamPressable>
+  );
+}
+
 function NumberPad({
   disabled,
   onPress,
@@ -94,6 +125,11 @@ export default function TvScreen() {
   const [readError, setReadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [numbers, setNumbers] = useState(false);
+  // False for a PC whose Cerberus can only select its own input.
+  const [inputsSupported, setInputsSupported] = useState(true);
+  const [sources, setSources] = useState(false);
+  // Undefined while being read.
+  const [inputs, setInputs] = useState<TvInput[] | undefined>(undefined);
   const reading = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -104,6 +140,7 @@ export default function TvScreen() {
     try {
       const health = await client.fetchHealth(2500);
       setButtonsSupported(Boolean(health.tvRemoteSupported));
+      setInputsSupported(Boolean(health.tvInputsSupported));
       setState(await client.fetchTvState(params.tv));
       setReadError(null);
     } catch (err) {
@@ -139,6 +176,23 @@ export default function TvScreen() {
     if (command.action !== 'button') void refresh();
   };
   const press = (button: TvButtonName) => void send({ action: 'button', button });
+
+  const toggleSources = async () => {
+    setSources(!sources);
+    if (sources || !inputsSupported) return;
+    setInputs(undefined);
+    try {
+      setInputs(await new RoomAgentClient(server).fetchTvInputs(params.tv));
+      setSendError(null);
+    } catch (err) {
+      setSources(false);
+      setSendError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const selectInput = (input?: string) => {
+    setSources(false);
+    void send({ action: 'input', input });
+  };
 
   const reachable = state !== undefined;
   const on = Boolean(state?.on);
@@ -194,11 +248,11 @@ export default function TvScreen() {
               onPress={() => void send({ action: 'power', on: !on })}
             />
             <Key
-              label="PC input"
-              icon="desktop-outline"
-              caption="PC Input"
+              label="Source"
+              icon="enter-outline"
+              caption="Source"
               disabled={!reachable}
-              onPress={() => void send({ action: 'input' })}
+              onPress={() => void toggleSources()}
             />
             <Key
               label="Settings"
@@ -208,6 +262,29 @@ export default function TvScreen() {
               onPress={() => press('settings')}
             />
           </View>
+
+          {sources ? (
+            <View style={styles.pad}>
+              {!inputsSupported ? (
+                <>
+                  <SourceRow label="PC Input" onPress={() => selectInput()} />
+                  <Text style={styles.status}>Update Cerberus on this PC to list every input.</Text>
+                </>
+              ) : inputs === undefined ? (
+                <Text style={styles.status}>Reading inputs…</Text>
+              ) : (
+                inputs.map((input) => (
+                  <SourceRow
+                    key={input.id}
+                    label={input.label}
+                    pc={input.pc}
+                    current={input.current}
+                    onPress={() => selectInput(input.id)}
+                  />
+                ))
+              )}
+            </View>
+          ) : null}
 
           <View style={styles.pad}>
             <View style={styles.row}>
@@ -313,6 +390,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderStrong,
   },
+  source: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 14,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  sourceName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   ok: { backgroundColor: Colors.steamBlueBg, borderColor: Colors.steamBlueBorder },
   keyText: { fontSize: 16, fontWeight: '700', color: Colors.textBright },
   caption: { fontSize: 11, fontWeight: '700', color: Colors.textSecondary },

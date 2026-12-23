@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,6 +15,10 @@ namespace RoomAgent
         // leaving a profile stops a TV that is still being woken for it.
         private readonly Dictionary<string, CancellationTokenSource> _intents =
             new Dictionary<string, CancellationTokenSource>(StringComparer.OrdinalIgnoreCase);
+
+        // Each TV's inputs as last read, for while it is off the network.
+        private readonly Dictionary<string, List<TvInput>> _inputs =
+            new Dictionary<string, List<TvInput>>(StringComparer.OrdinalIgnoreCase);
 
         public TimeSpan InputSettleDelay { get; set; } = TimeSpan.FromSeconds(3);
 
@@ -51,18 +56,49 @@ namespace RoomAgent
             return ChangeAsync(tvId, "power off", (driver, tv, token) => driver.PowerOffAsync(tv, token));
         }
 
+        // A TV that cannot be read gives its last list, or only this PC's input.
+        public async Task<List<TvInput>> GetInputsAsync(string tvId)
+        {
+            DisplayConfig tv = Require(tvId);
+            try
+            {
+                List<TvInput> inputs = await DriverFor(tv).GetInputsAsync(tv, CancellationToken.None).ConfigureAwait(false);
+                lock (_inputs) _inputs[tv.Id] = inputs;
+                return inputs;
+            }
+            catch (TvUnreachableException)
+            {
+                lock (_inputs)
+                {
+                    // What it was showing then is not what it is showing now.
+                    if (_inputs.TryGetValue(tv.Id, out List<TvInput> last))
+                    {
+                        return last.Select(i => new TvInput { Id = i.Id, Label = i.Label }).ToList();
+                    }
+                }
+                return new List<TvInput> { new TvInput { Id = tv.Input, Label = tv.Input.Replace('_', ' ') } };
+            }
+        }
+
         public Task ActivateAsync(string tvId)
         {
-            return ChangeAsync(tvId, "switch to this PC", async (driver, tv, token) =>
+            return SelectInputAsync(tvId, null);
+        }
+
+        // Turns the TV on if need be. No input means this PC's.
+        public Task SelectInputAsync(string tvId, string input)
+        {
+            return ChangeAsync(tvId, "switch to " + (input ?? "this PC"), async (driver, tv, token) =>
             {
+                string target = input ?? tv.Input;
                 TvState before = await driver.GetStateAsync(tv, token).ConfigureAwait(false);
                 await driver.PowerOnAsync(tv, token).ConfigureAwait(false);
-                await driver.SetInputAsync(tv, tv.Input, token).ConfigureAwait(false);
+                await driver.SetInputAsync(tv, target, token).ConfigureAwait(false);
                 if (!before.On)
                 {
                     // A TV that just started can restore its last input after ours.
                     await Task.Delay(InputSettleDelay, token).ConfigureAwait(false);
-                    await driver.SetInputAsync(tv, tv.Input, token).ConfigureAwait(false);
+                    await driver.SetInputAsync(tv, target, token).ConfigureAwait(false);
                 }
             });
         }

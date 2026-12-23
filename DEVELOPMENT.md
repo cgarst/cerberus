@@ -94,8 +94,9 @@ Until a password is set on the PC, every `/api` request except `GET /auth/status
 | `POST /profiles/{id}/activate` | Activate any profile by ID (optional `consoleEnvironmentMode`) |
 | `GET /config` / `POST /config` | Read or update and save `config.json` live |
 | `GET /displays/{id}` | TV state: `on`, `volume`, `muted` (displays are listed in `GET /health`, with `inProfile` for those the current profile uses; `controllable` ones accept these) |
+| `GET /displays/{id}/inputs` | The TV's external inputs: `inputs` of `id`, `label`, `pc` for the one this PC is plugged into, and `current` for the one on screen (never set for a TV paired without permission to read it). A TV that is off the network gives the last list read, or only the PC's input. `tvInputsSupported` in `GET /health` reports it |
 | `POST /displays/{id}/button` | `{"button":"up"}`: press a TV remote button. One of `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `exit`, `settings`, `info`, `channelup`, `channeldown`, `play`, `pause`, `stop`, `rewind`, `fastforward`, `0`–`9`. `tvRemoteSupported` in `GET /health` reports it |
-| `POST /displays/{id}/power` / `volume` / `mute` / `input` | `{"on":bool}`, `{"direction":"up"\|"down"}`, `{"muted":bool}`, or no body to turn on and select the PC's input. Power-on and input answer before the TV has finished |
+| `POST /displays/{id}/power` / `volume` / `mute` / `input` | `{"on":bool}`, `{"direction":"up"\|"down"}`, `{"muted":bool}`, `{"input":"HDMI_2"}` or no body for the PC's input (both turn the TV on first). Power-on and input answer before the TV has finished |
 | `GET /health` | Status, active mode/profile, streaming state, idle seconds, and live telemetry |
 | `POST /mode/living-room` / `POST /mode/office` | Switch to Living Room or Office/Default mode |
 | `POST /console-environment` | Switch `ConsoleEnvironmentMode` in the current room and persist to config |

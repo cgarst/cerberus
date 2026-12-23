@@ -43,6 +43,15 @@ namespace RoomAgent
         public string Error { get; set; }
     }
 
+    public class TvInput
+    {
+        public string Id { get; set; } = "";
+        // What the TV calls it.
+        public string Label { get; set; } = "";
+        // The TV is showing it now.
+        public bool Current { get; set; }
+    }
+
     public class TvPairing
     {
         public string ClientKey { get; set; } = "";
@@ -57,6 +66,8 @@ namespace RoomAgent
         // Returns once the TV is on and accepting commands.
         Task PowerOnAsync(DisplayConfig tv, CancellationToken token);
         Task PowerOffAsync(DisplayConfig tv, CancellationToken token);
+        // The external inputs, in the order the TV lists them.
+        Task<List<TvInput>> GetInputsAsync(DisplayConfig tv, CancellationToken token);
         Task SetInputAsync(DisplayConfig tv, string input, CancellationToken token);
         Task StepVolumeAsync(DisplayConfig tv, bool up, CancellationToken token);
         Task SetMuteAsync(DisplayConfig tv, bool muted, CancellationToken token);

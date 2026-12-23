@@ -27,6 +27,7 @@ namespace RoomAgent.Tests
         public string PowerState = "Active";
         // False answers as a TV paired without the remote's permission.
         public bool AllowRemote = true;
+        public bool AllowRunningApps = true;
         public int RemoteConnections;
         private WebSocket _buttons;
         public string Host { get; }
@@ -101,6 +102,11 @@ namespace RoomAgent.Tests
 
                     string uri = ((string)message["uri"]).Substring("ssap://".Length);
                     lock (Requests) Requests.Add(uri + (message["payload"] != null ? " " + message["payload"].ToJsonString() : ""));
+                    if (uri.EndsWith("getForegroundAppInfo") && !AllowRunningApps)
+                    {
+                        await SendAsync(socket, "{\"id\":\"" + id + "\",\"type\":\"error\",\"error\":\"401 insufficient permissions\"}");
+                        continue;
+                    }
                     if (uri.EndsWith("getPointerInputSocket") && !AllowRemote)
                     {
                         await SendAsync(socket, "{\"id\":\"" + id + "\",\"type\":\"error\",\"error\":\"401 insufficient permissions\"}");
@@ -113,7 +119,8 @@ namespace RoomAgent.Tests
                     else if (uri.EndsWith("turnOnScreen")) PowerState = "Active";
                     else if (uri == "system/turnOff") PowerState = "Active Standby";
                     else if (uri.EndsWith("getinfo")) payload = "{\"returnValue\":true,\"wiredInfo\":{\"macAddress\":\"AA:BB:CC:DD:EE:01\"},\"wifiInfo\":{\"macAddress\":\"AA:BB:CC:DD:EE:02\"}}";
-                    else if (uri.EndsWith("getExternalInputList")) payload = "{\"returnValue\":true,\"devices\":[{\"id\":\"HDMI_3\",\"label\":\"PC\"}]}";
+                    else if (uri.EndsWith("getExternalInputList")) payload = "{\"returnValue\":true,\"devices\":[{\"id\":\"HDMI_3\",\"label\":\"PC\",\"appId\":\"com.webos.app.hdmi3\"}]}";
+                    else if (uri.EndsWith("getForegroundAppInfo")) payload = "{\"returnValue\":true,\"appId\":\"com.webos.app.hdmi3\"}";
                     await SendAsync(socket, "{\"id\":\"" + id + "\",\"type\":\"response\",\"payload\":" + payload + "}");
                 }
             }
@@ -310,6 +317,14 @@ namespace RoomAgent.Tests
                 server.Requests.Clear();
                 driver.SetInputAsync(tv, "HDMI_3", none).GetAwaiter().GetResult();
                 Assert(server.Log() == "tv/switchInput {\"inputId\":\"HDMI_3\"}", server.Log());
+
+                List<TvInput> inputs = driver.GetInputsAsync(tv, none).GetAwaiter().GetResult();
+                Assert(inputs.Count == 1 && inputs[0].Id == "HDMI_3" && inputs[0].Label == "PC", "Unexpected inputs");
+                Assert(inputs[0].Current, "Expected the input on screen");
+
+                server.AllowRunningApps = false;
+                inputs = driver.GetInputsAsync(tv, none).GetAwaiter().GetResult();
+                Assert(inputs.Count == 1 && !inputs[0].Current, "Without permission the inputs are still listed");
 
                 driver.PowerOffAsync(tv, none).GetAwaiter().GetResult();
                 server.Requests.Clear();

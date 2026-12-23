@@ -12,6 +12,7 @@ import {
   ShortcutsResponse,
   SteamGame,
   TvCommand,
+  TvInput,
   TvState,
   UpdateStatusResponse,
   WindowsResponse,
@@ -235,6 +236,16 @@ export class RoomAgentClient {
 
   async fetchTvState(id: string): Promise<TvState> {
     return this.request<TvState>('GET', `/api/displays/${encodeURIComponent(id)}`, undefined, 10000);
+  }
+
+  async fetchTvInputs(id: string): Promise<TvInput[]> {
+    const data = await this.request<{ inputs: TvInput[] }>(
+      'GET',
+      `/api/displays/${encodeURIComponent(id)}/inputs`,
+      undefined,
+      10000
+    );
+    return data.inputs;
   }
 
   async sendTvCommand(id: string, command: TvCommand): Promise<void> {

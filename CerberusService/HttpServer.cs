@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.WebSockets;
 using System.Reflection;
@@ -184,7 +185,7 @@ namespace RoomAgent
             }
         }
 
-        // GET /api/displays/{id}, and POST /api/displays/{id}/power|volume|mute|input|button.
+        // GET /api/displays/{id} and /api/displays/{id}/inputs, and POST /api/displays/{id}/power|volume|mute|input|button.
         private async Task HandleTvRequestAsync(HttpListenerRequest req, HttpListenerResponse res, string method, string path)
         {
             string[] parts = path.Substring("/api/displays/".Length).Split('/');
@@ -210,6 +211,23 @@ namespace RoomAgent
                     return;
                 }
 
+                if (method == "GET" && action == "inputs")
+                {
+                    string pcInput = _config.GetDisplay(tvId).Input;
+                    List<TvInput> inputs = await _tvService.GetInputsAsync(tvId).ConfigureAwait(false);
+                    WriteJson(res, 200, JsonSerializer.Serialize(new Dictionary<string, object>
+                    {
+                        { "inputs", inputs.Select(i => new Dictionary<string, object>
+                            {
+                                { "id", i.Id },
+                                { "label", i.Label },
+                                { "pc", string.Equals(i.Id, pcInput, StringComparison.OrdinalIgnoreCase) },
+                                { "current", i.Current }
+                            }).ToList() }
+                    }, JsonOptions));
+                    return;
+                }
+
                 if (method != "POST")
                 {
                     WriteJson(res, 404, "{\"error\":\"not_found\"}");
@@ -217,7 +235,7 @@ namespace RoomAgent
                 }
 
                 Dictionary<string, object> body = ReadJsonBody(req);
-                string value = GetString(body, action == "power" ? "on" : action == "mute" ? "muted" : action == "button" ? "button" : "direction") ?? "";
+                string value = GetString(body, action == "power" ? "on" : action == "mute" ? "muted" : action == "button" ? "button" : action == "input" ? "input" : "direction") ?? "";
                 bool flag;
                 bool isFlag = bool.TryParse(value, out flag);
 
@@ -237,8 +255,8 @@ namespace RoomAgent
                 }
                 else if (action == "input")
                 {
-                    // Turns the TV on first if need be.
-                    _ = _tvService.ActivateAsync(tvId).ContinueWith(
+                    // Turns the TV on first if need be. Without an input it selects the PC's.
+                    _ = _tvService.SelectInputAsync(tvId, value.Length == 0 ? null : value).ContinueWith(
                         t => _logger.Warn("TV " + tvId + " did not switch input: " + t.Exception.GetBaseException().Message),
                         TaskContinuationOptions.OnlyOnFaulted);
                 }
@@ -643,6 +661,7 @@ namespace RoomAgent
                         { "broadcastSupported", true },
                         { "gameFreezeSupported", true },
                         { "tvRemoteSupported", true },
+                        { "tvInputsSupported", true },
                         { "displays", DisplayCatalog.Build(_config, NativeInterop.GetAllDisplayInfos()).ConvertAll(d => new Dictionary<string, object>
                             {
                                 { "id", d.Id },

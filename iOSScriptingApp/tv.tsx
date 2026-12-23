@@ -1,7 +1,7 @@
 // The TV remote, as CerberusExpo/app/tv.tsx.
 
 import { Button, Color, HStack, Image, ScrollView, Spacer, Text, useEffect, useState, VStack } from "scripting"
-import { fetchHealth, fetchTvState, sendTvCommand, TvCommand, TvState } from "./api"
+import { fetchHealth, fetchTvInputs, fetchTvState, sendTvCommand, TvCommand, TvInput, TvState } from "./api"
 import { getPc } from "./model"
 import { label } from "./store"
 import { Card, Colors, backdrop, haptic, useArrival } from "./ui"
@@ -46,6 +46,11 @@ export function TvScreen({ pcId, tvId, name }: { pcId: string; tvId: string; nam
   const [readError, setReadError] = useState<string | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
   const [numbers, setNumbers] = useState(false)
+  // False for a PC whose Cerberus can only select its own input.
+  const [inputsSupported, setInputsSupported] = useState(true)
+  const [sources, setSources] = useState(false)
+  // Undefined while being read.
+  const [inputs, setInputs] = useState<TvInput[] | undefined>(undefined)
 
   let reading = false
   async function refresh() {
@@ -55,6 +60,7 @@ export function TvScreen({ pcId, tvId, name }: { pcId: string; tvId: string; nam
     try {
       const health = await fetchHealth(pc)
       setButtonsSupported(Boolean(health.tvRemoteSupported))
+      setInputsSupported(Boolean(health.tvInputsSupported))
       setState(await fetchTvState(pc, tvId))
       setReadError(null)
     } catch (e: any) {
@@ -84,6 +90,41 @@ export function TvScreen({ pcId, tvId, name }: { pcId: string; tvId: string; nam
     if (command.action !== "button") refresh()
   }
   const press = (button: string) => send({ action: "button", button })
+
+  async function toggleSources() {
+    const pc = getPc(pcId)
+    setSources(!sources)
+    if (sources || !inputsSupported || !pc) return
+    setInputs(undefined)
+    try {
+      setInputs(await fetchTvInputs(pc, tvId))
+      setSendError(null)
+    } catch (e: any) {
+      setSources(false)
+      setSendError(String(e?.message || e))
+    }
+  }
+  function selectInput(input?: string) {
+    setSources(false)
+    send({ action: "input", input })
+  }
+  const source = (title: string, isPc: boolean, input?: string, current?: boolean) => (
+    <Button
+      buttonStyle="bordered"
+      buttonBorderShape={{ roundedRectangleRadius: 12 }}
+      action={() => {
+        haptic()
+        selectInput(input)
+      }}
+    >
+      <HStack frame={{ maxWidth: "infinity", minHeight: 36 }}>
+        <Text font="headline" foregroundStyle={Colors.textBright}>{title}</Text>
+        {current ? <Image systemName="checkmark" foregroundStyle={Colors.green} /> : null}
+        <Spacer />
+        {isPc ? <Text font="caption2" foregroundStyle={Colors.secondary}>PC Input</Text> : null}
+      </HStack>
+    </Button>
+  )
 
   const reachable = state !== undefined
   const on = Boolean(state?.on)
@@ -123,10 +164,24 @@ export function TvScreen({ pcId, tvId, name }: { pcId: string; tvId: string; nam
           <HStack>
             <Key icon="power" caption={on ? "Off" : "On"} color={on ? Colors.red : Colors.green}
               disabled={!reachable} onPress={() => send({ action: "power", on: !on })} />
-            <Key icon="desktopcomputer" caption="PC Input" disabled={!reachable}
-              onPress={() => send({ action: "input" })} />
+            <Key icon="rectangle.on.rectangle" caption="Source" disabled={!reachable}
+              onPress={toggleSources} />
             {named("gearshape", "Settings", "settings")}
           </HStack>
+          {sources ? (
+            <VStack>
+              {!inputsSupported ? (
+                <VStack>
+                  {source("PC Input", false)}
+                  <Text font="caption" foregroundStyle={Colors.secondary}>Update Cerberus on this PC to list every input.</Text>
+                </VStack>
+              ) : inputs === undefined ? (
+                <Text font="caption" foregroundStyle={Colors.secondary}>Reading inputs…</Text>
+              ) : (
+                inputs.map((i) => source(i.label, i.pc, i.id, i.current))
+              )}
+            </VStack>
+          ) : null}
           <HStack><Gap />{nav("chevron.up", "up")}<Gap /></HStack>
           <HStack>
             {nav("chevron.left", "left")}

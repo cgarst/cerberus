@@ -72,6 +72,7 @@ export interface HealthResponse {
   displays?: DisplaySummary[] | null;
   /** The PC can press TV remote buttons. Absent from older services. */
   tvRemoteSupported?: boolean | null;
+  tvInputsSupported?: boolean | null;
   audioDevice?: string | null;
   wolMac?: string | null;
   wolBroadcastIp?: string | null;
@@ -95,11 +96,21 @@ export interface TvState {
   muted?: boolean | null;
 }
 
+export interface TvInput {
+  id: string;
+  label: string;
+  /** The one this PC is plugged into. */
+  pc: boolean;
+  /** On screen now. Absent from older services. */
+  current?: boolean;
+}
+
 export type TvCommand =
   | { action: 'power'; on: boolean }
   | { action: 'mute'; muted: boolean }
   | { action: 'volume'; direction: 'up' | 'down' }
-  | { action: 'input' }
+  /** Without an input, the PC's. */
+  | { action: 'input'; input?: string }
   | { action: 'button'; button: TvButtonName };
 
 export type TvButtonName =

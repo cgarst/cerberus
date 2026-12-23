@@ -72,6 +72,7 @@ export interface Health {
   windowsUpdateSupported?: boolean | null
   broadcastSupported?: boolean | null
   tvRemoteSupported?: boolean | null
+  tvInputsSupported?: boolean | null
   displays?: Display[] | null
   wolMac?: string | null
   wolBroadcastIp?: string | null
@@ -104,11 +105,21 @@ export interface TvState {
   muted?: boolean | null
 }
 
+export interface TvInput {
+  id: string
+  label: string
+  /** The one this PC is plugged into. */
+  pc: boolean
+  /** On screen now. Absent from older services. */
+  current?: boolean
+}
+
 export type TvCommand =
   | { action: "power"; on: boolean }
   | { action: "mute"; muted: boolean }
   | { action: "volume"; direction: "up" | "down" }
-  | { action: "input" }
+  /** Without an input, the PC's. */
+  | { action: "input"; input?: string }
   | { action: "button"; button: string }
 
 export interface Target {
@@ -211,6 +222,9 @@ export const post = (pc: Target, path: string, body?: unknown, timeoutMs?: numbe
 
 export const fetchTvState = (pc: Target, id: string): Promise<TvState> =>
   request(pc, "GET", `/api/displays/${encodeURIComponent(id)}`, undefined, 10000)
+
+export const fetchTvInputs = async (pc: Target, id: string): Promise<TvInput[]> =>
+  (await request(pc, "GET", `/api/displays/${encodeURIComponent(id)}/inputs`, undefined, 10000))?.inputs ?? []
 
 export function sendTvCommand(pc: Target, id: string, command: TvCommand) {
   const { action, ...body } = command
