@@ -120,6 +120,9 @@ export interface Target {
 
 export type ErrorKind = "unreachable" | "unauthorized" | "password_not_set" | "error"
 
+/** What the service answers when it has no signed-in app to pass a request to. */
+export const SIGNED_OUT = "Nobody is signed in on the PC."
+
 export class PcError extends Error {
   kind: ErrorKind
   status: number

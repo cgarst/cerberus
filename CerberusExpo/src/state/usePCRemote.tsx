@@ -21,7 +21,11 @@ import {
   PCConnectionConfig,
   ProfileSummary,
 } from '../api/models';
-import { RoomAgentClient, RoomAgentClientError } from '../api/roomAgentClient';
+import {
+  RoomAgentClient,
+  RoomAgentClientError,
+  SIGNED_OUT_ERROR,
+} from '../api/roomAgentClient';
 import { ConfigBackup, keepSignIns, serializeBackup } from './backup';
 import {
   buildDemoHealth,
@@ -197,9 +201,6 @@ const PCRemoteContext = createContext<PCRemoteContextValue | null>(null);
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-
-/** What the service answers when it has no signed-in app to pass a request to. */
-const SIGNED_OUT_ERROR = 'Nobody is signed in on the PC.';
 
 export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<LoadedSettings>(getDefaultSettings);

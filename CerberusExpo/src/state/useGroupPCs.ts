@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { HealthResponse, WindowsUpdateStatus } from '../api/models';
-import { RoomAgentClient, RoomAgentClientError } from '../api/roomAgentClient';
+import {
+  RoomAgentClient,
+  RoomAgentClientError,
+  SIGNED_OUT_ERROR,
+} from '../api/roomAgentClient';
 import { sendWakeOnLanPacket } from '../utils/wakeOnLan';
 import { ServerProfile } from './storage';
 import { cacheTvs, controllableTvs, KnownTv, loadCachedTvs } from './tvCache';
@@ -166,6 +170,10 @@ export function useGroupPCs() {
           health,
           wakeDeadline: null,
           ...(woke ? { notice: null } : null),
+          // A request refused before anyone signed in no longer applies.
+          ...(!health.signedOut && statusesRef.current[id]?.error === SIGNED_OUT_ERROR
+            ? { error: null }
+            : null),
         });
 
         // A signed-out PC cannot say which TVs it has.

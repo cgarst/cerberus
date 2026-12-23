@@ -3,7 +3,7 @@
 
 import {
   fetchGames, fetchHealth, fetchImage, fetchShortcuts, fetchUpdateStatus, fetchWindows,
-  Game, Health, OpenWindow, PcError, post, Profile, Shortcut,
+  Game, Health, OpenWindow, PcError, post, Profile, Shortcut, SIGNED_OUT,
 } from "./api"
 import { changed, getPc, activePc, setStatusFromHome, updatePc } from "./model"
 import { coverPath, hasCover, loadGames, Pc, saveCover, saveGames } from "./store"
@@ -46,7 +46,6 @@ let pendingGame: Game | null = null
 let wakeRun = 0
 let updateChecked = false
 
-const SIGNED_OUT = "Nobody is signed in to the PC."
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 function set(change: Partial<Session>) {

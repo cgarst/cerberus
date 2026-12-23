@@ -26,6 +26,9 @@ export type RoomAgentErrorKind =
   | 'http_error'
   | 'unreachable';
 
+/** What the service answers when it has no signed-in app to pass a request to. */
+export const SIGNED_OUT_ERROR = 'Nobody is signed in on the PC.';
+
 export class RoomAgentClientError extends Error {
   readonly kind: RoomAgentErrorKind;
   readonly statusCode?: number;

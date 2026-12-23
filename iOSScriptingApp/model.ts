@@ -2,7 +2,7 @@
 // Polling and the rules follow CerberusExpo/src/state/useGroupPCs.ts.
 
 import { useEffect, useState } from "scripting"
-import { fetchHealth, fetchWindowsUpdate, Health, PcError, post, UpdateStatus } from "./api"
+import { fetchHealth, fetchWindowsUpdate, Health, PcError, post, SIGNED_OUT, UpdateStatus } from "./api"
 import { loadSettings, loadTvs, Pc, saveSettings, saveTvs, Settings, Tv } from "./store"
 import { isIPv4, resolveIp, wake } from "./wake"
 
@@ -154,7 +154,12 @@ async function poll(pc: Pc) {
     const health = await fetchHealth(pc)
     failures.set(id, 0)
     const woke = statuses[id]?.wakeDeadline
-    patch(id, { connection: "online", health, wakeDeadline: null, ...(woke ? { notice: null } : {}) })
+    patch(id, {
+      connection: "online", health, wakeDeadline: null,
+      ...(woke ? { notice: null } : {}),
+      // A request refused before anyone signed in no longer applies.
+      ...(!health.signedOut && statuses[id]?.error === SIGNED_OUT ? { error: null } : {}),
+    })
     await remember(pc, health)
 
     let update: UpdateStatus | null = null
