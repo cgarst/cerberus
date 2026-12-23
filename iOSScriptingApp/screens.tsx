@@ -42,7 +42,7 @@ export function GamesScreen() {
     : matches
 
   return (
-    <GeometryReader onAppear={arrive} navigationTitle="Games" navigationBarTitleDisplayMode="inline" background={backdrop()}>
+    <GeometryReader onAppear={arrive} navigationTitle="Game Launcher" navigationBarTitleDisplayMode="inline" background={backdrop()}>
       {(proxy) => {
         const space = proxy.size.width - 28
         const columns = Math.max(3, Math.floor((space + 8) / 128))

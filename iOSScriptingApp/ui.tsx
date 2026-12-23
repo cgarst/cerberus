@@ -1,6 +1,6 @@
 // Pieces shared by the screens. Colors are CerberusExpo/src/theme.ts.
 
-import { Button, Color, HStack, Image, Rectangle, Text, useMemo, useRef, VirtualNode, VStack, ZStack } from "scripting"
+import { Button, Color, HStack, Image, Rectangle, Spacer, Text, useMemo, useRef, VirtualNode, VStack, ZStack } from "scripting"
 import { Game } from "./api"
 import { coverPath, hasCover } from "./store"
 
@@ -131,11 +131,13 @@ export function Icon({ data, fallback }: { data?: string | null; fallback: strin
 }
 
 /** A game's cover from the copy on this iPhone, or its name until there is one. */
-export function Cover({ pcId, game, width, disabled, action }: {
+export function Cover({ pcId, game, width, disabled, playBadge, action }: {
   pcId: string
   game: Game
   width: number
   disabled?: boolean
+  /** For covers whose tap wakes the PC first. */
+  playBadge?: boolean
   action: () => void
 }) {
   const path = coverPath(pcId, game)
@@ -151,6 +153,17 @@ export function Cover({ pcId, game, width, disabled, action }: {
         {hasCover(path)
           ? <Image filePath={path} resizable scaleToFill frame={{ width, height }} />
           : null}
+        {playBadge ? (
+          <VStack frame={{ width, height }}>
+            <Spacer />
+            <HStack>
+              <Spacer />
+              <Image systemName="play.fill" font={15} foregroundStyle={Colors.textBright}
+                frame={{ width: 36, height: 36 }} background={Colors.green}
+                clipShape={{ type: "rect", cornerRadius: 18 }} padding={8} />
+            </HStack>
+          </VStack>
+        ) : null}
       </ZStack>
     </Button>
   )

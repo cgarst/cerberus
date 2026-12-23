@@ -201,7 +201,7 @@ function GameShelf({ pc }: { pc: Pc }) {
   return (
     <Card>
       <HStack>
-        <Header text={`LIBRARY · GAMES (${session.games.length})`} />
+        <Header text="WAKE & PLAY" />
         <Spacer />
         <NavigationLink destination={<GamesScreen />}>
           <Text font="caption" foregroundStyle={Colors.blue}>See all</Text>
@@ -210,7 +210,7 @@ function GameShelf({ pc }: { pc: Pc }) {
       <ScrollView axes="horizontal" scrollIndicator="hidden">
         <HStack spacing={8}>
           {session.games.slice(0, 12).map((game) => (
-            <Cover key={game.id} pcId={pc.id} game={game} width={width} disabled={session.busy}
+            <Cover key={game.id} pcId={pc.id} game={game} width={width} disabled={session.busy} playBadge
               action={() => launchGame(game)} />
           ))}
         </HStack>
