@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - 'v*'
+  # Run from a tag to add the iOS app to its release.
+  workflow_dispatch:
+    inputs:
+      build_ios:
+        description: Build the iOS app
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +25,10 @@ jobs:
     steps:
       - id: meta
         run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "::error::Run this workflow from a v* tag"
+            exit 1
+          fi
           tag="${GITHUB_REF_NAME}"
           version="${tag#v}"
           if [[ "$version" == *-* ]]; then
@@ -39,6 +50,7 @@ jobs:
       channel: ${{ needs.prepare.outputs.channel }}
       version: ${{ needs.prepare.outputs.version }}
       version_code: ${{ github.run_number }}
+      build_ios: ${{ inputs.build_ios == true }}
 
   publish:
     needs: [prepare, build]
@@ -56,6 +68,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # A manual run on an existing release only adds the IPA.
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            shopt -s nullglob
+            ipas=(artifacts/*.ipa)
+            if [ ${#ipas[@]} -gt 0 ]; then
+              gh release upload "${{ github.ref_name }}" "${ipas[@]}" --clobber
+            fi
+            exit 0
+          fi
           args=(
             "${{ github.ref_name }}"
             artifacts/*
@@ -69,6 +90,7 @@ jobs:
 
   altstore-source:
     needs: publish
+    if: inputs.build_ios == true
     permissions:
       contents: write
     uses: ./.github/workflows/altstore-source.yml

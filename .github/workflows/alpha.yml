@@ -14,6 +14,11 @@ on:
       - '.github/workflows/altstore-source.yml'
       - '!**.md'
   workflow_dispatch:
+    inputs:
+      build_ios:
+        description: Build the iOS app
+        type: boolean
+        default: false
 
 concurrency:
   group: alpha
@@ -70,7 +75,7 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       version_code: ${{ github.run_number }}
       build_android: ${{ needs.prepare.outputs.build_mobile == 'true' }}
-      build_ios: ${{ needs.prepare.outputs.build_mobile == 'true' }}
+      build_ios: ${{ inputs.build_ios == true }}
 
   publish:
     needs: [prepare, build]
@@ -102,17 +107,22 @@ jobs:
             --title "Alpha ${{ needs.prepare.outputs.version }}" \
             --notes-file notes.md
 
-          # Remove legacy static 'alpha' release and prune old alpha releases (keep latest 5)
+          # Remove legacy static 'alpha' release and prune old alpha releases (keep latest 5,
+          # plus the newest one with an IPA so the AltStore source does not lose its download)
           gh release delete alpha --cleanup-tag --yes || true
+          keep_ios=$(gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq '[.[] | select((.tag_name | test("^v.*-alpha\\.")) and any(.assets[]; .name | endswith(".ipa")))] | sort_by(.created_at) | last | .tag_name // empty')
           gh release list --limit 100 --json tagName,createdAt \
             --jq '[.[] | select(.tagName | test("^v.*-alpha\\."))] | sort_by(.createdAt) | reverse | .[5:][] | .tagName' \
             | while read -r old_tag; do
-                [ -n "$old_tag" ] && gh release delete "$old_tag" --cleanup-tag --yes || true
+                if [ -n "$old_tag" ] && [ "$old_tag" != "$keep_ios" ]; then
+                  gh release delete "$old_tag" --cleanup-tag --yes || true
+                fi
               done
 
   altstore-source:
     needs: [prepare, publish]
-    if: needs.prepare.outputs.build_mobile == 'true'
+    if: inputs.build_ios == true
     permissions:
       contents: write
     uses: ./.github/workflows/altstore-source.yml

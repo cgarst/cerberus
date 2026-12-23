@@ -24,7 +24,7 @@ on:
         description: Whether to build the iOS app
         required: false
         type: boolean
-        default: true
+        default: false
 
 jobs:
   pc-service:
