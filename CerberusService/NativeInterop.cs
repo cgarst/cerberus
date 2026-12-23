@@ -1266,6 +1266,15 @@ namespace RoomAgent
             return GetForegroundWindow().ToInt64();
         }
 
+        /// <summary>0 when no window is in front.</summary>
+        public static uint GetForegroundProcessId()
+        {
+            IntPtr window = GetForegroundWindow();
+            uint pid = 0;
+            if (window != IntPtr.Zero) GetWindowThreadProcessId(window, out pid);
+            return pid;
+        }
+
         public static bool ToggleXboxMode()
         {
             return SendWinChord(VK_F11);

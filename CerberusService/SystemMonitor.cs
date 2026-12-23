@@ -64,6 +64,7 @@ namespace RoomAgent
 
         private readonly GpuMonitor _gpu;
         private uint _gameProcessId;
+        private readonly FrameAppSelector _frameApps = new FrameAppSelector();
         private readonly string _cpuName;
         private readonly string _ramName;
         private readonly double?[] _fpsRing = new double?[FrameHistoryCapacity];
@@ -376,8 +377,7 @@ namespace RoomAgent
                     int copySize = Math.Min(structSize, (int)header.dwAppEntrySize);
                     byte[] buf = new byte[structSize];
 
-                    string bestExePath = null;
-                    uint bestTime1 = 0;
+                    List<FrameApp> apps = new List<FrameApp>();
 
                     for (uint i = 0; i < header.dwAppArrSize; i++)
                     {
@@ -395,12 +395,7 @@ namespace RoomAgent
                             {
                                 continue;
                             }
-                            if (bestExePath == null || entry.dwTime1 >= bestTime1)
-                            {
-                                bestTime1 = entry.dwTime1;
-                                bestExePath = entry.szName.Trim();
-                                _gameProcessId = entry.dwProcessID;
-                            }
+                            apps.Add(new FrameApp { ProcessId = entry.dwProcessID, ExePath = entry.szName.Trim(), Time = entry.dwTime1 });
                         }
                         finally
                         {
@@ -408,8 +403,11 @@ namespace RoomAgent
                         }
                     }
 
-                    if (!string.IsNullOrWhiteSpace(bestExePath))
+                    FrameApp? picked = _frameApps.Select(apps, NativeInterop.GetForegroundProcessId(), unchecked((uint)Environment.TickCount));
+                    if (picked.HasValue)
                     {
+                        string bestExePath = picked.Value.ExePath;
+                        _gameProcessId = picked.Value.ProcessId;
                         FrameAppMeta meta = GetOrResolveAppMeta(bestExePath);
                         appName = _heroResolver.ResolveGameName(bestExePath) ?? meta.Name;
                         appIcon = meta.Icon;

@@ -256,6 +256,8 @@ namespace RoomAgent.Tests
 
         private static int Main()
         {
+            Run("FrameAppSelectorPrefersForegroundThenPrevious", TestFrameAppSelectorPrefersForegroundThenPrevious);
+            Run("FrameAppSelectorDropsStoppedApps", TestFrameAppSelectorDropsStoppedApps);
             Run("GpuSelectorFollowsGameProcess", TestGpuSelectorFollowsGameProcess);
             Run("GpuSelectorFollowsBusiestWithoutFlicker", TestGpuSelectorFollowsBusiestWithoutFlicker);
             Run("LivingRoomTransitionOrder", TestLivingRoomTransitionOrder);
@@ -655,6 +657,38 @@ namespace RoomAgent.Tests
         private static GpuEngineSample Engine(long luid, uint pid, double percent, string type = "3D")
         {
             return new GpuEngineSample { Luid = luid, ProcessId = pid, Engine = type == "3D" ? 0 : 1, EngineType = type, Percent = percent };
+        }
+
+        private static FrameApp Rendering(uint pid, uint time)
+        {
+            return new FrameApp { ProcessId = pid, ExePath = pid + ".exe", Time = time };
+        }
+
+        private static void TestFrameAppSelectorPrefersForegroundThenPrevious()
+        {
+            FrameAppSelector selector = new FrameAppSelector();
+            Func<uint, uint, uint, uint> select = (first, second, foreground) =>
+                selector.Select(new List<FrameApp> { Rendering(1, first), Rendering(2, second) }, foreground, 10000).Value.ProcessId;
+
+            Assert(select(9900, 9800, 0) == 1, "Expected the newest at first");
+            Assert(select(9800, 9900, 0) == 1, "A newer sample alone must not switch apps");
+            Assert(select(9900, 9800, 2) == 2, "Expected the app in front");
+            Assert(select(9900, 9800, 99) == 2, "Expected to stay put with a non-rendering window in front");
+        }
+
+        private static void TestFrameAppSelectorDropsStoppedApps()
+        {
+            FrameAppSelector selector = new FrameAppSelector();
+            List<FrameApp> apps = new List<FrameApp> { Rendering(1, 9900), Rendering(2, 9800) };
+            Assert(selector.Select(apps, 1, 10000).Value.ProcessId == 1, "Expected the app in front");
+
+            apps = new List<FrameApp> { Rendering(1, 9900), Rendering(2, 19900) };
+            Assert(selector.Select(apps, 1, 20000).Value.ProcessId == 2, "An app that stopped rendering must give way");
+
+            // The tick count wraps to zero after 49 days.
+            apps = new List<FrameApp> { Rendering(3, uint.MaxValue - 100) };
+            Assert(selector.Select(apps, 0, 500).Value.ProcessId == 3, "Expected a sample from before the wrap");
+            Assert(selector.Select(new List<FrameApp>(), 0, 500) == null, "Expected nothing with nothing rendering");
         }
 
         private static void TestGpuSelectorFollowsGameProcess()
