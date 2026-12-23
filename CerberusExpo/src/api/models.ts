@@ -1,18 +1,5 @@
 import { Platform } from 'react-native';
 
-export type ConsoleEnvironmentMode = 'off' | 'minimize-all' | 'virtual-desktop' | 'xbox';
-
-export const CONSOLE_ENVIRONMENT_MODES: {
-  id: ConsoleEnvironmentMode;
-  shortLabel: string;
-  fullLabel: string;
-}[] = [
-  { id: 'off', shortLabel: 'Off', fullLabel: 'Off' },
-  { id: 'minimize-all', shortLabel: 'Minimized', fullLabel: 'Minimize All' },
-  { id: 'virtual-desktop', shortLabel: 'Virtual', fullLabel: 'Virtual Desktop' },
-  { id: 'xbox', shortLabel: 'Xbox', fullLabel: 'Xbox Mode' },
-];
-
 export type OsdMode = 'off' | 'afterburner' | 'radeon';
 
 export const OSD_MODES: {
@@ -30,7 +17,6 @@ export interface ProfileSummary {
   name: string;
   isDefault?: boolean;
   available?: boolean;
-  consoleEnvironmentMode?: string | null;
 }
 
 export interface SystemMetrics {
@@ -87,7 +73,6 @@ export interface HealthResponse {
   /** The PC can press TV remote buttons. Absent from older services. */
   tvRemoteSupported?: boolean | null;
   audioDevice?: string | null;
-  consoleEnvironmentMode?: string | null;
   wolMac?: string | null;
   wolBroadcastIp?: string | null;
   metrics?: SystemMetrics | null;

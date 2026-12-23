@@ -85,7 +85,6 @@ export interface Health {
   gameFreezeSupported?: boolean | null
   frozenGame?: { name: string; heroUrl?: string | null } | null
   audioDevice?: string | null
-  consoleEnvironmentMode?: string | null
 }
 
 export interface UpdateStatus {

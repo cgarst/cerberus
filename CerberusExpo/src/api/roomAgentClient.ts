@@ -195,37 +195,17 @@ export class RoomAgentClient {
     await this.request<unknown>('POST', '/api/update/install', undefined, timeoutMs);
   }
 
-  async switchMode(
-    profileId: string,
-    consoleEnvironmentMode?: string
-  ): Promise<void> {
+  async switchMode(profileId: string): Promise<void> {
     const path = `/api/mode/${encodeURIComponent(profileId)}`;
-    const body = consoleEnvironmentMode ? { consoleEnvironmentMode } : undefined;
-    await this.request<unknown>('POST', path, body, 25000);
+    await this.request<unknown>('POST', path, undefined, 25000);
   }
 
   async cancelPendingSwitch(): Promise<void> {
     await this.request<unknown>('POST', '/api/mode/cancel-pending', undefined, 5000);
   }
 
-  async stopStreaming(
-    targetMode: string,
-    consoleEnvironmentMode?: string
-  ): Promise<void> {
-    const body: Record<string, string> = { targetMode };
-    if (consoleEnvironmentMode) {
-      body.consoleEnvironmentMode = consoleEnvironmentMode;
-    }
-    await this.request<unknown>('POST', '/api/streaming/stop', body, 25000);
-  }
-
-  async setConsoleEnvironmentMode(mode: string): Promise<void> {
-    await this.request<unknown>(
-      'POST',
-      '/api/console-environment',
-      { consoleEnvironmentMode: mode },
-      15000
-    );
+  async stopStreaming(targetMode: string): Promise<void> {
+    await this.request<unknown>('POST', '/api/streaming/stop', { targetMode }, 25000);
   }
 
   async setOsdMode(mode: OsdMode): Promise<OsdResponse> {

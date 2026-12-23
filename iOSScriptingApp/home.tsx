@@ -5,10 +5,10 @@ import {
   Rectangle, ScrollView, Spacer, Text, VStack, ZStack, useEffect, useState,
 } from "scripting"
 import { signIn } from "./actions"
-import { fetchImage, fetchWindowsUpdate, Metrics } from "./api"
+import { fetchImage, Metrics } from "./api"
 import { ManagePcs } from "./manage"
 import { activePc, useModel } from "./model"
-import { GamesScreen, ShortcutsScreen, UpdatesScreen, WindowsScreen } from "./screens"
+import { GamesScreen, ShortcutsScreen, WindowsScreen } from "./screens"
 import { RemoteScreen } from "./remote"
 import {
   action, cancelWake, clearError, dismissServerUpdate, launchGame, profiles, refresh, refreshAll,
@@ -17,7 +17,7 @@ import {
 import { SettingsScreen } from "./settings"
 import { label, Pc } from "./store"
 import { TvScreen } from "./tv"
-import { BigButton, Card, Colors, Cover, Feel, Header, NavigationDestination, Tile, backdrop, haptic } from "./ui"
+import { BigButton, Card, Colors, Cover, Feel, Header, NavigationDestination, backdrop, haptic } from "./ui"
 
 const OSD_MODES = [
   { id: "off", label: "Off" },
@@ -449,54 +449,7 @@ function Tabs({ title, modes, value, onChanged }: {
   )
 }
 
-function UpdateTile({ pc }: { pc: Pc }) {
-  const [summary, setSummary] = useState("Windows Update")
-  useEffect(() => {
-    fetchWindowsUpdate(pc).then((status) => {
-      const count = status.updates.length
-      setSummary(status.rebootRequired ? "Restart required"
-        : count ? `${count} update${count === 1 ? "" : "s"} available` : "Windows Update")
-    }, () => {})
-  }, [pc.id])
-  return (
-    <NavigationLink buttonStyle="plain" destination={<UpdatesScreen />}>
-      <Card>
-        <HStack>
-          <Image systemName="arrow.triangle.2.circlepath" foregroundStyle={Colors.blue} />
-          <Text foregroundStyle={Colors.textBright}>{summary}</Text>
-          <Spacer />
-          <Image systemName="chevron.right" foregroundStyle={Colors.secondary} />
-        </HStack>
-      </Card>
-    </NavigationLink>
-  )
-}
-
-function Power() {
-  useModel()
-  const locked = session.health?.locked
-  const confirm = async (title: string, message: string, confirmLabel: string, path: string) => {
-    if (await Dialog.confirm({ title, message, confirmLabel })) action(path)
-  }
-  const revert = "If another profile is active, CerberusService will revert to the default profile before "
-  return (
-    <VStack alignment="leading" spacing={8}>
-      <Header text="POWER" />
-      <HStack spacing={8}>
-        {typeof locked === "boolean" ? (
-          <Tile title={locked ? "LOCKED" : "LOCK"} icon="lock.fill" feel="warning" color={Colors.text} disabled={locked || session.busy}
-            action={() => confirm("Lock PC?", "You will need to unlock it at the PC.", "Lock Now", "/api/lock")} />
-        ) : null}
-        <Tile title="SLEEP" icon="moon.fill" feel="warning" color={Colors.orange} disabled={session.busy}
-          action={() => confirm("Put PC to sleep?", `${revert}sleeping.`, "Sleep Now", "/api/sleep")} />
-        <Tile title="SHUT DOWN" icon="power" feel="warning" color={Colors.red} disabled={session.busy}
-          action={() => confirm("Shut down PC?", `${revert}shutting down.`, "Shut Down", "/api/shutdown")} />
-      </HStack>
-    </VStack>
-  )
-}
-
-function Online({ pc }: { pc: Pc }) {
+function Online() {
   useModel()
   const health = session.health
   if (!health) return null
@@ -533,8 +486,6 @@ function Online({ pc }: { pc: Pc }) {
         <Tabs title="OSD" modes={osd} value={metrics?.osdMode ?? (metrics?.osdEnabled ? "afterburner" : "off")}
           onChanged={(mode) => action("/api/osd", { mode }, false, 10000)} />
       ) : null}
-      {health.windowsUpdateSupported ? <UpdateTile pc={pc} /> : null}
-      <Power />
     </VStack>
   )
 }
@@ -623,9 +574,9 @@ function Home({ onManage, onClose, next }: {
   const remotes = pc && session.online ? tvs(pc.id) : []
   const remoteFor = (tv: { id: string; name: string }) => <TvScreen pcId={pc!.id} tvId={tv.id} name={tv.name} />
   const tvButton = !remotes.length ? null
-    : remotes.length === 1 ? icon("tv", remoteFor(remotes[0]))
+    : remotes.length === 1 ? icon("av.remote", remoteFor(remotes[0]))
     : (
-      <Menu title="TV Remote" systemImage="tv">
+      <Menu title="TV Remote" systemImage="av.remote">
         {remotes.map((tv) => <NavigationLink key={tv.id} title={tv.name} destination={remoteFor(tv)} />)}
       </Menu>
     )
@@ -667,7 +618,7 @@ function Home({ onManage, onClose, next }: {
             <Banners />
             {session.waking ? <Waking />
               : !session.checked ? null
-              : session.online ? <Online pc={pc} />
+              : session.online ? <Online />
               : <GameShelf pc={pc} />}
             <SignInCard pc={pc} />
           </VStack>

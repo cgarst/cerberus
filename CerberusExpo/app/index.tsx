@@ -298,7 +298,7 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel="TV Remote"
             >
-              <Ionicons name="tv-outline" size={18} color={Colors.text} />
+              <MaterialCommunityIcons name="remote" size={18} color={Colors.text} />
             </SteamPressable>
           ) : null}
           {canManagePCs ? (
@@ -403,13 +403,13 @@ export default function HomeScreen() {
             />
             {tvs.length === 1 ? (
               <Stack.Toolbar.Button
-                icon="tv"
+                icon="av.remote"
                 accessibilityLabel="TV Remote"
                 onPress={handleOpenTv}
               />
             ) : null}
             {tvs.length > 1 ? (
-              <Stack.Toolbar.Menu icon="tv" accessibilityLabel="TV Remote" title="TV Remote">
+              <Stack.Toolbar.Menu icon="av.remote" accessibilityLabel="TV Remote" title="TV Remote">
                 {tvs.map((tv) => (
                   <Stack.Toolbar.MenuAction key={tv.id} onPress={() => openTv(tv)}>
                     {tv.name}
@@ -814,6 +814,18 @@ function OnlineSection({
   // With nobody signed in there is no desktop to arrange, launch on or list.
   const signedOut = Boolean(vm.health?.signedOut);
 
+  // The mobile apps do these from Manage PCs, which the web UI doesn't have.
+  const isWeb = Platform.OS === 'web';
+  const powerSection = isWeb ? (
+    <PowerSection
+      busy={vm.busy}
+      locked={vm.health?.locked}
+      onLock={() => void vm.lockPC()}
+      onSleep={() => void vm.sleepPC()}
+      onShutdown={() => void vm.shutdownPC()}
+    />
+  ) : null;
+
   const desktopTilesSection = !isWide && !signedOut ? (
     <View style={styles.section}>
       <Text style={styles.sectionHeader}>DESKTOP</Text>
@@ -891,7 +903,7 @@ function OnlineSection({
     </View>
   ) : null;
 
-  const windowsUpdateTile = vm.health?.windowsUpdateSupported ? (
+  const windowsUpdateTile = isWeb && vm.health?.windowsUpdateSupported ? (
     <SteamPressable
       onPress={() => {
         triggerHaptic('light');
@@ -1010,13 +1022,7 @@ function OnlineSection({
         {desktopTilesSection}
         {osdSection}
         {toolsRow}
-        <PowerSection
-          busy={vm.busy}
-          locked={vm.health?.locked}
-          onLock={() => void vm.lockPC()}
-          onSleep={() => void vm.sleepPC()}
-          onShutdown={() => void vm.shutdownPC()}
-        />
+        {powerSection}
       </View>
     );
   }
@@ -1043,13 +1049,7 @@ function OnlineSection({
             {osdSection}
             {signedOut ? null : <WindowsPanel inline />}
             {toolsRow}
-            <PowerSection
-              busy={vm.busy}
-              locked={vm.health?.locked}
-              onLock={() => void vm.lockPC()}
-              onSleep={() => void vm.sleepPC()}
-              onShutdown={() => void vm.shutdownPC()}
-            />
+            {powerSection}
           </View>
 
           {vm.health?.metrics ? (
@@ -1091,13 +1091,7 @@ function OnlineSection({
           {osdSection}
           {signedOut ? null : <WindowsPanel inline />}
           {toolsRow}
-          <PowerSection
-            busy={vm.busy}
-            locked={vm.health?.locked}
-            onLock={() => void vm.lockPC()}
-            onSleep={() => void vm.sleepPC()}
-            onShutdown={() => void vm.shutdownPC()}
-          />
+          {powerSection}
         </View>
 
         <View style={[styles.onlineColumn, styles.flexOne]}>

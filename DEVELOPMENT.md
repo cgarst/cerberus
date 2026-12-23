@@ -40,13 +40,13 @@ The tray app enforces a single instance per user session. The executable support
 
 ## Scripting script
 
-`iOSScriptingApp/` is the app rebuilt natively for [Scripting](https://scriptingapp.github.io): home screen, game library, shortcuts, windows, Windows Update, TV and remote input, Manage PCs and settings, all through the service's API. It shares no code with the app, so make changes in both. A release zips the folder into `Cerberus-*.scripting`, with the release version put in `script.json`. To try it, copy the folder's files into a `Cerberus` folder in Scripting's `scripts` folder in iCloud Drive.
+`iOSScriptingApp/` is the app rebuilt natively for [Scripting](https://scriptingapp.github.io): home screen, game library, shortcuts, windows, TV and remote input, Manage PCs and settings, all through the service's API. It shares no code with the app, so make changes in both. A release zips the folder into `Cerberus-*.scripting`, with the release version put in `script.json`. To try it, copy the folder's files into a `Cerberus` folder in Scripting's `scripts` folder in iCloud Drive.
 
 To see errors, run `npx scripting-cli start` in a folder outside the repo, holding a copy of the script as `scripts/Cerberus/`, connect from the app and choose "sync files and run script". This also syncs Scripting's type definitions to `dts/`. A script that does not compile opens nothing and says nothing on the phone. In particular, Scripting rejects generic arrow functions (`<T>(…) => …`) with `SyntaxError: Unexpected token ','`, though `tsc` accepts them, so use a `function` declaration. Scripting also hands an importer the value an export had at first, so never reassign an `export let`: change the object in place. And it does not redraw a component whose props are unchanged, so one that reads shared state calls `useModel()` itself.
 
 Liquid Glass is only for controls that float over content: the home screen's action bar and the system's toolbar. Cards use a standard material and buttons inside content use the standard styles.
 
-Scripting has no UDP in JavaScript, and iOS refuses broadcasts to it, so `wake.ts` uses its embedded Python to send the magic packet to the PC's IP address, with the `SendWOL` shortcut as the fallback.
+Scripting has no UDP in JavaScript, and iOS refuses broadcasts to it, so `wake.ts` uses its embedded Python to send the magic packet to the PC's IP address.
 
 ## Exporting the web UI and demo mode
 

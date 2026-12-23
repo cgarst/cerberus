@@ -9,7 +9,6 @@ import React, {
 } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import {
-  ConsoleEnvironmentMode,
   DesktopShortcut,
   getBaseUrl,
   SteamGame,
@@ -152,7 +151,6 @@ interface PCRemoteContextValue {
   nonDefaultProfiles: ProfileSummary[];
   isStreaming: boolean;
   isNonDefaultActive: boolean;
-  currentConsoleEnvironmentMode: ConsoleEnvironmentMode;
   statusChipText: string;
 
   refreshNow: () => Promise<void>;
@@ -165,7 +163,6 @@ interface PCRemoteContextValue {
   /** Wakes the PC and waits for it, without switching profiles. */
   wakePC: () => void;
   stopStreaming: (targetMode: string) => Promise<void>;
-  setConsoleEnvironmentMode: (mode: ConsoleEnvironmentMode) => Promise<void>;
   setOsdMode: (next: OsdMode) => Promise<void>;
   lockPC: () => Promise<void>;
   setGameFrozen: (frozen: boolean) => Promise<void>;
@@ -275,9 +272,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const demoIdle = isDemoIdleEnabled();
   const demoModeRef = useRef<string>(demoInitialMode);
   const demoStreamingRef = useRef(isDemoStreamingEnabled());
-  const demoConsoleEnvRef = useRef<ConsoleEnvironmentMode>(
-    demoInitialMode === 'office' ? 'off' : 'virtual-desktop'
-  );
   const demoActiveGameRef = useRef<string | null>(
     demoIdle ? null : DEMO_ACTIVE_GAME
   );
@@ -531,7 +525,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         tick: t,
         mode: demoModeRef.current,
         streamingActive: demoStreamingRef.current,
-        consoleEnvironmentMode: demoConsoleEnvRef.current,
         osdMode: demoOsdRef.current,
         activeGame: demoActiveGameRef.current,
         gameFrozen: demoFrozenRef.current,
@@ -1093,8 +1086,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     async (mode: string) => {
       if (settingsRef.current.isDemoMode) {
         demoModeRef.current = mode;
-        demoConsoleEnvRef.current =
-          mode !== 'office' ? 'virtual-desktop' : 'off';
         applyDemoTick();
         return;
       }
@@ -1169,28 +1160,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       if (settingsRef.current.isDemoMode) {
         demoStreamingRef.current = false;
         demoModeRef.current = targetMode || 'office';
-        demoConsoleEnvRef.current =
-          !targetMode || targetMode === 'office' ? 'off' : 'virtual-desktop';
         applyDemoTick();
         return;
       }
       await performAction(
         () => new RoomAgentClient(getConfig()).stopStreaming(targetMode),
         { refreshWindowsAfter: true }
-      );
-    },
-    [getConfig, performAction]
-  );
-
-  const setConsoleEnvironmentMode = useCallback(
-    async (mode: ConsoleEnvironmentMode) => {
-      if (settingsRef.current.isDemoMode) {
-        demoConsoleEnvRef.current = mode;
-        applyDemoTick();
-        return;
-      }
-      await performAction(() =>
-        new RoomAgentClient(getConfig()).setConsoleEnvironmentMode(mode)
       );
     },
     [getConfig, performAction]
@@ -1513,19 +1488,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     pcOnline &&
     !isStreaming &&
     activeProfile?.id.toLowerCase() !== defaultProfile?.id.toLowerCase();
-
-  const currentConsoleEnvironmentMode: ConsoleEnvironmentMode = useMemo(() => {
-    const raw = health?.consoleEnvironmentMode;
-    if (
-      raw === 'off' ||
-      raw === 'minimize-all' ||
-      raw === 'virtual-desktop' ||
-      raw === 'xbox'
-    ) {
-      return raw;
-    }
-    return 'off';
-  }, [health?.consoleEnvironmentMode]);
 
   const statusChipText = useMemo(() => {
     if (wakeInProgress) return 'Waking…';
@@ -1895,7 +1857,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     nonDefaultProfiles,
     isStreaming,
     isNonDefaultActive,
-    currentConsoleEnvironmentMode,
     statusChipText,
     refreshNow,
     refreshStatus,
@@ -1906,7 +1867,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     wakeOnly,
     wakePC,
     stopStreaming,
-    setConsoleEnvironmentMode,
     setOsdMode,
     lockPC,
     setGameFrozen,

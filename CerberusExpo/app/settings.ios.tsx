@@ -22,7 +22,6 @@ import {
   textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import { Stack, useRouter } from 'expo-router';
-import { CONSOLE_ENVIRONMENT_MODES, ConsoleEnvironmentMode } from '../src/api/models';
 import {
   getServerLabel,
   isBroadcastSeconds,
@@ -92,7 +91,6 @@ function SettingsForm() {
 
   const isSignedIn = vm.bearerToken.trim().length > 0;
   // The setting lives on the PC, which needs someone signed in to apply it.
-  const showConsole = vm.pcOnline && Boolean(vm.health) && !vm.health?.signedOut;
 
   return (
     <>
@@ -239,26 +237,6 @@ function SettingsForm() {
               />
             ) : null}
           </Section>
-
-          {showConsole ? (
-            <Section title="Console Environment">
-              <Picker<ConsoleEnvironmentMode>
-                label="Mode"
-                selection={vm.currentConsoleEnvironmentMode}
-                onSelectionChange={(val) => {
-                  triggerHaptic('light');
-                  void vm.setConsoleEnvironmentMode(val);
-                }}
-                modifiers={[pickerStyle('menu'), disabled(vm.busy)]}
-              >
-                {CONSOLE_ENVIRONMENT_MODES.map((mode) => (
-                  <Text key={mode.id} modifiers={[tag(mode.id)]}>
-                    {mode.fullLabel}
-                  </Text>
-                ))}
-              </Picker>
-            </Section>
-          ) : null}
 
           {isWakeOnLanSupported ? (
             <Section title="Wake-on-LAN">

@@ -50,7 +50,7 @@ Optional mobile apps (can alternatively use web UI):
 1. Download `Cerberus-*.scripting` from [Releases](https://github.com/cgarst/cerberus/releases) and open it in Scripting to import it.
 2. Run it and add your PC in **Settings**, or restore a backup file exported from the app.
 
-To wake a PC, the script sends the Wake-on-LAN packet to the PC's IP address, and iOS asks to let Scripting find devices on your local network. If that does not wake your PC, make a shortcut named `SendWOL` that sends a Wake-on-LAN packet to the MAC address given as **Shortcut Input**, such as with [WebSSH](https://webssh.net)'s **Send Wake-on-LAN Packet** action, and turn on **Use the SendWOL Shortcut** in the PC's settings.
+To wake a PC, the script sends the Wake-on-LAN packet to the PC's IP address, and iOS asks to let Scripting find devices on your local network.
 
 The script does not update itself: import a newer release to update it.
 

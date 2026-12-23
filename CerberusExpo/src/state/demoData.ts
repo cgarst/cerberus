@@ -1,5 +1,4 @@
 import {
-  ConsoleEnvironmentMode,
   DesktopShortcut,
   HealthResponse,
   OpenWindow,
@@ -247,7 +246,6 @@ export function buildDemoHealth(params: {
   tick: number;
   mode: string;
   streamingActive?: boolean;
-  consoleEnvironmentMode: ConsoleEnvironmentMode;
   osdMode: OsdMode;
   activeGame: string | null;
   gameFrozen?: boolean;
@@ -258,7 +256,6 @@ export function buildDemoHealth(params: {
     tick,
     mode,
     streamingActive = false,
-    consoleEnvironmentMode,
     osdMode,
     activeGame,
     gameFrozen = false,
@@ -302,14 +299,12 @@ export function buildDemoHealth(params: {
         name: 'Office',
         isDefault: true,
         available: true,
-        consoleEnvironmentMode: 'off',
       },
       {
         id: 'living-room',
         name: 'Living Room',
         isDefault: false,
         available: true,
-        consoleEnvironmentMode: 'virtual-desktop',
       },
     ],
     streamingActive,
@@ -344,7 +339,6 @@ export function buildDemoHealth(params: {
       : mode === 'living-room'
       ? DEMO_SYSTEM_SPECS.livingRoomAudio
       : DEMO_SYSTEM_SPECS.officeAudio,
-    consoleEnvironmentMode,
     metrics: {
       cpuName: DEMO_SYSTEM_SPECS.cpuName,
       cpuPercent,

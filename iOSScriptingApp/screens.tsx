@@ -1,13 +1,13 @@
-// Game library, shortcuts, open windows and Windows Update, as the app's screens
-// of the same names.
+// Game library, shortcuts, and open windows, as the app's screens of the
+// same names.
 
 import {
   Button, GeometryReader, HStack, Image, LazyVGrid, Navigation, Picker, ScrollView, Spacer, Text,
   TextField, useEffect, useState, VStack,
 } from "scripting"
-import { fetchWindowsUpdate, OpenWindow, post, UpdateStatus } from "./api"
+import { OpenWindow } from "./api"
 import { activePc, useModel } from "./model"
-import { action, launchGame, perform, refreshAll, refreshWindows, session } from "./session"
+import { action, launchGame, refreshAll, refreshWindows, session } from "./session"
 import { Card, Colors, Cover, Icon, Tile, backdrop, haptic, useArrival } from "./ui"
 
 const SORT_KEY = "gameSort"
@@ -157,85 +157,6 @@ export function WindowsScreen() {
               </HStack>
             </Card>
           ))}
-      </VStack>
-    </ScrollView>
-  )
-}
-
-export function UpdatesScreen() {
-  const arrive = useArrival()
-  useModel()
-  const [status, setStatus] = useState<UpdateStatus | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  async function read() {
-    const pc = activePc()
-    if (!pc || !session.online) return
-    try {
-      setStatus(await fetchWindowsUpdate(pc))
-      setError(null)
-    } catch (e: any) {
-      setError(String(e?.message || e))
-    }
-  }
-  async function send(path: string) {
-    await perform((pc) => post(pc, path))
-    await read()
-  }
-
-  const working = Boolean(status && status.state !== "idle")
-  useEffect(() => {
-    read()
-    const timer = setInterval(read, 3000)
-    return () => clearInterval(timer)
-  }, [])
-
-  const count = status?.updates.length ?? 0
-  const headline = !session.online ? "PC is offline"
-    : !status ? "Loading…"
-    : status.state === "checking" ? "Checking for updates…"
-    : working ? (status.total
-      ? `${status.state === "installing" ? "Installing" : "Downloading"} ${status.current} of ${status.total}…`
-      : "Checking for updates…")
-    : status.rebootRequired ? "Restart required"
-    : count ? `${count} update${count === 1 ? "" : "s"} available`
-    : status.lastCheckedUtc ? "Up to date" : "Not checked yet"
-  const off = !session.online || working
-
-  return (
-    <ScrollView onAppear={arrive} navigationTitle="Windows Update" navigationBarTitleDisplayMode="inline" background={backdrop()}>
-      <VStack spacing={10} padding={14}>
-        <Card>
-          <Text font="headline" foregroundStyle={Colors.textBright}>{headline}</Text>
-          {status?.lastCheckedUtc ? (
-            <Text font="caption" foregroundStyle={Colors.secondary}>
-              Last checked {new Date(status.lastCheckedUtc).toLocaleString()}
-            </Text>
-          ) : null}
-          {status?.message ? <Text font="caption" foregroundStyle={Colors.secondary}>{status.message}</Text> : null}
-          {error || status?.error ? <Text font="caption" foregroundStyle={Colors.red}>{error || status?.error || ""}</Text> : null}
-        </Card>
-        <HStack spacing={8}>
-          <Tile title="CHECK" icon="magnifyingglass" disabled={off} action={() => send("/api/windows-update/check")} />
-          <Tile title="INSTALL" icon="arrow.down.circle" disabled={off || !count}
-            action={() => send("/api/windows-update/install")} />
-          <Tile title="RESTART" feel="warning" icon="arrow.clockwise" color={Colors.orange} disabled={off} action={async () => {
-            const yes = await Dialog.confirm({
-              title: "Restart PC?",
-              message: "Unsaved work may stop the restart. Cerberus comes back only after Windows signs you in.",
-              confirmLabel: "Restart Now",
-            })
-            if (yes) send("/api/restart")
-          }} />
-        </HStack>
-        {(status?.updates ?? []).map((update) => (
-          <Card key={update.id}>
-            <Text foregroundStyle={Colors.textBright}>{update.title}</Text>
-            {update.sizeMb != null
-              ? <Text font="caption" foregroundStyle={Colors.secondary}>Up to {update.sizeMb} MB</Text>
-              : null}
-          </Card>
-        ))}
       </VStack>
     </ScrollView>
   )

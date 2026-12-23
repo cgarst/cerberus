@@ -17,8 +17,6 @@ export interface Pc {
   bearerToken: string
   /** The IP address a host name last resolved to. A sleeping PC's name may not resolve. */
   wakeIp: string
-  /** Wake with the SendWOL shortcut instead of sending the packet from here. */
-  useShortcut: boolean
   /** The profile picked to wake into. Empty until one is picked. */
   wakeProfileId: string
 }
@@ -57,7 +55,6 @@ export function createPc(): Pc {
     pcName: "",
     bearerToken: "",
     wakeIp: "",
-    useShortcut: false,
     wakeProfileId: "",
   }
 }
@@ -80,7 +77,6 @@ export function parsePc(raw: any): Pc {
     knownProfiles: Array.isArray(raw?.knownProfiles) ? raw.knownProfiles : [],
     pcName: text(raw?.pcName, ""),
     wakeIp: text(raw?.wakeIp, ""),
-    useShortcut: raw?.useShortcut === true,
     wakeProfileId: text(raw?.wakeProfileId, ""),
   }
 }
@@ -141,7 +137,7 @@ export function serializeBackup(settings: Settings): string {
       broadcastSeconds: settings.broadcastSeconds,
       launchScreen: settings.launchScreen,
       activeServer: Math.max(0, settings.servers.findIndex((pc) => pc.id === settings.activeId)),
-      servers: settings.servers.map(({ id, bearerToken, wakeIp, useShortcut, ...pc }) => pc),
+      servers: settings.servers.map(({ id, bearerToken, wakeIp, ...pc }) => pc),
     },
     null,
     2,
@@ -161,7 +157,7 @@ export function parseBackup(json: string, current: Settings): Settings {
   const servers = data.servers.map((raw: any) => {
     const pc = parsePc({ ...raw, id: undefined })
     const old = current.servers.find((s) => address(s) === address(pc))
-    return old ? { ...pc, bearerToken: old.bearerToken, wakeIp: old.wakeIp, useShortcut: old.useShortcut } : pc
+    return old ? { ...pc, bearerToken: old.bearerToken, wakeIp: old.wakeIp } : pc
   })
   return {
     servers,

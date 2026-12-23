@@ -5,8 +5,6 @@
 
 import { Pc } from "./store"
 
-export const SHORTCUT = "SendWOL"
-
 export const isIPv4 = (host: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(host.trim())
 
 export const SEND = `
@@ -40,23 +38,13 @@ export async function resolveIp(host: string): Promise<string> {
   return result.exitCode === 0 && isIPv4(ip) ? ip : ""
 }
 
-async function runShortcut(mac: string) {
-  const url =
-    `shortcuts://x-callback-url/run-shortcut?name=${encodeURIComponent(SHORTCUT)}` +
-    `&input=text&text=${encodeURIComponent(mac.trim().replace(/-/g, ":"))}` +
-    `&x-success=${encodeURIComponent("scripting://")}`
-  if (!(await Safari.openURL(url))) throw new Error(`Could not run the ${SHORTCUT} shortcut.`)
-}
-
 export async function wake(pc: Pc) {
   if (!/^[0-9a-f]{12}$/i.test(pc.pcMac.replace(/[:.\s-]/g, ""))) {
     throw new Error(`"${pc.pcMac}" is not a MAC address.`)
   }
-  if (pc.useShortcut) return runShortcut(pc.pcMac)
   const ip = isIPv4(pc.pcHost) ? pc.pcHost.trim() : pc.wakeIp.trim() || pc.pcHost.trim()
   // The broadcast costs nothing where iOS allows it.
   const targets = [ip, pc.broadcastIp.trim()].filter(Boolean).join(",")
   const result = await Python.run(SEND, { env: { WOL_MAC: pc.pcMac, WOL_TARGETS: targets } })
-  if (result.exitCode === 0) return
-  await runShortcut(pc.pcMac)
+  if (result.exitCode !== 0) throw new Error(result.output.trim() || "Could not send the Wake-on-LAN packet.")
 }
