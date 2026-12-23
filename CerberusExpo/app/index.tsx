@@ -36,6 +36,7 @@ import { GameShelf } from '../src/components/GameLibrary';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
 import { WindowsPanel } from '../src/components/WindowsPanel';
+import { useActiveTvs } from '../src/state/useActiveTvs';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
@@ -263,6 +264,21 @@ export default function HomeScreen() {
     }
   }, [remoteInputEnabled, router]);
 
+  const tvs = useActiveTvs();
+  const handleOpenTv = React.useCallback(() => {
+    triggerHaptic('light');
+    // With several, Manage PCs lists them to pick from.
+    if (tvs.length > 1 && canManagePCs) {
+      handleOpenManagePCs();
+      return;
+    }
+    const [tv] = tvs;
+    router.push({
+      pathname: '/tv',
+      params: { server: vm.activeServerId, tv: tv.id, name: tv.name },
+    });
+  }, [canManagePCs, handleOpenManagePCs, router, tvs, vm.activeServerId]);
+
   useLayoutEffect(() => {
     if (Platform.OS === 'ios') return;
     navigation.setOptions({
@@ -279,13 +295,36 @@ export default function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel="Remote Input"
           >
-            <Ionicons
-              name="keypad-outline"
-              size={iconSize}
-              color={remoteInputEnabled ? Colors.text : Colors.textMuted}
-            />
-            {inShell ? <Text style={styles.shellBtnLabel}>Remote</Text> : null}
+            {inShell ? (
+              <>
+                <MaterialCommunityIcons
+                  name="mouse"
+                  size={iconSize}
+                  color={remoteInputEnabled ? Colors.text : Colors.textMuted}
+                />
+                <Text style={styles.shellBtnLabel} numberOfLines={1}>Mouse</Text>
+              </>
+            ) : (
+              <Ionicons
+                name="keypad-outline"
+                size={iconSize}
+                color={remoteInputEnabled ? Colors.text : Colors.textMuted}
+              />
+            )}
           </SteamPressable>
+          {inShell && tvs.length > 0 ? (
+            <SteamPressable
+              onPress={handleOpenTv}
+              disabled={!vm.pcOnline}
+              hitSlop={10}
+              style={[styles.headerBtn, styles.shellBtn, !vm.pcOnline && styles.headerBtnDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel="TV Remote"
+            >
+              <MaterialCommunityIcons name="remote-tv" size={iconSize} color={Colors.text} />
+              <Text style={styles.shellBtnLabel} numberOfLines={1}>TV</Text>
+            </SteamPressable>
+          ) : null}
           {canManagePCs ? (
             <SteamPressable
               onPress={handleOpenManagePCs}
@@ -330,7 +369,7 @@ export default function HomeScreen() {
         </View>
       ),
     });
-  }, [canManagePCs, handleOpenManagePCs, handleOpenRemoteInput, navigation, remoteInputEnabled, router, vm]);
+  }, [canManagePCs, handleOpenManagePCs, handleOpenRemoteInput, handleOpenTv, navigation, remoteInputEnabled, router, tvs, vm]);
 
   const stackRoutes = navigation.getState()?.routes;
   const isFirstScreen = !stackRoutes || stackRoutes[0]?.name === 'index';
