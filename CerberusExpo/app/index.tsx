@@ -43,6 +43,9 @@ import { getCachedSteamHeroArt } from '../src/utils/steamHero';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
 import { callShell, inShell, isApp } from '../src/shell';
 
+// Outside the component, as opening a PC from Manage PCs can mount home again.
+let launchHandled = false;
+
 export default function HomeScreen() {
   const vm = usePCRemote();
   const router = useRouter();
@@ -59,12 +62,12 @@ export default function HomeScreen() {
     vm.servers.some((s) => s.pcHost.trim());
 
   // Decided once, when the saved settings arrive, so that adding a second PC
-  // or changing the setting doesn't navigate anywhere.
-  const launchHandled = useRef(false);
+  // or changing the setting doesn't navigate anywhere. Replacing home makes
+  // Manage PCs the first screen, with nothing to go back to.
   useEffect(() => {
-    if (!vm.settingsLoaded || launchHandled.current) return;
-    launchHandled.current = true;
-    if (canManagePCs && vm.launchScreen === 'manage-pcs') router.push('/group');
+    if (!vm.settingsLoaded || launchHandled) return;
+    launchHandled = true;
+    if (canManagePCs && vm.launchScreen === 'manage-pcs') router.replace('/group');
   }, [canManagePCs, router, vm.launchScreen, vm.settingsLoaded]);
 
   // A frozen game stays on the banner, though it no longer renders any frames.
@@ -230,8 +233,13 @@ export default function HomeScreen() {
 
   const handleOpenManagePCs = React.useCallback(() => {
     triggerHaptic('light');
-    router.push('/group');
-  }, [router]);
+    // Home sits above Manage PCs when the app opened there.
+    if (navigation.getState()?.routes.some((r) => r.name === 'group')) {
+      router.dismissTo('/group');
+    } else {
+      router.push('/group');
+    }
+  }, [navigation, router]);
 
   const handleOpenRemoteInput = React.useCallback(() => {
     if (remoteInputEnabled) {
@@ -310,6 +318,9 @@ export default function HomeScreen() {
     });
   }, [canManagePCs, handleOpenManagePCs, handleOpenRemoteInput, navigation, remoteInputEnabled, router, vm]);
 
+  const stackRoutes = navigation.getState()?.routes;
+  const isFirstScreen = !stackRoutes || stackRoutes[0]?.name === 'index';
+
   const onRefresh = async () => {
     setRefreshing(true);
     await vm.refreshNow();
@@ -342,18 +353,21 @@ export default function HomeScreen() {
     <>
       {Platform.OS === 'ios' && (
         <>
-          <Stack.Toolbar placement="left">
-            <Stack.Toolbar.View hidesSharedBackground>
-              <View style={styles.headerTitleRow}>
-                <Image
-                  source={require('../assets/icon.png')}
-                  style={styles.headerIcon}
-                  resizeMode="contain"
-                />
-                <Text style={styles.headerTitleText}>Cerberus</Text>
-              </View>
-            </Stack.Toolbar.View>
-          </Stack.Toolbar>
+          {/* These would take the place of the back button. */}
+          {isFirstScreen ? (
+            <Stack.Toolbar placement="left">
+              <Stack.Toolbar.View hidesSharedBackground>
+                <View style={styles.headerTitleRow}>
+                  <Image
+                    source={require('../assets/icon.png')}
+                    style={styles.headerIcon}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.headerTitleText}>Cerberus</Text>
+                </View>
+              </Stack.Toolbar.View>
+            </Stack.Toolbar>
+          ) : null}
           <Stack.Toolbar placement="right">
             <Stack.Toolbar.Button
               icon="computermouse"

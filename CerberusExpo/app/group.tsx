@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Redirect, Stack, useRouter } from 'expo-router';
+import { Redirect, Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { getServerLabel, ServerProfile } from '../src/state/storage';
@@ -141,6 +141,12 @@ export default function GroupRoute() {
 function GroupScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const navigation = useNavigation();
+  // False when the app opened here, and home isn't underneath.
+  const hasHomeBelow = Boolean(
+    navigation.getState()?.routes.some((r) => r.name === 'index')
+  );
+  const openSettings = () => router.push('/settings');
   const { selectServer, updateServer, broadcastSeconds } = usePCRemote();
   const { servers, getStatus, run, tvs } = useGroupPCs();
   const allTvs = servers.flatMap((server) =>
@@ -256,12 +262,22 @@ function GroupScreen() {
         },
       ]}
     >
-      {inShell ? (
+      {/* As the first screen, this needs its own way into Settings. */}
+      {Platform.OS === 'ios' && !hasHomeBelow ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon="gearshape"
+            accessibilityLabel="Settings"
+            onPress={openSettings}
+          />
+        </Stack.Toolbar>
+      ) : null}
+      {inShell || (Platform.OS === 'android' && !hasHomeBelow) ? (
         <Stack.Screen
           options={{
             headerRight: () => (
               <SteamPressable
-                onPress={() => router.push('/settings')}
+                onPress={openSettings}
                 hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Add or edit PCs"
@@ -395,7 +411,8 @@ function GroupScreen() {
                 onPress={() => {
                   triggerHaptic('light');
                   selectServer(server.id);
-                  router.back();
+                  if (hasHomeBelow) router.dismissTo('/');
+                  else router.push('/');
                 }}
                 hitSlop={10}
                 accessibilityRole="button"
