@@ -16,6 +16,10 @@
 // Small and Lock Screen widgets show the status unless told otherwise, medium and
 // large ones the recently played games.
 //
+// Shortcuts and Siri: give Scriptable's "Run Script" action a Parameter such as
+// "status", "wake", "sleep", "shut down", "lock", "switch to Living Room" or
+// "play Hades". Start it with a PC's name and a colon to pick that PC.
+//
 // Files beside this script:
 //   cerberus-ui.html   the screens, downloaded by this script
 //   cerberus-pcs.json  your PCs, in the Cerberus app's backup format
@@ -106,7 +110,8 @@ const pcId = (pc) => pc.id || `pc:${address(pc)}`;
 
 /**
  * The saved PCs and settings as the web app keeps them. `open` is what a widget
- * tap asked for: the PC to show, and a game to start on it.
+ * tap or a command asked for: the PC to show, and a game to start on it or a
+ * profile to wake it into ("*" to only wake it).
  */
 function seed(open = {}) {
   const servers = store.servers.map((pc) => ({
@@ -121,6 +126,7 @@ function seed(open = {}) {
   return {
     ...cache,
     ...(asked && open.game ? { "cerberus.launch": open.game } : null),
+    ...(asked && open.wake ? { "cerberus.wake": open.wake } : null),
     servers: JSON.stringify({ servers, activeServerId: active.id }),
     broadcast_seconds: String(store.broadcastSeconds || 10),
     launch_screen: store.launchScreen || "last-pc",
@@ -155,6 +161,25 @@ function save({ key, value }) {
     return;
   }
   files.writeString(path(PCS_FILE), JSON.stringify(store, null, 2));
+}
+
+/** Keeps a PC's profile names, so a command can name one while the PC sleeps. */
+function rememberProfiles(pc, health) {
+  if (!Array.isArray(health?.profiles)) return;
+  const key = `profiles.${pcId(pc)}`;
+  const value = JSON.stringify(health.profiles.map(({ id, name }) => ({ id, name })));
+  if (cache[key] === value) return;
+  cache[key] = value;
+  local.writeString(localPath(CACHE_FILE), JSON.stringify(cache));
+}
+
+/** A list the script has kept for a PC, such as its games. */
+function cached(key) {
+  try {
+    return JSON.parse(cache[key] || "[]");
+  } catch (e) {
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------- pictures
@@ -214,7 +239,18 @@ async function request({ url, method, headers, body }) {
   call.timeoutInterval = 25;
   try {
     const text = await call.loadString();
-    return { status: call.response.statusCode, text };
+    const status = call.response.statusCode;
+    if (status === 200 && url.endsWith("/api/health")) {
+      const pc = store.servers.find((s) => url.toLowerCase() === `http://${address(s)}/api/health`);
+      if (pc) {
+        try {
+          rememberProfiles(pc, JSON.parse(text));
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+    return { status, text };
   } catch (e) {
     return { status: 0, text: "" };
   }
@@ -302,21 +338,26 @@ function findPc(name) {
 
 const pcLabel = (pc) => String(pc.name || pc.pcName || pc.pcHost).trim();
 
-/** The link a tap opens: this script, showing a PC and perhaps starting a game. */
-function tapUrl(pc, game) {
+/** The link a tap opens: this script, showing a PC and perhaps acting on it. */
+function tapUrl(pc, game, wake) {
   const base = URLScheme.forRunningScript();
-  const query = `pc=${encodeURIComponent(pcId(pc))}` + (game ? `&game=${encodeURIComponent(game.id)}` : "");
+  const query = `pc=${encodeURIComponent(pcId(pc))}` +
+    (game ? `&game=${encodeURIComponent(game.id)}` : "") +
+    (wake ? `&wake=${encodeURIComponent(wake)}` : "");
   return `${base}${base.includes("?") ? "&" : "?"}${query}`;
 }
 
-/** A PC's JSON answer. Status 0 when it cannot be reached. */
-async function ask(pc, endpoint) {
+/**
+ * A PC's JSON answer. Status 0 when it cannot be reached. A widget has only a few
+ * seconds to draw, hence the short default timeout.
+ */
+async function ask(pc, endpoint, { method = "GET", seconds = 5 } = {}) {
   const token = tokenFor(pc);
   const call = new Request(`http://${address(pc)}${endpoint}`);
+  call.method = method;
   if (token) call.headers = { Authorization: `Bearer ${token}` };
   call.allowInsecureRequest = true;
-  // A widget has only a few seconds to draw.
-  call.timeoutInterval = 5;
+  call.timeoutInterval = seconds;
   try {
     const text = await call.loadString();
     const status = call.response.statusCode;
@@ -348,6 +389,7 @@ async function pcStatus(pc) {
       lastSeen: last ? new Date(last.at) : null,
     };
   }
+  rememberProfiles(pc, data);
   const profile = data.activeProfileName || "Awake";
   seen[pcId(pc)] = { profile, at: Date.now() };
   local.writeString(file, JSON.stringify(seen));
@@ -421,11 +463,7 @@ async function recentGames(pc) {
     local.writeString(localPath(CACHE_FILE), JSON.stringify(cache));
     return data.games;
   }
-  try {
-    return JSON.parse(cache[key] || "[]");
-  } catch (e) {
-    return [];
-  }
+  return cached(key);
 }
 
 /** A small copy of a cover, as widgets have little memory. Null if there is none. */
@@ -524,6 +562,119 @@ async function showWidget() {
     addText(widget, `Cerberus: ${e.message || e}`, 12).lineLimit = 4;
   }
   Script.setWidget(widget);
+}
+
+// ---------------------------------------------------------------- Shortcuts and Siri
+
+/** Names as they are said or typed: no case, spaces or punctuation. */
+const plain = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** The items a name could mean: an exact match, else those starting with or containing it. */
+function matches(items, name) {
+  const wanted = plain(name);
+  if (!wanted) return [];
+  const exact = items.find((item) => plain(item.name) === wanted);
+  if (exact) return [exact];
+  const starting = items.filter((item) => plain(item.name).startsWith(wanted));
+  return starting.length ? starting : items.filter((item) => plain(item.name).includes(wanted));
+}
+
+/** "Office: play Hades" is for the PC called Office; "Halo: Reach" is just a game. */
+function commandTarget(command) {
+  const text = String(command ?? "").trim();
+  const colon = text.indexOf(":");
+  if (colon > 0) {
+    const pc = findPc(text.slice(0, colon).trim().toLowerCase());
+    if (pc) return { pc, text: text.slice(colon + 1).trim() };
+  }
+  return { pc: findPc(""), text };
+}
+
+/** Opens the app to finish a command: waking runs a shortcut, which can't run inside this one. */
+function handOff(pc, game, wake, what) {
+  Safari.open(tapUrl(pc, game, wake));
+  return `${pcLabel(pc)} is asleep. Opening Cerberus to wake it${what}.`;
+}
+
+/** Carries out a command and says what happened. */
+async function runCommand(command) {
+  const { pc, text } = commandTarget(command);
+  if (!pc) return "Add a PC in Cerberus first.";
+  const label = pcLabel(pc);
+  const word = plain(text) || "status";
+
+  const { status, data: health } = await ask(pc, "/api/health");
+  if (status === 401) return `Open Cerberus and sign in to ${label}.`;
+  if (status === 403) return `Set a password on ${label} first.`;
+  if (status && !health) return `${label} answered with an error (${status}).`;
+  if (health) rememberProfiles(pc, health);
+
+  if (word === "status") {
+    if (!health) return `${label} is asleep or out of reach.`;
+    const game = health.frozenGame?.name || health.metrics?.frameAppName;
+    return `${label} is awake, on ${health.activeProfileName || "an unknown profile"}` +
+      (health.signedOut ? ", signed out." : game ? `, running ${game}.` : ".");
+  }
+  if (word === "wake" || word === "wakeup") {
+    return health ? `${label} is already awake.` : handOff(pc, null, "*", "");
+  }
+
+  const power = {
+    sleep: ["/api/sleep", "is going to sleep"],
+    shutdown: ["/api/shutdown", "is shutting down"],
+    lock: ["/api/lock", "is locked"],
+  }[word];
+  if (power) {
+    if (!health) return `${label} is already asleep or out of reach.`;
+    const done = await ask(pc, power[0], { method: "POST" });
+    return done.status === 200 ? `${label} ${power[1]}.` : `${label} could not do that.`;
+  }
+
+  const [, verb = "", name = text] = /^(switch(?: to)?|play|launch|start)\s+(.+)$/i.exec(text) || [];
+  const action = verb.toLowerCase();
+
+  if (action !== "play" && action !== "launch") {
+    const profiles = matches(health?.profiles || cached(`profiles.${pcId(pc)}`), name);
+    if (profiles.length > 1) return `Which one: ${profiles.map((p) => p.name).join(", ")}?`;
+    if (profiles.length) {
+      const [profile] = profiles;
+      if (!health) return handOff(pc, null, profile.id, ` into ${profile.name}`);
+      const done = await ask(pc, `/api/mode/${encodeURIComponent(profile.id)}`, { method: "POST", seconds: 25 });
+      if (done.status !== 200) return `${label} could not switch to ${profile.name}.`;
+      return done.data?.status === "pending"
+        ? `${label} will switch to ${profile.name} when it can.`
+        : `${label} switched to ${profile.name}.`;
+    }
+  }
+
+  if (!action.startsWith("switch")) {
+    const games = matches(await recentGames(pc), name);
+    if (games.length > 1) return `Which one: ${games.slice(0, 5).map((g) => g.name).join(", ")}?`;
+    if (games.length) {
+      const [game] = games;
+      if (!health) return handOff(pc, game, null, ` and start ${game.name}`);
+      if (health.signedOut) return `Nobody is signed in to ${label}, so ${game.name} was not started.`;
+      const done = await ask(pc, `/api/games/${encodeURIComponent(game.id)}/launch`, { method: "POST" });
+      if (done.status !== 200) return `${label} could not start ${game.name}.`;
+      return `Started ${game.name} on ${label}` + (health.locked ? ", but it is locked." : ".");
+    }
+  }
+
+  return `Cerberus found nothing called ${name} on ${label}.`;
+}
+
+async function answer(command) {
+  let result;
+  try {
+    await readStore();
+    readCache();
+    result = await runCommand(command);
+  } catch (e) {
+    console.error(e);
+    result = `Cerberus: ${e.message || e}`;
+  }
+  Script.setShortcutOutput(result);
+  if (config.runsWithSiri) Speech.speak(result);
 }
 
 // ---------------------------------------------------------------- updates
@@ -671,7 +822,11 @@ async function main() {
   }
 }
 
+// A Shortcuts action's Parameter, or its text input.
+const command = args.shortcutParameter ?? args.plainTexts?.[0];
+
 if (config.runsInWidget) await showWidget();
+else if (command != null || config.runsWithSiri) await answer(command);
 else await main();
 Script.complete();
 // end of Cerberus.js

@@ -7,7 +7,7 @@ import { Colors, Radii } from '../theme';
 import { SteamPressable } from './SteamSurface';
 
 /** Height of the row holding Scriptable's close and share buttons. */
-const NATIVE_BAR = 54;
+export const NATIVE_BAR = 54;
 
 type HeaderProps = Parameters<
   Extract<

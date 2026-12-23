@@ -33,6 +33,12 @@ if (inShell) {
  */
 export const launchGameId = inShell ? window.localStorage.getItem('cerberus.launch') : null;
 
+/**
+ * The profile a command asked to wake the PC into, or "*" to only wake it. Set
+ * like `launchGameId`.
+ */
+export const launchWake = inShell ? window.localStorage.getItem('cerberus.wake') : null;
+
 /** Asks the script for something only it can do. Only when `inShell`. */
 export function callShell<T = void>(type: string, data?: object): Promise<T> {
   return page!.CerberusShell!.call<T>(type, data);

@@ -22,7 +22,7 @@ import {
   ProfileSummary,
 } from '../api/models';
 import { RoomAgentClient, RoomAgentClientError } from '../api/roomAgentClient';
-import { launchGameId } from '../shell';
+import { launchGameId, launchWake } from '../shell';
 import { ConfigBackup, keepSignIns, serializeBackup } from './backup';
 import {
   buildDemoHealth,
@@ -1462,6 +1462,15 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     launchPendingRef.current = null;
     void launchGame(game);
   }, [games, launchGame]);
+
+  // Once, when the settings naming the PC have loaded.
+  const wakePendingRef = useRef(launchWake);
+  useEffect(() => {
+    const target = wakePendingRef.current;
+    if (!target || !settingsLoaded) return;
+    wakePendingRef.current = null;
+    startWakeAndSwitch(target === '*' ? null : target);
+  }, [settingsLoaded, startWakeAndSwitch]);
 
   const focusWindow = useCallback(
     async (win: OpenWindow) => {

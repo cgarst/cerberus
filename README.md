@@ -45,7 +45,7 @@ Optional mobile apps (can alternatively use web UI):
 
 ## Cerberus in Scriptable
 
-[Scriptable](https://scriptable.app) can run Cerberus on an iPhone without the app, with the same screens: **Manage PCs**, each PC's home screen, the game library, remote input and the TV remote. It keeps game lists and cover art on the iPhone, so you can pick a game while the PC is asleep and have Cerberus wake it and start it. **Settings** has a choice of start screen. Haptics, the landscape keyboard lock and **Keep Display On** are only in the app.
+[Scriptable](https://scriptable.app) can run Cerberus on an iPhone without the app, with the same screens: **Manage PCs**, each PC's home screen, the game library, remote input and the TV remote. It keeps game lists and cover art on the iPhone, so you can pick a game while the PC is asleep and have Cerberus wake it and start it. **Settings** has a choice of start screen. The keyboard is drawn sideways while the iPhone is in portrait, so turn the phone to type (turning on iOS's Portrait Orientation Lock keeps it that way). Haptics and **Keep Display On** are only in the app.
 
 1. Make a shortcut named `SendWOL` that sends a Wake-on-LAN packet to the MAC address given as **Shortcut Input**, such as with [WebSSH](https://webssh.net)'s **Send Wake-on-LAN Packet** action.
 2. Save `Cerberus-*-scriptable.js` from [Releases](https://github.com/cgarst/cerberus/releases) into Scriptable's folder in iCloud Drive as `Cerberus.js`.
@@ -57,6 +57,18 @@ Optional mobile apps (can alternatively use web UI):
 - **Games** (default for medium and large widgets): the most recently played games. Tap a cover to start it, waking the PC first if needed.
 
 Set the widget's **Parameter** to `status` or `games` to choose, to a PC's name to pick a PC, or both as in `games:Office`. Leave **When Interacting** at its default. iOS decides how often widgets refresh, so a status can be many minutes old, and a PC shows as unreachable when the iPhone is away from its network.
+
+**Shortcuts and Siri:** make a shortcut with Scriptable's **Run Script** action, choose this script, and set **Parameter** to a command. Name the shortcut what you want to say to Siri, or add it to the Action button.
+
+| Parameter | What it does |
+| --- | --- |
+| `status` | Says whether the PC is awake, its profile and the running game |
+| `wake`, `sleep`, `shut down`, `lock` | Powers or locks the PC |
+| `switch to Living Room` | Switches profile |
+| `play Hades` | Starts a game |
+| `Office: sleep` | Any command, for the PC named Office |
+
+The answer is the action's output, and Siri reads it out. When a command needs to wake the PC, Scriptable opens to do it, so unlock the iPhone.
 
 Each PC needs to be opened once while awake before its covers appear. The script checks for a newer release when it opens and asks before installing it. Updates run code with access to your PC sign-ins, which the script keeps in the iOS Keychain. PCs on an older Cerberus release may lack some of the features the screens offer.
 
