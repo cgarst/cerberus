@@ -22,6 +22,7 @@ import {
   ProfileSummary,
 } from '../api/models';
 import { RoomAgentClient, RoomAgentClientError } from '../api/roomAgentClient';
+import { launchGameId } from '../shell';
 import { ConfigBackup, keepSignIns, serializeBackup } from './backup';
 import {
   buildDemoHealth,
@@ -1452,6 +1453,15 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     },
     [applyDemoTick, getConfig, performAction, startWakeAndSwitch]
   );
+
+  // Started once, when the list it is in arrives from the script or the PC.
+  const launchPendingRef = useRef(launchGameId);
+  useEffect(() => {
+    const game = games.find((g) => g.id === launchPendingRef.current);
+    if (!game) return;
+    launchPendingRef.current = null;
+    void launchGame(game);
+  }, [games, launchGame]);
 
   const focusWindow = useCallback(
     async (win: OpenWindow) => {

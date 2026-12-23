@@ -42,7 +42,7 @@ import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 import { getCachedSteamHeroArt } from '../src/utils/steamHero';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
-import { callShell, inShell, isApp } from '../src/shell';
+import { callShell, inShell, isApp, launchGameId } from '../src/shell';
 
 // Scriptable's header gives the buttons a whole row, with room for labels.
 const iconSize = inShell ? 22 : 18;
@@ -71,6 +71,8 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!vm.settingsLoaded || launchHandled) return;
     launchHandled = true;
+    // A widget tap starting a game stays here, where a wake shows its progress.
+    if (launchGameId) return;
     if (canManagePCs && vm.launchScreen === 'manage-pcs') router.replace('/group');
   }, [canManagePCs, router, vm.launchScreen, vm.settingsLoaded]);
 

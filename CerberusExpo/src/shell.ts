@@ -27,6 +27,12 @@ if (inShell) {
   document.documentElement.style.background = '#171a21';
 }
 
+/**
+ * The game a widget tap asked to start, if any. The script puts it in storage
+ * before the app runs, for the PC it has made the active one.
+ */
+export const launchGameId = inShell ? window.localStorage.getItem('cerberus.launch') : null;
+
 /** Asks the script for something only it can do. Only when `inShell`. */
 export function callShell<T = void>(type: string, data?: object): Promise<T> {
   return page!.CerberusShell!.call<T>(type, data);

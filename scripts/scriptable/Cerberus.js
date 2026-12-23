@@ -11,6 +11,11 @@
 // To install, put this script in Scriptable's folder and run it. It downloads the
 // rest, and offers newer releases when there are any.
 //
+// Widgets: add a Scriptable widget, choose this script, and optionally set its
+// Parameter to "status", "games", a PC's name, or both as in "games:Office".
+// Small and Lock Screen widgets show the status unless told otherwise, medium and
+// large ones the recently played games.
+//
 // Files beside this script:
 //   cerberus-ui.html   the screens, downloaded by this script
 //   cerberus-pcs.json  your PCs, in the Cerberus app's backup format
@@ -97,18 +102,25 @@ function readCache() {
   }
 }
 
-/** The saved PCs and settings as the web app keeps them. */
-function seed() {
+const pcId = (pc) => pc.id || `pc:${address(pc)}`;
+
+/**
+ * The saved PCs and settings as the web app keeps them. `open` is what a widget
+ * tap asked for: the PC to show, and a game to start on it.
+ */
+function seed(open = {}) {
   const servers = store.servers.map((pc) => ({
     ...pc,
-    id: pc.id || `pc:${address(pc)}`,
+    id: pcId(pc),
     bearerToken: tokenFor(pc),
   }));
   // With no PCs, an empty one stops the app assuming the page's own host.
   if (!servers.length) servers.push({ id: "pc:new", pcHost: "" });
-  const active = servers[store.activeServer] || servers[0];
+  const asked = servers.find((pc) => pc.id === open.pc);
+  const active = asked || servers[store.activeServer] || servers[0];
   return {
     ...cache,
+    ...(asked && open.game ? { "cerberus.launch": open.game } : null),
     servers: JSON.stringify({ servers, activeServerId: active.id }),
     broadcast_seconds: String(store.broadcastSeconds || 10),
     launch_screen: store.launchScreen || "last-pc",
@@ -256,6 +268,264 @@ const handlers = {
     loadPicture(url, token).then((data) => data && dataUrl(data), () => null),
 };
 
+// ---------------------------------------------------------------- widgets
+
+const STATUS_FILE = "cerberus-status.json";
+const THUMBS = "cerberus-thumbs";
+const COLORS = {
+  background: "#171a21",
+  text: "#ffffff",
+  muted: "#8f98a0",
+  accent: "#66c0f4",
+  online: "#a4d007",
+  warning: "#e5a50a",
+};
+const color = (name) => new Color(COLORS[name]);
+
+/** "status", "games:Office" or "Office": what to show, and for which PC. */
+function widgetChoice(parameter, family) {
+  const parts = String(parameter || "").split(":").map((part) => part.trim());
+  const first = parts[0].toLowerCase();
+  const kind = first === "status" || first === "games" ? first : null;
+  return {
+    kind: kind || (family === "medium" || family === "large" ? "games" : "status"),
+    name: (kind ? parts.slice(1) : parts).join(":").toLowerCase(),
+  };
+}
+
+function findPc(name) {
+  const pcs = store.servers.filter((pc) => String(pc.pcHost || "").trim());
+  if (!name) return pcs.includes(store.servers[store.activeServer]) ? store.servers[store.activeServer] : pcs[0];
+  return pcs.find((pc) =>
+    [pc.name, pc.pcName, pc.pcHost].some((label) => String(label || "").trim().toLowerCase() === name));
+}
+
+const pcLabel = (pc) => String(pc.name || pc.pcName || pc.pcHost).trim();
+
+/** The link a tap opens: this script, showing a PC and perhaps starting a game. */
+function tapUrl(pc, game) {
+  const base = URLScheme.forRunningScript();
+  const query = `pc=${encodeURIComponent(pcId(pc))}` + (game ? `&game=${encodeURIComponent(game.id)}` : "");
+  return `${base}${base.includes("?") ? "&" : "?"}${query}`;
+}
+
+/** A PC's JSON answer. Status 0 when it cannot be reached. */
+async function ask(pc, endpoint) {
+  const token = tokenFor(pc);
+  const call = new Request(`http://${address(pc)}${endpoint}`);
+  if (token) call.headers = { Authorization: `Bearer ${token}` };
+  call.allowInsecureRequest = true;
+  // A widget has only a few seconds to draw.
+  call.timeoutInterval = 5;
+  try {
+    const text = await call.loadString();
+    const status = call.response.statusCode;
+    return { status, data: status === 200 ? JSON.parse(text) : null };
+  } catch (e) {
+    return { status: 0, data: null };
+  }
+}
+
+/** What the status widget says, remembering when the PC last answered. */
+async function pcStatus(pc) {
+  const file = localPath(STATUS_FILE);
+  let seen = {};
+  try {
+    if (local.fileExists(file)) seen = JSON.parse(local.readString(file));
+  } catch (e) {
+    seen = {};
+  }
+  const { status, data } = await ask(pc, "/api/health");
+  if (status === 401) return { state: "Sign in needed", tint: "warning", detail: "Tap to sign in." };
+  if (status === 403) return { state: "No password set", tint: "warning", detail: "Set one on the PC." };
+  const last = seen[pcId(pc)];
+  if (!data) {
+    // Off, asleep, or this iPhone is away from its network: they look the same.
+    return {
+      state: "Unreachable",
+      tint: "muted",
+      detail: last ? `Last: ${last.profile}` : "Asleep, or out of reach.",
+      lastSeen: last ? new Date(last.at) : null,
+    };
+  }
+  const profile = data.activeProfileName || "Awake";
+  seen[pcId(pc)] = { profile, at: Date.now() };
+  local.writeString(file, JSON.stringify(seen));
+  const game = data.frozenGame?.name || data.metrics?.frameAppName;
+  return {
+    state: data.signedOut ? "Signed out" : data.streamingActive ? "Streaming" : data.locked ? "Locked" : "Awake",
+    tint: "online",
+    detail: profile,
+    game: data.signedOut ? null : game,
+  };
+}
+
+function addText(parent, text, size, tint = "text", weight = "regular") {
+  const line = parent.addText(text);
+  line.font = Font[`${weight}SystemFont`](size);
+  line.textColor = color(tint);
+  line.lineLimit = 1;
+  line.minimumScaleFactor = 0.7;
+  return line;
+}
+
+function addTime(parent, label, date) {
+  const row = parent.addStack();
+  addText(row, `${label} `, 10, "muted");
+  const time = row.addDate(date);
+  time.applyTimeStyle();
+  time.font = Font.regularSystemFont(10);
+  time.textColor = color("muted");
+}
+
+async function statusWidget(widget, pc, family) {
+  const status = await pcStatus(pc);
+  widget.url = tapUrl(pc);
+  if (family === "accessoryInline") {
+    widget.addText(`${pcLabel(pc)}: ${status.state}`);
+    return;
+  }
+  if (family === "accessoryCircular") {
+    widget.addAccessoryWidgetBackground = true;
+    const icon = widget.addImage(SFSymbol.named(status.tint === "online" ? "desktopcomputer" : "moon.zzz").image);
+    icon.imageSize = new Size(28, 28);
+    icon.centerAlignImage();
+    return;
+  }
+  if (family === "accessoryRectangular") {
+    widget.addText(pcLabel(pc)).font = Font.semiboldSystemFont(14);
+    widget.addText(status.state).font = Font.regularSystemFont(12);
+    widget.addText(status.game || status.detail).font = Font.regularSystemFont(12);
+    return;
+  }
+  addText(widget, pcLabel(pc), 13, "muted", "semibold");
+  widget.addSpacer(6);
+  addText(widget, status.state, 22, status.tint, "bold");
+  addText(widget, status.detail, 13);
+  if (status.game) addText(widget, status.game, 13, "accent", "medium");
+  widget.addSpacer();
+  if (status.lastSeen) addTime(widget, "Last seen", status.lastSeen);
+  addTime(widget, "As of", new Date());
+}
+
+/** The same name the web app saves a cover under (coverName in gameCache.ts). */
+const coverName = (game) =>
+  `${game.id}-${game.artUrl?.split("?v=")[1]?.replace(/\W/g, "") ?? ""}.img`;
+
+/** The newest library the PC will give, or the saved one. */
+async function recentGames(pc) {
+  const key = `games.${pcId(pc)}`;
+  const { data } = await ask(pc, "/api/games");
+  if (Array.isArray(data?.games)) {
+    cache[key] = JSON.stringify(data.games);
+    local.writeString(localPath(CACHE_FILE), JSON.stringify(cache));
+    return data.games;
+  }
+  try {
+    return JSON.parse(cache[key] || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+
+/** A small copy of a cover, as widgets have little memory. Null if there is none. */
+async function thumbnail(pc, game) {
+  const folder = safeName(pcId(pc));
+  const name = safeName(coverName(game));
+  const directory = localPath(THUMBS, folder);
+  const file = local.joinPath(directory, `${name}.jpg`);
+  if (local.fileExists(file)) return Image.fromFile(file);
+  const original = localPath(COVERS, folder, name);
+  if (!local.fileExists(original)) {
+    if (!game.artUrl?.startsWith("/")) return null;
+    await cover({ folder, name, url: `http://${address(pc)}${game.artUrl}`, token: tokenFor(pc) });
+    if (!local.fileExists(original)) return null;
+  }
+  const image = Image.fromFile(original);
+  if (!image) return null;
+  const canvas = new DrawContext();
+  canvas.size = new Size(200, 300);
+  canvas.respectScreenScale = false;
+  const scale = Math.max(200 / image.size.width, 300 / image.size.height);
+  const width = image.size.width * scale;
+  const height = image.size.height * scale;
+  canvas.drawImageInRect(image, new Rect((200 - width) / 2, (300 - height) / 2, width, height));
+  const small = canvas.getImage();
+  local.createDirectory(directory, true);
+  local.writeImage(file, small);
+  return small;
+}
+
+async function addTile(row, pc, game, width, small) {
+  const tile = row.addStack();
+  tile.size = new Size(width, width * 1.5);
+  tile.cornerRadius = 4;
+  tile.centerAlignContent();
+  // A small widget is one tap target, set on the widget itself.
+  if (!small) tile.url = tapUrl(pc, game);
+  const image = await thumbnail(pc, game).catch(() => null);
+  if (image) {
+    tile.addImage(image).imageSize = new Size(width, width * 1.5);
+    return;
+  }
+  tile.backgroundColor = new Color("#2a475e");
+  tile.setPadding(4, 4, 4, 4);
+  const label = addText(tile, game.name, 10, "text", "semibold");
+  label.lineLimit = 4;
+  label.centerAlignText();
+}
+
+async function gamesWidget(widget, pc, family) {
+  const small = family === "small";
+  const rows = family === "large" || family === "extraLarge" ? 2 : 1;
+  const columns = small ? 1 : 4;
+  const width = small ? 72 : rows > 1 ? 70 : 66;
+  const games = (await recentGames(pc)).slice(0, rows * columns);
+  widget.url = tapUrl(pc, small ? games[0] : null);
+  addText(widget, small ? pcLabel(pc) : `RECENT GAMES · ${pcLabel(pc)}`, 11, "muted", "semibold");
+  widget.addSpacer(6);
+  if (!games.length) {
+    addText(widget, "Open this PC in Cerberus once to load its games.", 12).lineLimit = 3;
+    return;
+  }
+  for (let start = 0; start < games.length; start += columns) {
+    if (start) widget.addSpacer(8);
+    const row = widget.addStack();
+    if (small) row.addSpacer();
+    for (const [i, game] of games.slice(start, start + columns).entries()) {
+      if (i) row.addSpacer(8);
+      await addTile(row, pc, game, width, small);
+    }
+    row.addSpacer();
+  }
+  widget.addSpacer();
+}
+
+async function showWidget() {
+  const family = config.widgetFamily || "small";
+  const widget = new ListWidget();
+  if (!family.startsWith("accessory")) widget.backgroundColor = color("background");
+  // The earliest iOS may refresh it. It often waits longer.
+  widget.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+  try {
+    await readStore();
+    readCache();
+    const { kind, name } = widgetChoice(args.widgetParameter, family);
+    const pc = findPc(name);
+    if (!pc) {
+      addText(widget, name ? `No PC named ${name}.` : "Add a PC in Cerberus.", 12).lineLimit = 3;
+    } else if (kind === "games" && !family.startsWith("accessory")) {
+      await gamesWidget(widget, pc, family);
+    } else {
+      await statusWidget(widget, pc, family);
+    }
+  } catch (e) {
+    console.error(e);
+    addText(widget, `Cerberus: ${e.message || e}`, 12).lineLimit = 4;
+  }
+  Script.setWidget(widget);
+}
+
 // ---------------------------------------------------------------- updates
 
 /** Above zero when release `a` is newer than `b`, such as 1.2.0 over 1.2.0-alpha.3. */
@@ -333,7 +603,7 @@ let replies = [];
 async function showApp() {
   ready = false;
   replies = [];
-  const saved = JSON.stringify(seed()).replace(/</g, "\\u003c");
+  const saved = JSON.stringify(seed(args.queryParameters)).replace(/</g, "\\u003c");
   await view.loadHTML(ui.replace("/*SEED*/ null", () => saved), SHELL_URL);
   ready = true;
 }
@@ -401,6 +671,7 @@ async function main() {
   }
 }
 
-await main();
+if (config.runsInWidget) await showWidget();
+else await main();
 Script.complete();
 // end of Cerberus.js

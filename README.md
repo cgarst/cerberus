@@ -51,6 +51,13 @@ Optional mobile apps (can alternatively use web UI):
 2. Save `Cerberus-*-scriptable.js` from [Releases](https://github.com/cgarst/cerberus/releases) into Scriptable's folder in iCloud Drive as `Cerberus.js`.
 3. Run it. It downloads its screens from the same release channel. Add PCs with the gear button, or save a backup exported from the app's settings into the folder as `cerberus-pcs.json`.
 
+**Widgets:** add a Scriptable widget to the Home Screen or Lock Screen, edit it, and choose this script.
+
+- **Status** (default for small and Lock Screen widgets): whether the PC is awake, its profile and the running game. Tap to open that PC.
+- **Games** (default for medium and large widgets): the most recently played games. Tap a cover to start it, waking the PC first if needed.
+
+Set the widget's **Parameter** to `status` or `games` to choose, to a PC's name to pick a PC, or both as in `games:Office`. Leave **When Interacting** at its default. iOS decides how often widgets refresh, so a status can be many minutes old, and a PC shows as unreachable when the iPhone is away from its network.
+
 Each PC needs to be opened once while awake before its covers appear. The script checks for a newer release when it opens and asks before installing it. Updates run code with access to your PC sign-ins, which the script keeps in the iOS Keychain. PCs on an older Cerberus release may lack some of the features the screens offer.
 
 ---
