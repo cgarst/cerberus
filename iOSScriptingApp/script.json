@@ -4,5 +4,9 @@
   "iconImage": "https://raw.githubusercontent.com/cgarst/cerberus/master/iOSScriptingApp/icon.png",
   "color": "rgba(26, 159, 255, 1)",
   "version": "0.1.0",
-  "description": "Wake, lock, sleep, shut down and update your Cerberus PCs, and use their TV remotes."
+  "description": "Wake, lock, sleep, shut down and update your Cerberus PCs, and use their TV remotes.",
+  "remoteResource": {
+    "url": "https://github.com/cgarst/cerberus/tree/master/iOSScriptingApp",
+    "autoUpdateInterval": 1800
+  }
 }
