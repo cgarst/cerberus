@@ -20,4 +20,10 @@ async function main() {
   Script.exit()
 }
 
+// Keep this registered: without it, scripting://run/Cerberus showed a duplicate
+// of the running app instead of resuming it.
+Script.onResume(details => {
+  console.log(`Cerberus: resumed, minimized=${details.resumeFromMinimized}`)
+})
+
 main()
