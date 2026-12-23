@@ -1,7 +1,7 @@
 // The home screen, as CerberusExpo/app/index.tsx on a phone.
 
 import {
-  Button, Circle, Color, HStack, Image, Menu, Navigation, NavigationLink, NavigationStack, Picker,
+  Button, Canvas, Circle, Color, HStack, Image, Menu, Navigation, NavigationLink, NavigationStack, Picker,
   Rectangle, ScrollView, Spacer, Text, VStack, ZStack, useEffect, useState,
 } from "scripting"
 import { signIn } from "./actions"
@@ -72,18 +72,18 @@ function Hero({ pc }: { pc: Pc }) {
   return (
     <ZStack alignment="bottomLeading" frame={{ maxWidth: "infinity", height: 150 }}
       clipShape={{ type: "rect", cornerRadius: 18 }}>
+      {/* The art is an overlay: scaled to fill, it is wider than the card and, as
+          a sibling, would stretch the whole screen with it. */}
       <Rectangle fill={{
         gradient: [{ color: colors[0] as any, location: 0 }, { color: colors[1] as any, location: 1 }],
         startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 1 },
-      }} />
+      }} overlay={image ? <Image image={image} resizable scaleToFill opacity={0.55} /> : undefined} />
       {asleep ? (
         <HStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} padding={{ trailing: 22 }}>
           <Spacer />
           <Image systemName="moon.zzz.fill" font={76} foregroundStyle="rgba(150, 165, 230, 0.28)" />
         </HStack>
       ) : null}
-      {image ? <Image image={image} resizable scaleToFill opacity={0.55}
-        frame={{ maxWidth: "infinity", height: 150 }} clipped /> : null}
       <VStack alignment="leading" spacing={4} padding={14}>
         <HStack spacing={6}>
           <Text font="caption" fontWeight="bold" foregroundStyle={Colors.secondary}>{label(pc).toUpperCase()}</Text>
@@ -355,14 +355,73 @@ function Ring({ title, name, percent, detail }: {
   )
 }
 
-function Spark({ values, ceiling, color }: { values: (number | null)[]; ceiling: number; color: Color }) {
+/** CerberusExpo/src/components/SparklineChart.tsx. A missing sample breaks the line. */
+function Spark({ values, ceiling, color, reference, scale }: {
+  values: (number | null)[]
+  ceiling: number
+  color: Color
+  /** Drawn dashed across the chart. */
+  reference?: number
+  scale?: string | null
+}) {
   return (
-    <HStack alignment="bottom" spacing={1} frame={{ maxWidth: "infinity", height: 36 }}>
-      {values.slice(-48).map((v) => (
-        <Rectangle fill={color as any}
-          frame={{ maxWidth: "infinity", height: v == null ? 1 : Math.max(1, Math.min(36, (36 * v) / ceiling)) }} />
-      ))}
-    </HStack>
+    <Canvas opaque={false} frame={{ maxWidth: "infinity", height: 62 }}
+      background="#13171d" clipShape={{ type: "rect", cornerRadius: 4 }}
+      draw={(ctx, { width, height }) => {
+        const y = (v: number) => 5 + (height - 10) * (1 - Math.max(0, Math.min(ceiling, v)) / ceiling)
+        const x = (i: number) => (values.length === 1 ? width : (i / (values.length - 1)) * width)
+
+        if (reference != null && reference < ceiling) {
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.2)"
+          ctx.lineWidth = 1
+          ctx.setLineDash([3, 3])
+          ctx.beginPath()
+          ctx.moveTo(0, y(reference))
+          ctx.lineTo(width, y(reference))
+          ctx.stroke()
+          ctx.setLineDash([])
+        }
+
+        // Each unbroken run of samples is its own line and area.
+        const runs: { x: number; y: number }[][] = [[]]
+        values.forEach((v, i) => {
+          if (v == null || !Number.isFinite(v)) runs.push([])
+          else runs[runs.length - 1].push({ x: x(i), y: y(v) })
+        })
+
+        ctx.lineWidth = 1.8
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+        ctx.strokeStyle = color as string
+        ctx.fillStyle = color as string
+        for (const run of runs) {
+          if (!run.length) continue
+          const line = () => {
+            ctx.beginPath()
+            ctx.moveTo(run[0].x, run[0].y)
+            for (const point of run.slice(1)) ctx.lineTo(point.x, point.y)
+          }
+          if (run.length > 1) {
+            line()
+            ctx.lineTo(run[run.length - 1].x, height)
+            ctx.lineTo(run[0].x, height)
+            ctx.closePath()
+            ctx.globalAlpha = 0.2
+            ctx.fill()
+            ctx.globalAlpha = 1
+          }
+          line()
+          ctx.stroke()
+        }
+
+        if (scale) {
+          ctx.font = 10
+          ctx.fillStyle = Colors.secondary as string
+          ctx.textAlign = "right"
+          ctx.textBaseline = "top"
+          ctx.fillText(scale, width - 6, 3)
+        }
+      }} />
   )
 }
 
@@ -378,8 +437,9 @@ function Telemetry({ metrics }: { metrics: Metrics }) {
   const maxFps = Math.max(0, ...fps)
   const peak = Math.max(0, ...times)
   const frametime = metrics.frametimeMs
-  const frameColor = frametime != null && frametime > 33.3 ? Colors.red
-    : frametime != null && frametime > 16.7 ? Colors.orange : Colors.green
+  const frameColor = peak > 33.3 ? Colors.red : peak > 16.7 ? Colors.orange : Colors.green
+  const fpsCeiling = Math.max(60, Math.ceil((maxFps * 1.1) / 30) * 30)
+  const timeCeiling = Math.max(20, Math.ceil((peak * 1.15) / 5) * 5)
 
   return (
     <VStack alignment="leading" spacing={8}>
@@ -408,7 +468,7 @@ function Telemetry({ metrics }: { metrics: Metrics }) {
               {fps.length ? `${Math.round(Math.min(...fps))} min · ${Math.round(average(fps))} avg` : ""}
             </Text>
             <Spark values={metrics.fpsHistory ?? []} color={Colors.blue}
-              ceiling={Math.max(60, Math.ceil((maxFps * 1.1) / 30) * 30)} />
+              ceiling={fpsCeiling} scale={fps.length ? `${fpsCeiling}` : null} />
             <HStack>
               <Text font="caption" fontWeight="bold" foregroundStyle={Colors.secondary}>FRAMETIME</Text>
               <Spacer />
@@ -419,8 +479,8 @@ function Telemetry({ metrics }: { metrics: Metrics }) {
             <Text font="caption2" foregroundStyle={Colors.secondary}>
               {times.length ? `${average(times).toFixed(1)} avg · ${peak.toFixed(1)} peak ms` : ""}
             </Text>
-            <Spark values={metrics.frametimeHistoryMs ?? []} color={frameColor}
-              ceiling={Math.max(20, Math.ceil((peak * 1.15) / 5) * 5)} />
+            <Spark values={metrics.frametimeHistoryMs ?? []} color={frameColor} reference={16.7}
+              ceiling={timeCeiling} scale={times.length ? `${timeCeiling} ms` : null} />
           </Card>
         </VStack>
       ) : null}
