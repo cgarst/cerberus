@@ -734,7 +734,7 @@ function Home({ onManage, onClose, next }: {
       toolbar={{
         ...(onClose ? { topBarLeading: <Button title="Close" systemImage="xmark" action={onClose} /> } : {}),
         topBarTrailing: [
-          icon("computermouse", <RemoteScreen />),
+          ...(session.online ? [icon("computermouse", <RemoteScreen />)] : []),
           ...(tvButton ? [tvButton] : []),
           <Button title="Manage PCs" systemImage="display.2" action={() => {
             haptic()
