@@ -62,8 +62,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  icon: { width: 24, height: 24, borderRadius: Radii.md },
-  name: { color: Colors.textBright, fontSize: 17, fontWeight: '700' },
+  icon: { width: 32, height: 32, borderRadius: Radii.md },
+  name: { color: Colors.textBright, fontSize: 20, fontWeight: '700' },
   tools: {
     height: 56,
     flexDirection: 'row',
