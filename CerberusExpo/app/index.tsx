@@ -43,6 +43,9 @@ import { getCachedSteamHeroArt } from '../src/utils/steamHero';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
 import { callShell, inShell, isApp } from '../src/shell';
 
+// Scriptable's header gives the buttons a whole row, with room for labels.
+const iconSize = inShell ? 22 : 18;
+
 // Outside the component, as opening a PC from Manage PCs can mount home again.
 let launchHandled = false;
 
@@ -264,30 +267,35 @@ export default function HomeScreen() {
     if (Platform.OS === 'ios') return;
     navigation.setOptions({
       headerRight: () => (
-        <View style={styles.headerActions}>
+        <View style={[styles.headerActions, inShell && styles.shellActions]}>
           <SteamPressable
             onPress={handleOpenRemoteInput}
             hitSlop={10}
             style={[
               styles.headerBtn,
+              inShell && styles.shellBtn,
               !remoteInputEnabled && styles.headerBtnDisabled,
             ]}
+            accessibilityRole="button"
+            accessibilityLabel="Remote Input"
           >
             <Ionicons
               name="keypad-outline"
-              size={18}
+              size={iconSize}
               color={remoteInputEnabled ? Colors.text : Colors.textMuted}
             />
+            {inShell ? <Text style={styles.shellBtnLabel}>Remote</Text> : null}
           </SteamPressable>
           {canManagePCs ? (
             <SteamPressable
               onPress={handleOpenManagePCs}
               hitSlop={10}
-              style={styles.headerBtn}
+              style={[styles.headerBtn, inShell && styles.shellBtn]}
               accessibilityRole="button"
               accessibilityLabel="Manage PCs"
             >
-              <MaterialCommunityIcons name="monitor-multiple" size={18} color={Colors.text} />
+              <MaterialCommunityIcons name="monitor-multiple" size={iconSize} color={Colors.text} />
+              {inShell ? <Text style={styles.shellBtnLabel}>PCs</Text> : null}
             </SteamPressable>
           ) : null}
           {/* Native clients refresh by pulling down. */}
@@ -298,9 +306,12 @@ export default function HomeScreen() {
                 void vm.refreshNow();
               }}
               hitSlop={10}
-              style={styles.headerBtn}
+              style={[styles.headerBtn, inShell && styles.shellBtn]}
+              accessibilityRole="button"
+              accessibilityLabel="Refresh"
             >
-              <Ionicons name="refresh" size={18} color={Colors.text} />
+              <Ionicons name="refresh" size={iconSize} color={Colors.text} />
+              {inShell ? <Text style={styles.shellBtnLabel}>Refresh</Text> : null}
             </SteamPressable>
           )}
           <SteamPressable
@@ -309,9 +320,12 @@ export default function HomeScreen() {
               router.push('/settings');
             }}
             hitSlop={10}
-            style={styles.headerBtn}
+            style={[styles.headerBtn, inShell && styles.shellBtn]}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
           >
-            <Ionicons name="settings-outline" size={18} color={Colors.text} />
+            <Ionicons name="settings-outline" size={iconSize} color={Colors.text} />
+            {inShell ? <Text style={styles.shellBtnLabel}>Settings</Text> : null}
           </SteamPressable>
         </View>
       ),
@@ -1151,6 +1165,23 @@ const styles = StyleSheet.create({
   },
   headerBtnDisabled: {
     opacity: 0.4,
+  },
+  shellActions: {
+    flex: 1,
+    gap: 8,
+    marginRight: 0,
+  },
+  shellBtn: {
+    flex: 1,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  shellBtnLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   heroBanner: {
     position: 'relative',
