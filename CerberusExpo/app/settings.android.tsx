@@ -17,6 +17,7 @@ import {
 import { clickable, fillMaxSize, fillMaxWidth, paddingAll } from '@expo/ui/jetpack-compose/modifiers';
 import { useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CONSOLE_ENVIRONMENT_MODES } from '../src/api/models';
 import { SteamPressable } from '../src/components/SteamSurface';
 import {
   getServerLabel,
@@ -106,6 +107,8 @@ function SettingsForm() {
   };
 
   const isSignedIn = vm.bearerToken.trim().length > 0;
+  // The setting lives on the PC, which needs someone signed in to apply it.
+  const showConsole = vm.pcOnline && Boolean(vm.health) && !vm.health?.signedOut;
 
   return (
     <Host style={styles.host} colorScheme="dark" seedColor={Colors.steamBlue}>
@@ -275,6 +278,36 @@ function SettingsForm() {
             ) : null}
           </Column>
         </Card>
+
+        {showConsole ? (
+          <>
+            <Text color={Colors.textSecondary} style={{ typography: 'labelLarge' }}>
+              CONSOLE ENVIRONMENT
+            </Text>
+            <Card modifiers={[fillMaxWidth()]}>
+              <Column modifiers={[fillMaxWidth()]}>
+                {CONSOLE_ENVIRONMENT_MODES.map((mode) => {
+                  const active = vm.currentConsoleEnvironmentMode === mode.id;
+                  const select = () => {
+                    if (active || vm.busy) return;
+                    triggerHaptic('light');
+                    void vm.setConsoleEnvironmentMode(mode.id);
+                  };
+                  return (
+                    <ListItem key={mode.id} modifiers={[clickable(select)]}>
+                      <ListItem.LeadingContent>
+                        <RadioButton selected={active} onClick={select} />
+                      </ListItem.LeadingContent>
+                      <ListItem.HeadlineContent>
+                        <Text>{mode.fullLabel}</Text>
+                      </ListItem.HeadlineContent>
+                    </ListItem>
+                  );
+                })}
+              </Column>
+            </Card>
+          </>
+        ) : null}
 
         {isWakeOnLanSupported ? (
           <>

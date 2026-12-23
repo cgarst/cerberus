@@ -3,7 +3,7 @@
 import {
   Button, Form, NavigationLink, Picker, Section, Text, TextField, Toggle, useEffect, useState,
 } from "scripting"
-import { fetchHealth, PcError } from "./api"
+import { fetchHealth, Health, PcError, post } from "./api"
 import { notify, signIn } from "./actions"
 import { getPc, replaceSettings, updatePc, useModel } from "./model"
 import { resetSession } from "./session"
@@ -12,6 +12,58 @@ import {
   clearCovers, createPc, isBroadcastSeconds, label, normalizeHost, parseBackup, saveGames, serializeBackup,
 } from "./store"
 import { isIPv4, SHORTCUT, wake } from "./wake"
+
+const CONSOLE_MODES = [
+  { id: "off", label: "Off" },
+  { id: "minimize-all", label: "Minimize All" },
+  { id: "virtual-desktop", label: "Virtual Desktop" },
+  { id: "xbox", label: "Xbox Mode" },
+]
+
+/** Kept on the PC, so shown only while it answers with someone signed in. */
+function ConsoleEnvironment({ id }: { id: string }) {
+  useModel()
+  const pc = getPc(id)
+  const [health, setHealth] = useState<Health | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const read = () => {
+    const current = getPc(id)
+    return current?.pcHost.trim()
+      ? fetchHealth(current).then(setHealth, () => setHealth(null))
+      : Promise.resolve(setHealth(null))
+  }
+  useEffect(() => {
+    read()
+  }, [pc?.pcHost, pc?.pcPort, pc?.bearerToken])
+
+  const mode = health?.consoleEnvironmentMode
+  if (!pc || !health || health.signedOut || mode == null) return null
+
+  async function choose(next: string) {
+    if (busy || next === mode) return
+    haptic()
+    setBusy(true)
+    setError(null)
+    try {
+      await post(getPc(id)!, "/api/console-environment", { consoleEnvironmentMode: next }, 15000)
+    } catch (e: any) {
+      setError(String(e?.message || e))
+    }
+    await read()
+    setBusy(false)
+  }
+
+  return (
+    <Section header={<Text>Console Environment</Text>}>
+      <Picker title="Mode" pickerStyle="menu" value={mode} onChanged={choose}>
+        {CONSOLE_MODES.map((m) => <Text key={m.id} tag={m.id}>{m.label}</Text>)}
+      </Picker>
+      {error ? <Text font="footnote">{error}</Text> : null}
+    </Section>
+  )
+}
 
 function PcScreen({ id }: { id: string }) {
   const { settings } = useModel()
@@ -87,6 +139,8 @@ function PcScreen({ id }: { id: string }) {
               }} />
           : <Button title="Sign In" systemImage="key" action={() => { haptic(); commit(); signIn(getPc(id)!) }} />}
       </Section>
+
+      <ConsoleEnvironment id={id} />
 
       <Section
         header={<Text>Wake-on-LAN</Text>}

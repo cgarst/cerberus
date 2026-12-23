@@ -19,12 +19,6 @@ import { label, Pc } from "./store"
 import { TvScreen } from "./tv"
 import { BigButton, Card, Colors, Cover, Feel, Header, NavigationDestination, Tile, backdrop, haptic } from "./ui"
 
-const CONSOLE_MODES = [
-  { id: "off", label: "Off" },
-  { id: "minimize-all", label: "Minimized" },
-  { id: "virtual-desktop", label: "Virtual" },
-  { id: "xbox", label: "Xbox" },
-]
 const OSD_MODES = [
   { id: "off", label: "Off" },
   { id: "afterburner", label: "Afterburner" },
@@ -534,10 +528,6 @@ function Online({ pc }: { pc: Pc }) {
             </NavigationLink>
           </HStack>
         </VStack>
-      ) : null}
-      {!signedOut && health.consoleEnvironmentMode != null ? (
-        <Tabs title="CONSOLE ENVIRONMENT" modes={CONSOLE_MODES} value={health.consoleEnvironmentMode}
-          onChanged={(mode) => action("/api/console-environment", { consoleEnvironmentMode: mode }, true, 15000)} />
       ) : null}
       {osd.length ? (
         <Tabs title="OSD" modes={osd} value={metrics?.osdMode ?? (metrics?.osdEnabled ? "afterburner" : "off")}

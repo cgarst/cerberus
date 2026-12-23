@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CONSOLE_ENVIRONMENT_MODES } from '../src/api/models';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { getServerLabel } from '../src/state/storage';
 import { useSettingsForm } from '../src/state/useSettingsForm';
@@ -45,6 +46,9 @@ function SettingsForm() {
     testResult,
     testConnection,
   } = useSettingsForm();
+
+  // The setting lives on the PC, which needs someone signed in to apply it.
+  const showConsole = vm.pcOnline && Boolean(vm.health) && !vm.health?.signedOut;
 
   useLayoutEffect(() => {
     if (Platform.OS === 'ios') return;
@@ -243,6 +247,40 @@ function SettingsForm() {
             ) : null}
           </SteamSurface>
         </View>
+
+        {showConsole ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionHeader}>CONSOLE ENVIRONMENT</Text>
+            <SteamSurface style={styles.card}>
+              {CONSOLE_ENVIRONMENT_MODES.map((mode, index) => {
+                const active = vm.currentConsoleEnvironmentMode === mode.id;
+                return (
+                  <React.Fragment key={mode.id}>
+                    {index > 0 ? <View style={styles.divider} /> : null}
+                    <SteamPressable
+                      onPress={() => {
+                        if (active) return;
+                        triggerHaptic('light');
+                        void vm.setConsoleEnvironmentMode(mode.id);
+                      }}
+                      disabled={vm.busy}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active }}
+                      style={styles.wolButton}
+                    >
+                      <Ionicons
+                        name={active ? 'radio-button-on' : 'radio-button-off'}
+                        size={18}
+                        color={active ? Colors.steamBlue : Colors.textMuted}
+                      />
+                      <Text style={styles.toggleLabel}>{mode.fullLabel}</Text>
+                    </SteamPressable>
+                  </React.Fragment>
+                );
+              })}
+            </SteamSurface>
+          </View>
+        ) : null}
 
         {isWakeOnLanSupported ? (
           <View style={styles.section}>

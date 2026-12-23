@@ -23,7 +23,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  CONSOLE_ENVIRONMENT_MODES,
   getBaseUrl,
   OSD_MODES,
   OsdMode,
@@ -815,44 +814,6 @@ function OnlineSection({
   // With nobody signed in there is no desktop to arrange, launch on or list.
   const signedOut = Boolean(vm.health?.signedOut);
 
-  const desktopSection = signedOut ? null : (
-    <View style={styles.section}>
-      <Text style={styles.sectionHeader}>CONSOLE ENVIRONMENT</Text>
-
-      <View style={styles.steamSubNav}>
-        {CONSOLE_ENVIRONMENT_MODES.map((m) => {
-          const active = vm.currentConsoleEnvironmentMode === m.id;
-          return (
-            <SteamPressable
-              key={m.id}
-              disabled={vm.busy}
-              onPress={() => {
-                triggerHaptic('light');
-                void vm.setConsoleEnvironmentMode(m.id);
-              }}
-              style={[
-                styles.subNavTab,
-                active && styles.subNavTabActive,
-                vm.busy && styles.disabled,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.subNavLabel,
-                  active && styles.subNavLabelActive,
-                ]}
-                numberOfLines={1}
-              >
-                {m.shortLabel}
-              </Text>
-              {active ? <View style={styles.subNavUnderline} /> : null}
-            </SteamPressable>
-          );
-        })}
-      </View>
-    </View>
-  );
-
   const desktopTilesSection = !isWide && !signedOut ? (
     <View style={styles.section}>
       <Text style={styles.sectionHeader}>DESKTOP</Text>
@@ -1047,7 +1008,6 @@ function OnlineSection({
           <TelemetrySection metrics={vm.health.metrics} />
         ) : null}
         {desktopTilesSection}
-        {desktopSection}
         {osdSection}
         {toolsRow}
         <PowerSection
@@ -1080,7 +1040,6 @@ function OnlineSection({
 
         <View style={styles.onlineGrid}>
           <View style={[styles.onlineColumn, styles.tabletLeftCol]}>
-            {desktopSection}
             {osdSection}
             {signedOut ? null : <WindowsPanel inline />}
             {toolsRow}
@@ -1129,7 +1088,6 @@ function OnlineSection({
 
       <View style={styles.onlineGrid}>
         <View style={[styles.onlineColumn, { width: leftWidth }]}>
-          {desktopSection}
           {osdSection}
           {signedOut ? null : <WindowsPanel inline />}
           {toolsRow}
