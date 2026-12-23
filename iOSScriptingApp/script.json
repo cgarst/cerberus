@@ -1,0 +1,7 @@
+{
+  "name": "Cerberus",
+  "icon": "desktopcomputer",
+  "color": "rgba(26, 159, 255, 1)",
+  "version": "0.1.0",
+  "description": "Wake, lock, sleep, shut down and update your Cerberus PCs, and use their TV remotes."
+}

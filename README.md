@@ -40,6 +40,7 @@ Optional mobile apps (can alternatively use web UI):
 - **Android**: `Cerberus-*-android.apk` (also available via [Obtainium](https://obtainium.imranr.dev/): [add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/cgarst/cerberus) and enable **Include prereleases**)
 - **iOS**: `Cerberus-*-ios-unsigned.ipa` (also available via the [SideStore / AltStore source](https://raw.githubusercontent.com/cgarst/cerberus/altstore/source.json))
 - **iPhone without installing the app**: `Cerberus-*-scriptable.js`, for [Scriptable](https://scriptable.app) (see below)
+- **iPhone without installing the app**: `Cerberus-*.scripting`, for [Scripting](https://scriptingapp.github.io) (see below)
 
 ---
 
@@ -71,6 +72,19 @@ Set the widget's **Parameter** to `status` or `games` to choose, to a PC's name 
 The answer is the action's output, and Siri reads it out. When a command needs to wake the PC, Scriptable opens to do it, so unlock the iPhone.
 
 Each PC needs to be opened once while awake before its covers appear. The script checks for a newer release when it opens and asks before installing it. Updates run code with access to your PC sign-ins, which the script keeps in the iOS Keychain. PCs on an older Cerberus release may lack some of the features the screens offer.
+
+---
+
+## Cerberus in Scripting
+
+[Scripting](https://scriptingapp.github.io) can also run Cerberus on an iPhone without the app. It is the app rebuilt with native iOS screens: **Manage PCs**, each PC's home screen, the game library, remote input and the TV remote, with haptics and **Keep Display On**. It has no widgets or Siri commands; use Scriptable for those.
+
+1. Download `Cerberus-*.scripting` from [Releases](https://github.com/cgarst/cerberus/releases) and open it in Scripting to import it.
+2. Run it and add your PC in **Settings**, or restore a backup file exported from the app.
+
+To wake a PC, the script sends the Wake-on-LAN packet to the PC's IP address, and iOS asks to let Scripting find devices on your local network. If that does not wake your PC, make the `SendWOL` shortcut described under Scriptable and turn on **Use the SendWOL Shortcut** in the PC's settings.
+
+The script does not update itself: import a newer release to update it.
 
 ---
 

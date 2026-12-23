@@ -115,6 +115,28 @@ jobs:
           path: dist-scriptable/*
           if-no-files-found: error
 
+  scripting:
+    name: Scripting script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # A .scripting package is a zip of the script's folder.
+      - name: Package the script
+        env:
+          CERBERUS_VERSION: ${{ inputs.version }}
+        run: |
+          jq --arg version "$CERBERUS_VERSION" '.version = $version' iOSScriptingApp/script.json > script.json
+          mv script.json iOSScriptingApp/script.json
+          mkdir -p dist-scripting
+          (cd iOSScriptingApp && zip -r -X "$GITHUB_WORKSPACE/dist-scripting/Cerberus-$CERBERUS_VERSION.scripting" .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scripting
+          path: dist-scripting/*
+          if-no-files-found: error
+
   android:
     name: Android App
     if: ${{ inputs.build_android }}
