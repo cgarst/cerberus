@@ -34,13 +34,13 @@ let html = readFileSync(join(web, "index.html"), "utf8")
     return "";
   });
 
-// Images and fonts become data URIs. The app only draws Ionicons; the other
-// icon fonts would add several megabytes.
+// Images and fonts become data URIs. Only the icon fonts the app draws are
+// included; the others would add several megabytes.
 const inline = (code) =>
   code.replace(/\/assets\/[\w@./%-]+\.(ttf|png)/g, (url, kind) => {
     // Some paths are only mentioned, not exported.
     if (!existsSync(join(web, decodeURIComponent(url)))) return url;
-    if (kind === "ttf" && !url.includes("/Ionicons.")) return "data:,";
+    if (kind === "ttf" && !/\/(Ionicons|MaterialCommunityIcons)\./.test(url)) return "data:,";
     const type = kind === "ttf" ? "font/ttf" : "image/png";
     return `data:${type};base64,${asset(url).toString("base64")}`;
   });

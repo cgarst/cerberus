@@ -43,15 +43,15 @@ Optional mobile apps (can alternatively use web UI):
 
 ---
 
-## Manage PCs in Scriptable
+## Cerberus in Scriptable
 
-[Scriptable](https://scriptable.app) can run **Manage PCs** on an iPhone without the Cerberus app. The screen works while every PC is off, and **Open** shows a PC's own web UI.
+[Scriptable](https://scriptable.app) can run Cerberus on an iPhone without the app, with the same screens: **Manage PCs**, each PC's home screen, the game library, remote input and the TV remote. It keeps game lists and cover art on the iPhone, so you can pick a game while the PC is asleep and have Cerberus wake it and start it. **Settings** has a choice of start screen. Haptics, the landscape keyboard lock and **Keep Display On** are only in the app.
 
 1. Make a shortcut named `SendWOL` that sends a Wake-on-LAN packet to the MAC address given as **Shortcut Input**, such as with [WebSSH](https://webssh.net)'s **Send Wake-on-LAN Packet** action.
 2. Save `Cerberus-*-scriptable.js` from [Releases](https://github.com/cgarst/cerberus/releases) into Scriptable's folder in iCloud Drive as `Cerberus.js`.
 3. Run it. It downloads its screens from the same release channel. Add PCs with the gear button, or save a backup exported from the app's settings into the folder as `cerberus-pcs.json`.
 
-The script checks for a newer release when it opens and asks before installing it. Updates run code with access to your PC sign-ins, which the script keeps in the iOS Keychain. PCs need a Cerberus release from the same time or later for the TV remote and the matching header.
+Each PC needs to be opened once while awake before its covers appear. The script checks for a newer release when it opens and asks before installing it. Updates run code with access to your PC sign-ins, which the script keeps in the iOS Keychain. PCs on an older Cerberus release may lack some of the features the screens offer.
 
 ---
 

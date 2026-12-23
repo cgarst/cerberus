@@ -27,17 +27,25 @@
     },
   };
 
-  // Replaced by the script with the saved PCs.
+  // Replaced by the script with the saved PCs, settings and game lists.
   const seed = /*SEED*/ null;
-  const setItem = Storage.prototype.setItem;
+  const { setItem, removeItem } = Storage.prototype;
   if (seed) {
+    // The script's copy is the one that counts.
+    localStorage.clear();
     for (const [key, value] of Object.entries(seed)) setItem.call(localStorage, key, value);
   }
+  const kept = /^(servers|broadcast_seconds|launch_screen|cerberus\.gameSort|games\..+|tvs\..+)$/;
+  const tell = (storage, key, value) => {
+    if (storage === localStorage && kept.test(key)) call("save", { key, value });
+  };
   Storage.prototype.setItem = function (key, value) {
     setItem.call(this, key, value);
-    if (this === localStorage && (key === "servers" || key === "broadcast_seconds")) {
-      call("save", { key, value: String(value) });
-    }
+    tell(this, key, String(value));
+  };
+  Storage.prototype.removeItem = function (key) {
+    removeItem.call(this, key);
+    tell(this, key, null);
   };
 
   const pageFetch = window.fetch.bind(window);

@@ -945,7 +945,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       setWakeGameName(game?.name ?? null);
       if (wakeActiveRef.current) return;
 
-      if (Platform.OS === 'web') {
+      if (!isWakeOnLanSupported) {
         setLastError('PC is offline. Waking a sleeping PC requires the mobile app.');
         return;
       }

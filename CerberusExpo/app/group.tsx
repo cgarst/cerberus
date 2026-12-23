@@ -23,8 +23,7 @@ import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 import { RoomAgentClient } from '../src/api/roomAgentClient';
-import { getBaseUrl } from '../src/api/models';
-import { callShell, shellMode } from '../src/shell';
+import { callShell, inShell, isApp } from '../src/shell';
 
 interface ActionSpec {
   id: GroupAction;
@@ -136,11 +135,7 @@ function describeUpdate(pc: PCStatus): string | null {
 
 /** Managing several PCs is for the mobile apps and the Scriptable script. */
 export default function GroupRoute() {
-  return Platform.OS === 'web' && shellMode !== 'manager' ? (
-    <Redirect href="/" />
-  ) : (
-    <GroupScreen />
-  );
+  return isApp ? <GroupScreen /> : <Redirect href="/" />;
 }
 
 function GroupScreen() {
@@ -190,7 +185,7 @@ function GroupScreen() {
         : `${targets.map(getServerLabel).join(', ')}\n\n`;
     const body = `${names}${action.confirm.body}`;
     // React Native's alerts do nothing on web.
-    if (shellMode === 'manager') {
+    if (inShell) {
       void callShell<boolean>('confirm', { title, body, action: action.label }).then(
         (yes) => yes && run(action.id, ids)
       );
@@ -205,14 +200,6 @@ function GroupScreen() {
       },
     ]);
   };
-
-  /** In Scriptable, the PC's own web UI takes the place of this screen. */
-  const openInShell = (server: ServerProfile, path = '/') =>
-    void callShell('open', {
-      url: getBaseUrl(server),
-      token: server.bearerToken,
-      path,
-    });
 
   const signIn = async (server: ServerProfile) => {
     const password = await callShell<string | null>('password', {
@@ -269,7 +256,7 @@ function GroupScreen() {
         },
       ]}
     >
-      {shellMode === 'manager' ? (
+      {inShell ? (
         <Stack.Screen
           options={{
             headerRight: () => (
@@ -395,7 +382,7 @@ function GroupScreen() {
                   ) : null}
                 </View>
               </SteamPressable>
-              {shellMode === 'manager' && pc.connection === 'signin' ? (
+              {inShell && pc.connection === 'signin' ? (
                 <SteamPressable
                   onPress={() => void signIn(server)}
                   hitSlop={10}
@@ -407,30 +394,13 @@ function GroupScreen() {
               <SteamPressable
                 onPress={() => {
                   triggerHaptic('light');
-                  if (shellMode === 'manager') {
-                    openInShell(server);
-                    return;
-                  }
                   selectServer(server.id);
                   router.back();
                 }}
-                disabled={
-                  shellMode === 'manager' &&
-                  (pc.connection === 'offline' || pc.connection === 'checking')
-                }
                 hitSlop={10}
                 accessibilityRole="button"
               >
-                <Text
-                  style={[
-                    styles.link,
-                    shellMode === 'manager' &&
-                      (pc.connection === 'offline' || pc.connection === 'checking') &&
-                      styles.disabled,
-                  ]}
-                >
-                  Open
-                </Text>
+                <Text style={styles.link}>Open</Text>
               </SteamPressable>
             </View>
           );
@@ -448,13 +418,6 @@ function GroupScreen() {
                   key={`${server.id}/${tv.id}`}
                   onPress={() => {
                     triggerHaptic('light');
-                    if (shellMode === 'manager') {
-                      openInShell(
-                        server,
-                        `/tv?tv=${encodeURIComponent(tv.id)}&name=${encodeURIComponent(tv.name)}`
-                      );
-                      return;
-                    }
                     router.push({
                       pathname: '/tv',
                       params: { server: server.id, tv: tv.id, name: tv.name },

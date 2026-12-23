@@ -3,7 +3,6 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { returnToManager, shellMode } from '../shell';
 import { Colors, Radii } from '../theme';
 import { SteamPressable } from './SteamSurface';
 
@@ -39,14 +38,6 @@ export function ShellHeader({ navigation, options, route, back }: HeaderProps) {
           >
             <Ionicons name="arrow-back" size={22} color={Colors.textBright} />
           </SteamPressable>
-        ) : shellMode === 'hosted' ? (
-          <SteamPressable
-            onPress={returnToManager}
-            accessibilityRole="button"
-            style={styles.manage}
-          >
-            <Text style={styles.manageText}>‹ Manage PCs</Text>
-          </SteamPressable>
         ) : null}
         <Text style={styles.title} numberOfLines={1}>
           {route.name === 'index' ? '' : options.title}
@@ -76,14 +67,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   title: { flex: 1, color: Colors.textBright, fontSize: 17, fontWeight: '700' },
-  manage: {
-    height: 34,
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    borderRadius: Radii.sm,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    backgroundColor: Colors.surfaceElevated,
-  },
-  manageText: { color: Colors.steamBlue, fontSize: 13, fontWeight: '700' },
 });

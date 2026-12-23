@@ -3,15 +3,15 @@ import {
   isNativeWakeOnLanAvailable,
   sendNativeMagicPacket,
 } from '../../modules/wake-on-lan';
-import { callShell, shellMode } from '../shell';
+import { callShell, inShell, isApp } from '../shell';
 
-export const isWakeOnLanSupported = Platform.OS !== 'web' || shellMode === 'manager';
+export const isWakeOnLanSupported = isApp;
 
 export async function sendWakeOnLanPacket(
   macAddress: string,
   broadcastIp: string
 ): Promise<void> {
-  if (shellMode === 'manager') {
+  if (inShell) {
     const failure = await callShell<string | null>('wake', { mac: macAddress });
     if (failure) throw new Error(failure);
     return;

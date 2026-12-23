@@ -2,10 +2,10 @@
 // These must be at the very top of the file. Do not edit.
 // icon-color: deep-blue; icon-glyph: desktop;
 
-// Cerberus "Manage PCs" for Scriptable.
+// Cerberus for Scriptable.
 //
 // This script is only what a web page cannot do: keep the PC list and sign-ins,
-// reach the PCs, and wake them. The screens are the web app itself, carried in
+// reach the PCs, keep cover art, and wake PCs. The screens are the web app itself, carried in
 // cerberus-ui.html beside this script, so they work with every PC off.
 //
 // To install, put this script in Scriptable's folder and run it. It downloads the
@@ -14,6 +14,8 @@
 // Files beside this script:
 //   cerberus-ui.html   the screens, downloaded by this script
 //   cerberus-pcs.json  your PCs, in the Cerberus app's backup format
+// Game lists and cover art are kept in Scriptable's storage on this iPhone only,
+// so they show while the PCs are asleep.
 //
 // Waking needs a shortcut called SendWOL that sends a Wake-on-LAN packet to the
 // MAC address given as its input (for example WebSSH's action).
@@ -26,7 +28,11 @@ const MANIFEST_URL = "https://raw.githubusercontent.com/cgarst/cerberus/updates/
 const SHORTCUT = "SendWOL";
 const UI_FILE = "cerberus-ui.html";
 const PCS_FILE = "cerberus-pcs.json";
-const SHELL_URL = "http://cerberus.shell/group";
+const CACHE_FILE = "cerberus-cache.json";
+const COVERS = "cerberus-covers";
+const SHELL_URL = "http://cerberus.shell/";
+/** How much to hand the page at once, so that many covers don't stall it. */
+const REPLY_LIMIT = 2_000_000;
 
 let files;
 try {
@@ -37,6 +43,10 @@ try {
 }
 const path = (name) => files.joinPath(files.documentsDirectory(), name);
 const sleep = (ms) => new Promise((resolve) => Timer.schedule(ms, false, resolve));
+
+// Never in iCloud: it can all be fetched again.
+const local = FileManager.local();
+const localPath = (...names) => names.reduce((a, b) => local.joinPath(a, b), local.documentsDirectory());
 
 async function notify(title, body) {
   const alert = new Alert();
@@ -75,34 +85,109 @@ async function readStore() {
   store = data;
 }
 
-/** The saved PCs as the web app keeps them. */
+/** Page storage the script keeps, besides the PCs and their settings. */
+let cache = {};
+
+function readCache() {
+  try {
+    const file = localPath(CACHE_FILE);
+    if (local.fileExists(file)) cache = JSON.parse(local.readString(file));
+  } catch (e) {
+    cache = {};
+  }
+}
+
+/** The saved PCs and settings as the web app keeps them. */
 function seed() {
-  const servers = store.servers.map((pc) => ({ ...pc, id: `pc:${address(pc)}`, bearerToken: tokenFor(pc) }));
+  const servers = store.servers.map((pc) => ({
+    ...pc,
+    id: pc.id || `pc:${address(pc)}`,
+    bearerToken: tokenFor(pc),
+  }));
   // With no PCs, an empty one stops the app assuming the page's own host.
   if (!servers.length) servers.push({ id: "pc:new", pcHost: "" });
+  const active = servers[store.activeServer] || servers[0];
   return {
-    servers: JSON.stringify({ servers, activeServerId: servers[0].id }),
+    ...cache,
+    servers: JSON.stringify({ servers, activeServerId: active.id }),
     broadcast_seconds: String(store.broadcastSeconds || 10),
+    launch_screen: store.launchScreen || "last-pc",
   };
 }
 
+/** `value` is null when the app removes the key. */
 function save({ key, value }) {
-  if (key === "broadcast_seconds") {
-    store.broadcastSeconds = Number(value) || 10;
-  } else {
-    const servers = JSON.parse(value).servers.filter((pc) => String(pc.pcHost || "").trim());
+  if (key === "servers") {
+    if (value === null) return;
+    const saved = JSON.parse(value);
+    const servers = saved.servers.filter((pc) => String(pc.pcHost || "").trim());
     // An app that failed to load its settings has one blank PC. Keep the file then.
     if (!servers.length && store.servers.length > 1) return;
     const kept = new Set(servers.map(address));
     for (const old of store.servers) {
       if (!kept.has(address(old)) && Keychain.contains(tokenKey(old))) Keychain.remove(tokenKey(old));
     }
-    store.servers = servers.map(({ id, bearerToken, ...pc }) => {
+    store.activeServer = Math.max(0, servers.findIndex((pc) => pc.id === saved.activeServerId));
+    store.servers = servers.map(({ bearerToken, ...pc }) => {
       Keychain.set(tokenKey(pc), JSON.stringify(bearerToken || ""));
       return pc;
     });
+  } else if (key === "broadcast_seconds") {
+    store.broadcastSeconds = Number(value) || 10;
+  } else if (key === "launch_screen") {
+    store.launchScreen = value;
+  } else {
+    if (value === null) delete cache[key];
+    else cache[key] = value;
+    local.writeString(localPath(CACHE_FILE), JSON.stringify(cache));
+    return;
   }
   files.writeString(path(PCS_FILE), JSON.stringify(store, null, 2));
+}
+
+// ---------------------------------------------------------------- pictures
+
+/** The page's bridge carries only text, so pictures go to it as data: URLs. */
+const dataUrl = (data) => `data:image/jpeg;base64,${data.toBase64String()}`;
+
+async function loadPicture(url, token) {
+  const call = new Request(url);
+  if (token) call.headers = { Authorization: `Bearer ${token}` };
+  call.allowInsecureRequest = true;
+  call.timeoutInterval = 25;
+  const data = await call.load();
+  return call.response.statusCode === 200 ? data : null;
+}
+
+/** A name from the app, made safe to use as a single file or folder name. */
+const safeName = (name) => String(name).replace(/[^\w.-]/g, "_").replace(/^\.+/, "_");
+
+/** A game's cover: the saved file, or downloaded and saved when a link is given. */
+async function cover({ folder, name, url, token, read }) {
+  const directory = localPath(COVERS, safeName(folder));
+  const file = local.joinPath(directory, safeName(name));
+  if (!local.fileExists(file)) {
+    if (!url) return null;
+    const data = await loadPicture(url, token);
+    if (!data) return null;
+    local.createDirectory(directory, true);
+    local.write(file, data);
+  }
+  return read ? dataUrl(local.read(file)) : null;
+}
+
+/** Deletes a PC's covers, except the ones named. */
+function pruneCovers({ folder, keep }) {
+  const directory = localPath(COVERS, safeName(folder));
+  if (!local.fileExists(directory)) return;
+  if (!keep.length) {
+    local.remove(directory);
+    return;
+  }
+  const wanted = new Set(keep.map(safeName));
+  for (const name of local.listContents(directory)) {
+    if (!wanted.has(name)) local.remove(local.joinPath(directory, name));
+  }
 }
 
 // ---------------------------------------------------------------- what the app asks for
@@ -165,7 +250,10 @@ const handlers = {
   confirm,
   password,
   notify: ({ title, body }) => notify(title, body),
-  open: (data) => openPc(data),
+  cover: (data) => cover(data).catch(() => null),
+  pruneCovers,
+  image: ({ url, token }) =>
+    loadPicture(url, token).then((data) => data && dataUrl(data), () => null),
 };
 
 // ---------------------------------------------------------------- updates
@@ -238,43 +326,19 @@ async function offerUpdate() {
 
 let view;
 let ui;
-/** What the web view shows: "home", "web" (a PC's own web UI) or "loading". */
-let screen = "loading";
+/** False while the page is loading. */
+let ready = false;
 let replies = [];
 
-async function showHome() {
-  screen = "loading";
+async function showApp() {
+  ready = false;
   replies = [];
   const saved = JSON.stringify(seed()).replace(/</g, "\\u003c");
   await view.loadHTML(ui.replace("/*SEED*/ null", () => saved), SHELL_URL);
-  screen = "home";
+  ready = true;
 }
 
-/** Runs on the PC's own origin: tells its web UI who opened it, and signs it in. */
-function prepare(token) {
-  localStorage.setItem("cerberus_shell", "1");
-  if (!token) return;
-  let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem("servers"));
-  } catch (e) {}
-  if (!saved || !Array.isArray(saved.servers)) saved = { servers: [] };
-  const port = Number(location.port) || 80;
-  let server = saved.servers.find(
-    (s) => String(s.pcHost).toLowerCase() === location.hostname && s.pcPort === port);
-  if (!server) {
-    server = { id: "default", pcHost: location.hostname, pcPort: port };
-    saved.servers = saved.servers.filter((s) => s.id !== server.id).concat(server);
-  }
-  server.bearerToken = token;
-  saved.activeServerId = server.id;
-  localStorage.setItem("servers", JSON.stringify(saved));
-}
-
-/**
- * Stops pinching from zooming the page. Set from here so it also covers a PC on
- * an older Cerberus. Safe to run again and again.
- */
+/** Stops pinching from zooming the page. Safe to run again and again. */
 const NO_ZOOM = `(() => {
   const viewport = document.querySelector('meta[name="viewport"]');
   if (viewport && !viewport.content.includes("user-scalable")) {
@@ -285,39 +349,6 @@ const NO_ZOOM = `(() => {
     document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
   }
 })();`;
-
-/**
- * Reports whether the web UI asked to go back. A PC on an older Cerberus has no
- * button for that, so it gets one here.
- */
-const WEB_CHECK = `(() => {
-  if (!document.documentElement.dataset.cerberusShell && !document.getElementById("cerberus-back")) {
-    const button = document.createElement("button");
-    button.id = "cerberus-back";
-    button.textContent = "Manage PCs";
-    button.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:2147483647;padding:10px 16px;" +
-      "border-radius:999px;border:1px solid #1a9fff;background:#171d25;color:#1a9fff";
-    button.onclick = () => { window.cerberusBack = true; };
-    document.documentElement.style.background = "#171a21";
-    document.body.appendChild(button);
-  }
-  return Boolean(window.cerberusBack);
-})()`;
-
-async function openPc({ url, token, path: route }) {
-  screen = "loading";
-  try {
-    // A page on the PC's origin that does not run the web UI, so this is in
-    // place before the web UI first reads it.
-    await view.loadURL(`${url}/api/auth/status`);
-    await view.evaluateJavaScript(`(${prepare})(${JSON.stringify(token)}); null`, false);
-    await view.loadURL(url + route);
-    screen = "web";
-  } catch (e) {
-    await showHome();
-    await notify("Could not open the web UI", String(e.message || e));
-  }
-}
 
 async function main() {
   try {
@@ -330,13 +361,14 @@ async function main() {
     ui = await read(UI_FILE);
     // Stop here rather than overwrite a file with a typo.
     await readStore();
+    readCache();
   } catch (e) {
     await notify("Cerberus cannot start", `Check ${UI_FILE} and ${PCS_FILE}. ${e.message || e}`);
     return;
   }
 
   view = new WebView();
-  await showHome();
+  await showApp();
   let closed = false;
   const dismissed = view.present(true).then(() => {
     closed = true;
@@ -349,15 +381,14 @@ async function main() {
 
   while (!closed) {
     await Promise.race([sleep(100), dismissed]);
-    if (closed || screen === "loading") continue;
+    if (closed || !ready) continue;
     try {
-      if (screen === "web") {
-        if (await run(`${NO_ZOOM} ${WEB_CHECK}`)) await showHome();
-        continue;
+      let due = "";
+      while (replies.length && due.length < REPLY_LIMIT) {
+        const { id, value } = replies.shift();
+        due += `CerberusShell.reply(${JSON.stringify(id)}, ${JSON.stringify(value ?? null)});`;
       }
-      const due = replies.splice(0).map(
-        ({ id, value }) => `CerberusShell.reply(${JSON.stringify(id)}, ${JSON.stringify(value ?? null)});`);
-      const taken = await run(`${NO_ZOOM} ${due.join("")} window.CerberusShell ? CerberusShell.take() : "[]"`);
+      const taken = await run(`${NO_ZOOM} ${due} window.CerberusShell ? CerberusShell.take() : "[]"`);
       for (const { id, type, data } of JSON.parse(taken || "[]")) {
         Promise.resolve(handlers[type](data)).then(
           (value) => replies.push({ id, value }),

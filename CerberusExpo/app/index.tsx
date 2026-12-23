@@ -41,14 +41,9 @@ import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 import { getCachedSteamHeroArt } from '../src/utils/steamHero';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
-import { shellMode } from '../src/shell';
+import { callShell, inShell, isApp } from '../src/shell';
 
-/** The copy inside the Scriptable script is only for managing PCs. */
-export default function HomeRoute() {
-  return shellMode === 'manager' ? <Redirect href="/group" /> : <HomeScreen />;
-}
-
-function HomeScreen() {
+export default function HomeScreen() {
   const vm = usePCRemote();
   const router = useRouter();
   const navigation = useNavigation();
@@ -59,7 +54,7 @@ function HomeScreen() {
   const isXL = width >= 1200;
   const [refreshing, setRefreshing] = useState(false);
   const canManagePCs =
-    Platform.OS !== 'web' &&
+    isApp &&
     !vm.isDemoMode &&
     vm.servers.some((s) => s.pcHost.trim());
 
@@ -146,6 +141,19 @@ function HomeScreen() {
     }
 
     const sourceKey = `${heroUri}|${bearerToken}`;
+    if (inShell) {
+      let cancelled = false;
+      // The token is only for the PC, never for art hosted elsewhere.
+      const token = baseUrl && heroUri.startsWith(`${baseUrl}/`) ? bearerToken : '';
+      void callShell<string | null>('image', { url: heroUri, token }).then((uri) => {
+        if (cancelled) return;
+        if (uri) setWebAuthHeroUri({ sourceKey, objectUrl: uri });
+        else setFailedHeroKey(sourceKey);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     const controller = new AbortController();
     let activeObjectUrl: string | null = null;
 
@@ -177,7 +185,7 @@ function HomeScreen() {
         URL.revokeObjectURL(activeObjectUrl);
       }
     };
-  }, [heroUri, isBackendHero, bearerToken]);
+  }, [heroUri, isBackendHero, bearerToken, baseUrl]);
 
   const displayHeroUri =
     Platform.OS === 'web' && isBackendHero && bearerToken
@@ -235,7 +243,9 @@ function HomeScreen() {
     triggerHaptic('warning');
     const title = 'PC Unavailable';
     const message = 'Connect to CerberusService to use remote mouse and keyboard.';
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+    if (inShell) {
+      void callShell('notify', { title, body: message });
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
       window.alert(`${title}\n\n${message}`);
     } else {
       Alert.alert(title, message);

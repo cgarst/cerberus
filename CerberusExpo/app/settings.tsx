@@ -1,4 +1,4 @@
-import React, { useLayoutEffect } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   Platform,
   ScrollView,
@@ -12,7 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
-import { getServerLabel } from '../src/state/storage';
+import { getServerLabel, isBroadcastSeconds, LaunchScreen } from '../src/state/storage';
+import { inShell } from '../src/shell';
 import { useSettingsForm } from '../src/state/useSettingsForm';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
@@ -45,6 +46,7 @@ function SettingsForm() {
     testResult,
     testConnection,
   } = useSettingsForm();
+  const [broadcastText, setBroadcastText] = useState(String(vm.broadcastSeconds));
 
   useLayoutEffect(() => {
     if (Platform.OS === 'ios') return;
@@ -308,6 +310,58 @@ function SettingsForm() {
           </View>
         ) : null}
 
+        {/* The phone apps have these in their own settings screens. */}
+        {inShell ? (
+          <>
+            <View style={styles.section}>
+              <Text style={styles.sectionHeader}>OPEN TO</Text>
+              <SteamSurface style={styles.card}>
+                {LAUNCH_SCREENS.map(({ id, label }, index) => (
+                  <React.Fragment key={id}>
+                    {index > 0 ? <View style={styles.divider} /> : null}
+                    <SteamPressable
+                      onPress={() => {
+                        triggerHaptic('light');
+                        vm.updateSetting('launchScreen', id);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: vm.launchScreen === id }}
+                      style={styles.wolButton}
+                    >
+                      <Ionicons
+                        name={vm.launchScreen === id ? 'radio-button-on' : 'radio-button-off'}
+                        size={18}
+                        color={vm.launchScreen === id ? Colors.steamBlue : Colors.textMuted}
+                      />
+                      <Text style={styles.toggleLabel}>{label}</Text>
+                    </SteamPressable>
+                  </React.Fragment>
+                ))}
+              </SteamSurface>
+            </View>
+
+            <View style={styles.section}>
+              <Text style={styles.sectionHeader}>BROADCAST</Text>
+              <SteamSurface style={styles.card}>
+                <View style={styles.fieldRow}>
+                  <Text style={styles.fieldLabel}>DURATION (SECONDS, 3–300)</Text>
+                  <TextInput
+                    value={broadcastText}
+                    onChangeText={(text) => {
+                      setBroadcastText(text);
+                      if (isBroadcastSeconds(Number(text))) {
+                        vm.updateSetting('broadcastSeconds', Number(text));
+                      }
+                    }}
+                    keyboardType="number-pad"
+                    style={styles.input}
+                  />
+                </View>
+              </SteamSurface>
+            </View>
+          </>
+        ) : null}
+
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>TESTING</Text>
           <SteamSurface style={styles.card}>
@@ -327,6 +381,11 @@ function SettingsForm() {
     </>
   );
 }
+
+const LAUNCH_SCREENS: { id: LaunchScreen; label: string }[] = [
+  { id: 'last-pc', label: 'Last Connected PC' },
+  { id: 'manage-pcs', label: 'Manage PCs' },
+];
 
 const styles = StyleSheet.create({
   scroll: {
