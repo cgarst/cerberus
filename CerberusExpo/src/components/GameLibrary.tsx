@@ -15,8 +15,7 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getBaseUrl, SteamGame } from '../api/models';
-import { cachedCoverUri, shellCover } from '../state/gameCache';
-import { inShell } from '../shell';
+import { cachedCoverUri } from '../state/gameCache';
 import { usePCRemote } from '../state/usePCRemote';
 import { Colors, Radii } from '../theme';
 import { triggerHaptic } from '../utils/haptics';
@@ -71,26 +70,7 @@ function useCoverSource(game: SteamGame) {
   });
   const relative = Boolean(artUrl?.startsWith('/'));
   const uri = !artUrl ? null : relative ? (base ? `${base}${artUrl}` : null) : artUrl;
-  const needsFetch = Platform.OS === 'web' && !inShell && relative && uri !== null;
-  const saveable = inShell && relative;
-  const serverId = vm.activeServerId;
-  const online = vm.pcOnline;
-  const [kept, setKept] = useState<{ key: string; uri: string } | null>(null);
-  const keptKey = `${serverId}|${game.id}|${artUrl}`;
-
-  useEffect(() => {
-    if (!saveable) return;
-    let cancelled = false;
-    // Without a link the script only reads its copy, so a sleeping PC isn't tried.
-    void shellCover(serverId, game, online ? uri : null, token).then((dataUrl) => {
-      if (!cancelled && dataUrl) setKept({ key: keptKey, uri: dataUrl });
-    });
-    return () => {
-      cancelled = true;
-    };
-    // The key covers the parts of the game the cover depends on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saveable, keptKey, online, uri, token]);
+  const needsFetch = Platform.OS === 'web' && relative && uri !== null;
   const [fetched, setFetched] = useState<{ uri: string; objectUrl: string } | null>(null);
 
   useEffect(() => {
@@ -118,13 +98,12 @@ function useCoverSource(game: SteamGame) {
 
   return useMemo(() => {
     if (saved) return { uri: saved };
-    if (saveable) return kept?.key === keptKey ? { uri: kept.uri } : null;
     if (!uri) return null;
     if (needsFetch) return fetched?.uri === uri ? { uri: fetched.objectUrl } : null;
     return relative && token
       ? { uri, headers: { Authorization: `Bearer ${token}` } }
       : { uri };
-  }, [saved, saveable, kept, keptKey, uri, needsFetch, fetched, relative, token]);
+  }, [saved, uri, needsFetch, fetched, relative, token]);
 }
 
 function GameTile({

@@ -86,35 +86,6 @@ jobs:
           path: dist-pc/*
           if-no-files-found: error
 
-  scriptable:
-    name: Scriptable script
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: CerberusExpo/package-lock.json
-
-      - name: Build the script and its screens
-        env:
-          CERBERUS_VERSION: ${{ inputs.version }}
-          CERBERUS_CHANNEL: ${{ inputs.channel }}
-        run: |
-          (cd CerberusExpo && npm ci)
-          node scripts/scriptable/build.mjs
-          mkdir -p dist-scriptable
-          cp scripts/scriptable/dist/Cerberus.js "dist-scriptable/Cerberus-$CERBERUS_VERSION-scriptable.js"
-          cp scripts/scriptable/dist/cerberus-ui.html "dist-scriptable/Cerberus-$CERBERUS_VERSION-scriptable-ui.html"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: scriptable
-          path: dist-scriptable/*
-          if-no-files-found: error
-
   scripting:
     name: Scripting script
     runs-on: ubuntu-latest

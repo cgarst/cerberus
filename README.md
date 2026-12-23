@@ -39,50 +39,18 @@ Required PC service:
 Optional mobile apps (can alternatively use web UI):
 - **Android**: `Cerberus-*-android.apk` (also available via [Obtainium](https://obtainium.imranr.dev/): [add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/cgarst/cerberus) and enable **Include prereleases**)
 - **iOS**: `Cerberus-*-ios-unsigned.ipa` (also available via the [SideStore / AltStore source](https://raw.githubusercontent.com/cgarst/cerberus/altstore/source.json))
-- **iPhone without installing the app**: `Cerberus-*-scriptable.js`, for [Scriptable](https://scriptable.app) (see below)
 - **iPhone without installing the app**: `Cerberus-*.scripting`, for [Scripting](https://scriptingapp.github.io) (see below)
-
----
-
-## Cerberus in Scriptable
-
-[Scriptable](https://scriptable.app) can run Cerberus on an iPhone without the app, with the same screens: **Manage PCs**, each PC's home screen, the game library, remote input and the TV remote. It keeps game lists and cover art on the iPhone, so you can pick a game while the PC is asleep and have Cerberus wake it and start it. **Settings** has a choice of start screen. The keyboard is drawn sideways while the iPhone is in portrait, so turn the phone to type (turning on iOS's Portrait Orientation Lock keeps it that way). Haptics and **Keep Display On** are only in the app.
-
-1. Make a shortcut named `SendWOL` that sends a Wake-on-LAN packet to the MAC address given as **Shortcut Input**, such as with [WebSSH](https://webssh.net)'s **Send Wake-on-LAN Packet** action.
-2. Save `Cerberus-*-scriptable.js` from [Releases](https://github.com/cgarst/cerberus/releases) into Scriptable's folder in iCloud Drive as `Cerberus.js`.
-3. Run it. It downloads its screens from the same release channel. Add PCs with the gear button, or save a backup exported from the app's settings into the folder as `cerberus-pcs.json`.
-
-**Widgets:** add a Scriptable widget to the Home Screen or Lock Screen, edit it, and choose this script.
-
-- **Status** (default for small and Lock Screen widgets): whether the PC is awake, its profile and the running game. Tap to open that PC.
-- **Games** (default for medium and large widgets): the most recently played games. Tap a cover to start it, waking the PC first if needed.
-
-Set the widget's **Parameter** to `status` or `games` to choose, to a PC's name to pick a PC, or both as in `games:Office`. Leave **When Interacting** at its default. iOS decides how often widgets refresh, so a status can be many minutes old, and a PC shows as unreachable when the iPhone is away from its network.
-
-**Shortcuts and Siri:** make a shortcut with Scriptable's **Run Script** action, choose this script, and set **Parameter** to a command. Name the shortcut what you want to say to Siri, or add it to the Action button.
-
-| Parameter | What it does |
-| --- | --- |
-| `status` | Says whether the PC is awake, its profile and the running game |
-| `wake`, `sleep`, `shut down`, `lock` | Powers or locks the PC |
-| `switch to Living Room` | Switches profile |
-| `play Hades` | Starts a game |
-| `Office: sleep` | Any command, for the PC named Office |
-
-The answer is the action's output, and Siri reads it out. When a command needs to wake the PC, Scriptable opens to do it, so unlock the iPhone.
-
-Each PC needs to be opened once while awake before its covers appear. The script checks for a newer release when it opens and asks before installing it. Updates run code with access to your PC sign-ins, which the script keeps in the iOS Keychain. PCs on an older Cerberus release may lack some of the features the screens offer.
 
 ---
 
 ## Cerberus in Scripting
 
-[Scripting](https://scriptingapp.github.io) can also run Cerberus on an iPhone without the app. It is the app rebuilt with native iOS screens: **Manage PCs**, each PC's home screen, the game library, remote input and the TV remote, with haptics and **Keep Display On**. It has no widgets or Siri commands; use Scriptable for those.
+[Scripting](https://scriptingapp.github.io) can run Cerberus on an iPhone without the app. It is the app rebuilt with native iOS screens: **Manage PCs**, each PC's home screen, the game library, remote input and the TV remote, with haptics and **Keep Display On**.
 
 1. Download `Cerberus-*.scripting` from [Releases](https://github.com/cgarst/cerberus/releases) and open it in Scripting to import it.
 2. Run it and add your PC in **Settings**, or restore a backup file exported from the app.
 
-To wake a PC, the script sends the Wake-on-LAN packet to the PC's IP address, and iOS asks to let Scripting find devices on your local network. If that does not wake your PC, make the `SendWOL` shortcut described under Scriptable and turn on **Use the SendWOL Shortcut** in the PC's settings.
+To wake a PC, the script sends the Wake-on-LAN packet to the PC's IP address, and iOS asks to let Scripting find devices on your local network. If that does not wake your PC, make a shortcut named `SendWOL` that sends a Wake-on-LAN packet to the MAC address given as **Shortcut Input**, such as with [WebSSH](https://webssh.net)'s **Send Wake-on-LAN Packet** action, and turn on **Use the SendWOL Shortcut** in the PC's settings.
 
 The script does not update itself: import a newer release to update it.
 

@@ -5,8 +5,6 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PCRemoteProvider } from '../src/state/usePCRemote';
 import { AuthPromptModal } from '../src/components/AuthPromptModal';
-import { ShellHeader } from '../src/components/ShellHeader';
-import { inShell } from '../src/shell';
 import { Colors } from '../src/theme';
 import { ensureLocalNetworkAccess } from '../modules/local-network';
 
@@ -24,9 +22,6 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <Stack
           screenOptions={{
-            ...(inShell
-              ? { header: (props) => <ShellHeader {...props} /> }
-              : null),
             headerStyle: {
               backgroundColor:
                 Platform.OS === 'ios' ? 'rgba(23, 26, 33, 0.85)' : Colors.chrome,

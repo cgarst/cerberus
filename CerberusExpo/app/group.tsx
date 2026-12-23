@@ -22,8 +22,6 @@ import {
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
-import { RoomAgentClient } from '../src/api/roomAgentClient';
-import { callShell, inShell, isApp } from '../src/shell';
 
 interface ActionSpec {
   id: GroupAction;
@@ -133,9 +131,9 @@ function describeUpdate(pc: PCStatus): string | null {
   return status.lastCheckedUtc ? 'Windows is up to date' : 'Updates not checked';
 }
 
-/** Managing several PCs is for the mobile apps and the Scriptable script. */
+/** Managing several PCs is for the mobile apps only. */
 export default function GroupRoute() {
-  return isApp ? <GroupScreen /> : <Redirect href="/" />;
+  return Platform.OS === 'web' ? <Redirect href="/" /> : <GroupScreen />;
 }
 
 function GroupScreen() {
@@ -147,7 +145,7 @@ function GroupScreen() {
     navigation.getState()?.routes.some((r) => r.name === 'index')
   );
   const openSettings = () => router.push('/settings');
-  const { selectServer, updateServer, broadcastSeconds } = usePCRemote();
+  const { selectServer, broadcastSeconds } = usePCRemote();
   const { servers, getStatus, run, tvs } = useGroupPCs();
   const allTvs = servers.flatMap((server) =>
     (tvs[server.id] ?? []).map((tv) => ({ server, tv }))
@@ -190,13 +188,6 @@ function GroupScreen() {
         ? ''
         : `${targets.map(getServerLabel).join(', ')}\n\n`;
     const body = `${names}${action.confirm.body}`;
-    // React Native's alerts do nothing on web.
-    if (inShell) {
-      void callShell<boolean>('confirm', { title, body, action: action.label }).then(
-        (yes) => yes && run(action.id, ids)
-      );
-      return;
-    }
     Alert.alert(title, body, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -205,22 +196,6 @@ function GroupScreen() {
         onPress: () => run(action.id, ids),
       },
     ]);
-  };
-
-  const signIn = async (server: ServerProfile) => {
-    const password = await callShell<string | null>('password', {
-      name: getServerLabel(server),
-    });
-    if (!password) return;
-    try {
-      const { token } = await new RoomAgentClient(server).login(password);
-      updateServer(server.id, 'bearerToken', token);
-    } catch (err) {
-      void callShell('notify', {
-        title: 'Sign-in failed',
-        body: err instanceof Error ? err.message : String(err),
-      });
-    }
   };
 
   const buttons = (actions: ActionSpec[]) => (
@@ -272,7 +247,7 @@ function GroupScreen() {
           />
         </Stack.Toolbar>
       ) : null}
-      {inShell || (Platform.OS === 'android' && !hasHomeBelow) ? (
+      {Platform.OS === 'android' && !hasHomeBelow ? (
         <Stack.Screen
           options={{
             headerRight: () => (
@@ -398,15 +373,6 @@ function GroupScreen() {
                   ) : null}
                 </View>
               </SteamPressable>
-              {inShell && pc.connection === 'signin' ? (
-                <SteamPressable
-                  onPress={() => void signIn(server)}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.link}>Sign in</Text>
-                </SteamPressable>
-              ) : null}
               <SteamPressable
                 onPress={() => {
                   triggerHaptic('light');

@@ -38,10 +38,6 @@ The tray app enforces a single instance per user session. The executable support
 - `--apply-setup <pipe>`: used by the Setup window to save with administrator rights
 - `--demo-setup`: launch the WPF Setup & Profiles window with safe demo values
 
-## Scriptable script
-
-`scripts/scriptable/` holds Cerberus for [Scriptable](https://scriptable.app). `Cerberus.js` does only what a page cannot (storage, requests, cover art, Wake-on-LAN), `runtime.js` connects it to the web app, and `CerberusExpo/src/shell.ts` tells the web app it is inside the script, where `isApp` makes it behave like the phone apps. Build it with `node scripts/scriptable/build.mjs`, then copy the two files in `scripts/scriptable/dist/` to Scriptable's folder. A local build is version `dev` and never updates itself.
-
 ## Scripting script
 
 `iOSScriptingApp/` is the app rebuilt natively for [Scripting](https://scriptingapp.github.io): home screen, game library, shortcuts, windows, Windows Update, TV and remote input, Manage PCs and settings, all through the service's API. It shares no code with the app, so make changes in both. A release zips the folder into `Cerberus-*.scripting`, with the release version put in `script.json`. To try it, copy the folder's files into a `Cerberus` folder in Scripting's `scripts` folder in iCloud Drive.

@@ -5,9 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ConnectionStatus } from '../src/components/ConnectionStatus';
-import { NATIVE_BAR } from '../src/components/ShellHeader';
 import { SteamPressable } from '../src/components/SteamSurface';
-import { inShell } from '../src/shell';
 import { useRemoteInput } from '../src/state/useRemoteInput';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
@@ -106,17 +104,7 @@ const ROWS: KeyDef[][] = [
 export default function KeyboardScreen() {
   const insets = useSafeAreaInsets();
   // Measured after layout: the static web render has no window size.
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  // Scriptable can't lock the orientation, so in portrait the keyboard is drawn
-  // on its side: turn the phone and it reads as landscape.
-  const rotated = inShell && size.height > size.width;
-  const width = rotated ? size.height : size.width;
-  // Scriptable's buttons take every touch across the top of the iPhone.
-  const top = inShell ? Math.max(insets.top, NATIVE_BAR) : insets.top;
-  // The safe area as the keyboard sees it, which turns with it.
-  const edges = rotated
-    ? { top: insets.right, right: insets.bottom, bottom: insets.left, left: top }
-    : { ...insets, top };
+  const [width, setWidth] = useState(0);
   const { clientRef, connState } = useRemoteInput();
   // Modifiers stay armed until the next key, so one finger can type a shortcut.
   const [modifiers, setModifiers] = useState<number[]>([]);
@@ -193,82 +181,66 @@ export default function KeyboardScreen() {
 
   return (
     <View
-      onLayout={(e) => {
-        const { width: w, height: h } = e.nativeEvent.layout;
-        setSize({ width: w, height: h });
-      }}
-      style={styles.root}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={[
+        styles.root,
+        {
+          paddingTop: 6 + insets.top,
+          paddingBottom: 6 + insets.bottom,
+          paddingLeft: 6 + insets.left,
+          paddingRight: 6 + insets.right,
+        },
+      ]}
     >
       <StatusBar hidden />
 
-      <View
-        style={[
-          styles.page,
-          {
-            paddingTop: 6 + edges.top,
-            paddingBottom: 6 + edges.bottom,
-            paddingLeft: 6 + edges.left,
-            paddingRight: 6 + edges.right,
-          },
-          rotated && {
-            position: 'absolute',
-            width: size.height,
-            height: size.width,
-            left: (size.width - size.height) / 2,
-            top: (size.height - size.width) / 2,
-            transform: [{ rotate: '90deg' }],
-          },
-        ]}
-      >
+      <View style={styles.topBar}>
+        <ConnectionStatus state={connState} />
+        <SteamPressable
+          style={styles.closeBtn}
+          onPress={close}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Close keyboard"
+        >
+          <Ionicons name="close" size={20} color={Colors.text} />
+        </SteamPressable>
+      </View>
 
-        <View style={styles.topBar}>
-          <ConnectionStatus state={connState} />
-          <SteamPressable
-            style={styles.closeBtn}
-            onPress={close}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Close keyboard"
-          >
-            <Ionicons name="close" size={20} color={Colors.text} />
-          </SteamPressable>
-        </View>
-
-        {/* The height cap keeps keys from stretching tall in a portrait browser. */}
-        <View style={[styles.keyboard, width > 0 && { maxHeight: width * 0.6 }]}>
-          {ROWS.map((row, rowIndex) => (
-            <View key={rowIndex} style={[styles.row, rowIndex === 0 && styles.functionRow]}>
-              {row.map((key, keyIndex) => {
-                const armed = !!key.modifier && modifiers.includes(key.vk);
-                return (
-                  <View key={keyIndex} style={[styles.cell, { flexGrow: key.width ?? 1 }]}>
-                    <SteamPressable
-                      style={[styles.key, armed && styles.keyArmed]}
-                      onPressIn={() => handlePressIn(key)}
-                      onPressOut={stopRepeat}
-                      onPress={() => handlePress(key)}
-                      accessibilityRole="button"
-                      accessibilityLabel={key.label}
-                      accessibilityState={key.modifier ? { selected: armed } : undefined}
-                    >
-                      {key.shifted ? (
-                        <Text
-                          style={[styles.shiftedText, shiftArmed && styles.shiftedTextActive]}
-                          numberOfLines={1}
-                        >
-                          {key.shifted}
-                        </Text>
-                      ) : null}
-                      <Text style={styles.keyText} numberOfLines={1} adjustsFontSizeToFit>
-                        {key.label}
+      {/* The height cap keeps keys from stretching tall in a portrait browser. */}
+      <View style={[styles.keyboard, width > 0 && { maxHeight: width * 0.6 }]}>
+        {ROWS.map((row, rowIndex) => (
+          <View key={rowIndex} style={[styles.row, rowIndex === 0 && styles.functionRow]}>
+            {row.map((key, keyIndex) => {
+              const armed = !!key.modifier && modifiers.includes(key.vk);
+              return (
+                <View key={keyIndex} style={[styles.cell, { flexGrow: key.width ?? 1 }]}>
+                  <SteamPressable
+                    style={[styles.key, armed && styles.keyArmed]}
+                    onPressIn={() => handlePressIn(key)}
+                    onPressOut={stopRepeat}
+                    onPress={() => handlePress(key)}
+                    accessibilityRole="button"
+                    accessibilityLabel={key.label}
+                    accessibilityState={key.modifier ? { selected: armed } : undefined}
+                  >
+                    {key.shifted ? (
+                      <Text
+                        style={[styles.shiftedText, shiftArmed && styles.shiftedTextActive]}
+                        numberOfLines={1}
+                      >
+                        {key.shifted}
                       </Text>
-                    </SteamPressable>
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
+                    ) : null}
+                    <Text style={styles.keyText} numberOfLines={1} adjustsFontSizeToFit>
+                      {key.label}
+                    </Text>
+                  </SteamPressable>
+                </View>
+              );
+            })}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -278,10 +250,6 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: Colors.bg,
-    overflow: 'hidden',
-  },
-  page: {
-    flex: 1,
   },
   topBar: {
     flexDirection: 'row',

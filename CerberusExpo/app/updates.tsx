@@ -15,7 +15,6 @@ import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { DEMO_WINDOWS_UPDATE } from '../src/state/demoData';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
-import { callShell, inShell } from '../src/shell';
 import { triggerHaptic } from '../src/utils/haptics';
 
 const RESTART_TITLE = 'Restart PC?';
@@ -71,14 +70,6 @@ export default function WindowsUpdateScreen() {
   const confirmRestart = () => {
     triggerHaptic('warning');
     const restart = () => void run((c) => c.restartPC());
-    if (inShell) {
-      void callShell<boolean>('confirm', {
-        title: RESTART_TITLE,
-        body: RESTART_BODY,
-        action: 'Restart Now',
-      }).then((yes) => yes && restart());
-      return;
-    }
     if (Platform.OS === 'web') {
       if (window.confirm(`${RESTART_TITLE}\n\n${RESTART_BODY}`)) restart();
       return;

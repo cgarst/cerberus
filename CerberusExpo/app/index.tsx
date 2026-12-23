@@ -2,7 +2,6 @@ import React, {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import {
@@ -19,7 +18,7 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, Stack, useNavigation, useRouter } from 'expo-router';
+import { Stack, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CONSOLE_ENVIRONMENT_MODES,
@@ -36,16 +35,11 @@ import { GameShelf } from '../src/components/GameLibrary';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
 import { WindowsPanel } from '../src/components/WindowsPanel';
-import { useActiveTvs } from '../src/state/useActiveTvs';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 import { getCachedSteamHeroArt } from '../src/utils/steamHero';
 import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
-import { callShell, inShell, isApp, launchGameId } from '../src/shell';
-
-// Scriptable's header gives the buttons a whole row, with room for labels.
-const iconSize = inShell ? 22 : 18;
 
 // Outside the component, as opening a PC from Manage PCs can mount home again.
 let launchHandled = false;
@@ -61,7 +55,7 @@ export default function HomeScreen() {
   const isXL = width >= 1200;
   const [refreshing, setRefreshing] = useState(false);
   const canManagePCs =
-    isApp &&
+    Platform.OS !== 'web' &&
     !vm.isDemoMode &&
     vm.servers.some((s) => s.pcHost.trim());
 
@@ -71,8 +65,6 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!vm.settingsLoaded || launchHandled) return;
     launchHandled = true;
-    // A widget tap starting a game stays here, where a wake shows its progress.
-    if (launchGameId) return;
     if (canManagePCs && vm.launchScreen === 'manage-pcs') router.replace('/group');
   }, [canManagePCs, router, vm.launchScreen, vm.settingsLoaded]);
 
@@ -150,19 +142,6 @@ export default function HomeScreen() {
     }
 
     const sourceKey = `${heroUri}|${bearerToken}`;
-    if (inShell) {
-      let cancelled = false;
-      // The token is only for the PC, never for art hosted elsewhere.
-      const token = baseUrl && heroUri.startsWith(`${baseUrl}/`) ? bearerToken : '';
-      void callShell<string | null>('image', { url: heroUri, token }).then((uri) => {
-        if (cancelled) return;
-        if (uri) setWebAuthHeroUri({ sourceKey, objectUrl: uri });
-        else setFailedHeroKey(sourceKey);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
     const controller = new AbortController();
     let activeObjectUrl: string | null = null;
 
@@ -194,7 +173,7 @@ export default function HomeScreen() {
         URL.revokeObjectURL(activeObjectUrl);
       }
     };
-  }, [heroUri, isBackendHero, bearerToken, baseUrl]);
+  }, [heroUri, isBackendHero, bearerToken]);
 
   const displayHeroUri =
     Platform.OS === 'web' && isBackendHero && bearerToken
@@ -257,86 +236,43 @@ export default function HomeScreen() {
     triggerHaptic('warning');
     const title = 'PC Unavailable';
     const message = 'Connect to CerberusService to use remote mouse and keyboard.';
-    if (inShell) {
-      void callShell('notify', { title, body: message });
-    } else if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
       window.alert(`${title}\n\n${message}`);
     } else {
       Alert.alert(title, message);
     }
   }, [remoteInputEnabled, router]);
 
-  const tvs = useActiveTvs();
-  const handleOpenTv = React.useCallback(() => {
-    triggerHaptic('light');
-    // With several, Manage PCs lists them to pick from.
-    if (tvs.length > 1 && canManagePCs) {
-      handleOpenManagePCs();
-      return;
-    }
-    const [tv] = tvs;
-    router.push({
-      pathname: '/tv',
-      params: { server: vm.activeServerId, tv: tv.id, name: tv.name },
-    });
-  }, [canManagePCs, handleOpenManagePCs, router, tvs, vm.activeServerId]);
-
   useLayoutEffect(() => {
     if (Platform.OS === 'ios') return;
     navigation.setOptions({
       headerRight: () => (
-        <View style={[styles.headerActions, inShell && styles.shellActions]}>
+        <View style={styles.headerActions}>
           <SteamPressable
             onPress={handleOpenRemoteInput}
             hitSlop={10}
             style={[
               styles.headerBtn,
-              inShell && styles.shellBtn,
               !remoteInputEnabled && styles.headerBtnDisabled,
             ]}
             accessibilityRole="button"
             accessibilityLabel="Remote Input"
           >
-            {inShell ? (
-              <>
-                <MaterialCommunityIcons
-                  name="mouse"
-                  size={iconSize}
-                  color={remoteInputEnabled ? Colors.text : Colors.textMuted}
-                />
-                <Text style={styles.shellBtnLabel} numberOfLines={1}>Mouse</Text>
-              </>
-            ) : (
-              <Ionicons
-                name="keypad-outline"
-                size={iconSize}
-                color={remoteInputEnabled ? Colors.text : Colors.textMuted}
-              />
-            )}
+            <Ionicons
+              name="keypad-outline"
+              size={18}
+              color={remoteInputEnabled ? Colors.text : Colors.textMuted}
+            />
           </SteamPressable>
-          {inShell && tvs.length > 0 ? (
-            <SteamPressable
-              onPress={handleOpenTv}
-              disabled={!vm.pcOnline}
-              hitSlop={10}
-              style={[styles.headerBtn, styles.shellBtn, !vm.pcOnline && styles.headerBtnDisabled]}
-              accessibilityRole="button"
-              accessibilityLabel="TV Remote"
-            >
-              <MaterialCommunityIcons name="remote-tv" size={iconSize} color={Colors.text} />
-              <Text style={styles.shellBtnLabel} numberOfLines={1}>TV</Text>
-            </SteamPressable>
-          ) : null}
           {canManagePCs ? (
             <SteamPressable
               onPress={handleOpenManagePCs}
               hitSlop={10}
-              style={[styles.headerBtn, inShell && styles.shellBtn]}
+              style={styles.headerBtn}
               accessibilityRole="button"
               accessibilityLabel="Manage PCs"
             >
-              <MaterialCommunityIcons name="monitor-multiple" size={iconSize} color={Colors.text} />
-              {inShell ? <Text style={styles.shellBtnLabel}>PCs</Text> : null}
+              <MaterialCommunityIcons name="monitor-multiple" size={18} color={Colors.text} />
             </SteamPressable>
           ) : null}
           {/* Native clients refresh by pulling down. */}
@@ -347,12 +283,11 @@ export default function HomeScreen() {
                 void vm.refreshNow();
               }}
               hitSlop={10}
-              style={[styles.headerBtn, inShell && styles.shellBtn]}
+              style={styles.headerBtn}
               accessibilityRole="button"
               accessibilityLabel="Refresh"
             >
-              <Ionicons name="refresh" size={iconSize} color={Colors.text} />
-              {inShell ? <Text style={styles.shellBtnLabel}>Refresh</Text> : null}
+              <Ionicons name="refresh" size={18} color={Colors.text} />
             </SteamPressable>
           )}
           <SteamPressable
@@ -361,17 +296,16 @@ export default function HomeScreen() {
               router.push('/settings');
             }}
             hitSlop={10}
-            style={[styles.headerBtn, inShell && styles.shellBtn]}
+            style={styles.headerBtn}
             accessibilityRole="button"
             accessibilityLabel="Settings"
           >
-            <Ionicons name="settings-outline" size={iconSize} color={Colors.text} />
-            {inShell ? <Text style={styles.shellBtnLabel}>Settings</Text> : null}
+            <Ionicons name="settings-outline" size={18} color={Colors.text} />
           </SteamPressable>
         </View>
       ),
     });
-  }, [canManagePCs, handleOpenManagePCs, handleOpenRemoteInput, handleOpenTv, navigation, remoteInputEnabled, router, tvs, vm]);
+  }, [canManagePCs, handleOpenManagePCs, handleOpenRemoteInput, navigation, remoteInputEnabled, router, vm]);
 
   const stackRoutes = navigation.getState()?.routes;
   const isFirstScreen = !stackRoutes || stackRoutes[0]?.name === 'index';
@@ -1206,23 +1140,6 @@ const styles = StyleSheet.create({
   },
   headerBtnDisabled: {
     opacity: 0.4,
-  },
-  shellActions: {
-    flex: 1,
-    gap: 8,
-    marginRight: 0,
-  },
-  shellBtn: {
-    flex: 1,
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  shellBtnLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
   },
   heroBanner: {
     position: 'relative',
