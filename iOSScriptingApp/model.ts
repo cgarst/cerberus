@@ -39,7 +39,7 @@ const SENT: Record<Action, string> = {
 }
 
 let settings: Settings = {
-  servers: [], activeId: "", broadcastSeconds: 10, launchScreen: "last-pc", keepDisplayOn: false,
+  servers: [], activeId: "", broadcastSeconds: 10, launchScreen: "last-pc", keepDisplayOn: false, showPower: true,
 }
 let statuses: Record<string, Status> = {}
 let tvs: Record<string, Tv[]> = {}

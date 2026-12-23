@@ -17,7 +17,7 @@ import {
 import { SettingsScreen } from "./settings"
 import { label, Pc } from "./store"
 import { TvScreen } from "./tv"
-import { BigButton, Card, Colors, Cover, Feel, Header, NavigationDestination, backdrop, haptic } from "./ui"
+import { BigButton, Card, Colors, Cover, Feel, Header, NavigationDestination, Tile, backdrop, haptic } from "./ui"
 
 const OSD_MODES = [
   { id: "off", label: "Off" },
@@ -449,8 +449,33 @@ function Tabs({ title, modes, value, onChanged }: {
   )
 }
 
-function Online() {
+function Power() {
   useModel()
+  const confirm = async (title: string, message: string, confirmLabel: string, path: string) => {
+    if (await Dialog.confirm({ title, message, confirmLabel })) action(path)
+  }
+  return (
+    <VStack alignment="leading" spacing={8}>
+      <Header text="POWER" />
+      <HStack spacing={8}>
+        <Tile title="SHUT DOWN" icon="power" feel="warning" color={Colors.red} disabled={session.busy}
+          action={() => confirm("Shut down PC?",
+            "If another profile is active, CerberusService will revert to the default profile before shutting down.",
+            "Shut Down", "/api/shutdown")} />
+        {/* A service too old to report Windows Update can't restart either. */}
+        {session.health?.windowsUpdateSupported ? (
+          <Tile title="RESTART" icon="arrow.clockwise" feel="warning" color={Colors.orange} disabled={session.busy}
+            action={() => confirm("Restart PC?",
+              "Unsaved work may stop the restart. Cerberus comes back only after Windows signs you in.",
+              "Restart", "/api/restart")} />
+        ) : null}
+      </HStack>
+    </VStack>
+  )
+}
+
+function Online() {
+  const { settings } = useModel()
   const health = session.health
   if (!health) return null
   const signedOut = Boolean(health.signedOut)
@@ -486,6 +511,7 @@ function Online() {
         <Tabs title="OSD" modes={osd} value={metrics?.osdMode ?? (metrics?.osdEnabled ? "afterburner" : "off")}
           onChanged={(mode) => action("/api/osd", { mode }, false, 10000)} />
       ) : null}
+      {settings.showPower ? <Power /> : null}
     </VStack>
   )
 }

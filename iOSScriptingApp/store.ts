@@ -27,6 +27,8 @@ export interface Settings {
   broadcastSeconds: number
   launchScreen: "last-pc" | "manage-pcs"
   keepDisplayOn: boolean
+  /** Shut Down and Restart on the home screen. */
+  showPower: boolean
 }
 
 export interface Tv {
@@ -102,6 +104,7 @@ export function loadSettings(): Settings {
     broadcastSeconds: isBroadcastSeconds(saved?.broadcastSeconds) ? saved.broadcastSeconds : 10,
     launchScreen: saved?.launchScreen === "manage-pcs" ? "manage-pcs" : "last-pc",
     keepDisplayOn: saved?.keepDisplayOn === true,
+    showPower: saved?.showPower !== false,
   }
 }
 
@@ -134,6 +137,7 @@ export function serializeBackup(settings: Settings): string {
       type: "cerberus-client-backup",
       version: 1,
       keepDisplayOn: settings.keepDisplayOn,
+      showPower: settings.showPower,
       broadcastSeconds: settings.broadcastSeconds,
       launchScreen: settings.launchScreen,
       activeServer: Math.max(0, settings.servers.findIndex((pc) => pc.id === settings.activeId)),
@@ -165,6 +169,7 @@ export function parseBackup(json: string, current: Settings): Settings {
     broadcastSeconds: isBroadcastSeconds(data.broadcastSeconds) ? data.broadcastSeconds : current.broadcastSeconds,
     launchScreen: data.launchScreen === "manage-pcs" ? "manage-pcs" : "last-pc",
     keepDisplayOn: data.keepDisplayOn === true,
+    showPower: typeof data.showPower === "boolean" ? data.showPower : current.showPower,
   }
 }
 

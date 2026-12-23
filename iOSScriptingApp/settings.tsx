@@ -204,6 +204,11 @@ export function SettingsScreen() {
             replaceSettings({ ...settings, keepDisplayOn })
             Device.setWakeLockEnabled(keepDisplayOn)
           }} />
+        <Toggle title="Show Power Buttons" value={settings.showPower}
+          onChanged={(showPower: boolean) => {
+            haptic()
+            replaceSettings({ ...settings, showPower })
+          }} />
       </Section>
       <Section header={<Text>Broadcast</Text>}
         footer={<Text>How long a broadcast message stays on screen, from 3 to 300 seconds.</Text>}>
