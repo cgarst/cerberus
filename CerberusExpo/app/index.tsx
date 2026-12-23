@@ -8,7 +8,9 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -27,7 +29,6 @@ import {
   OsdMode,
   ProfileSummary,
 } from '../src/api/models';
-import { DisplaysSection } from '../src/components/DisplaysSection';
 import { PowerSection } from '../src/components/PowerSection';
 import { RoomModeCard } from '../src/components/RoomModeCard';
 import { ServerUpdateBanner } from '../src/components/ServerUpdateBanner';
@@ -36,6 +37,7 @@ import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { TelemetrySection } from '../src/components/TelemetrySection';
 import { WindowsPanel } from '../src/components/WindowsPanel';
 import { usePCRemote } from '../src/state/usePCRemote';
+import { KnownTv, useTvs } from '../src/state/tvCache';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
 import { getCachedSteamHeroArt } from '../src/utils/steamHero';
@@ -43,6 +45,8 @@ import { isWakeOnLanSupported } from '../src/utils/wakeOnLan';
 
 // Outside the component, as opening a PC from Manage PCs can mount home again.
 let launchHandled = false;
+
+const NO_TVS: KnownTv[] = [];
 
 export default function HomeScreen() {
   const vm = usePCRemote();
@@ -54,6 +58,10 @@ export default function HomeScreen() {
   const isDesktop = width >= 1024;
   const isXL = width >= 1200;
   const [refreshing, setRefreshing] = useState(false);
+  const [pickingTv, setPickingTv] = useState(false);
+  const savedTvs = useTvs(vm.activeServerId, vm.health);
+  // The remote talks to a real PC, which demo mode lacks.
+  const tvs = vm.isDemoMode ? NO_TVS : savedTvs;
   const canManagePCs =
     Platform.OS !== 'web' &&
     !vm.isDemoMode &&
@@ -243,6 +251,25 @@ export default function HomeScreen() {
     }
   }, [remoteInputEnabled, router]);
 
+  const openTv = React.useCallback(
+    (tv: KnownTv) => {
+      triggerHaptic('light');
+      setPickingTv(false);
+      router.push({
+        pathname: '/tv',
+        params: { server: vm.activeServerId, tv: tv.id, name: tv.name },
+      });
+    },
+    [router, vm.activeServerId]
+  );
+
+  // One TV opens straight away; several are picked from a list.
+  const handleOpenTv = React.useCallback(() => {
+    if (tvs.length === 1) return openTv(tvs[0]);
+    triggerHaptic('light');
+    setPickingTv(true);
+  }, [openTv, tvs]);
+
   useLayoutEffect(() => {
     if (Platform.OS === 'ios') return;
     navigation.setOptions({
@@ -264,6 +291,17 @@ export default function HomeScreen() {
               color={remoteInputEnabled ? Colors.text : Colors.textMuted}
             />
           </SteamPressable>
+          {tvs.length > 0 ? (
+            <SteamPressable
+              onPress={handleOpenTv}
+              hitSlop={10}
+              style={styles.headerBtn}
+              accessibilityRole="button"
+              accessibilityLabel="TV Remote"
+            >
+              <Ionicons name="tv-outline" size={18} color={Colors.text} />
+            </SteamPressable>
+          ) : null}
           {canManagePCs ? (
             <SteamPressable
               onPress={handleOpenManagePCs}
@@ -305,7 +343,7 @@ export default function HomeScreen() {
         </View>
       ),
     });
-  }, [canManagePCs, handleOpenManagePCs, handleOpenRemoteInput, navigation, remoteInputEnabled, router, vm]);
+  }, [canManagePCs, handleOpenManagePCs, handleOpenRemoteInput, handleOpenTv, navigation, remoteInputEnabled, router, tvs, vm]);
 
   const stackRoutes = navigation.getState()?.routes;
   const isFirstScreen = !stackRoutes || stackRoutes[0]?.name === 'index';
@@ -364,6 +402,22 @@ export default function HomeScreen() {
               tintColor={remoteInputEnabled ? undefined : Colors.textMuted}
               onPress={handleOpenRemoteInput}
             />
+            {tvs.length === 1 ? (
+              <Stack.Toolbar.Button
+                icon="tv"
+                accessibilityLabel="TV Remote"
+                onPress={handleOpenTv}
+              />
+            ) : null}
+            {tvs.length > 1 ? (
+              <Stack.Toolbar.Menu icon="tv" accessibilityLabel="TV Remote" title="TV Remote">
+                {tvs.map((tv) => (
+                  <Stack.Toolbar.MenuAction key={tv.id} onPress={() => openTv(tv)}>
+                    {tv.name}
+                  </Stack.Toolbar.MenuAction>
+                ))}
+              </Stack.Toolbar.Menu>
+            ) : null}
             {canManagePCs ? (
               <Stack.Toolbar.Button
                 icon="display.2"
@@ -382,6 +436,33 @@ export default function HomeScreen() {
           </Stack.Toolbar>
         </>
       )}
+      {/* iOS picks from the toolbar's own menu. */}
+      {Platform.OS !== 'ios' ? (
+        <Modal
+          visible={pickingTv}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPickingTv(false)}
+        >
+          <Pressable style={styles.pickerShade} onPress={() => setPickingTv(false)}>
+            <View style={styles.picker}>
+              {tvs.map((tv) => (
+                <SteamPressable
+                  key={tv.id}
+                  onPress={() => openTv(tv)}
+                  accessibilityRole="button"
+                  style={styles.pickerRow}
+                >
+                  <Ionicons name="tv-outline" size={18} color={Colors.steamBlue} />
+                  <Text style={styles.pickerText} numberOfLines={1}>
+                    {tv.name}
+                  </Text>
+                </SteamPressable>
+              ))}
+            </View>
+          </Pressable>
+        </Modal>
+      ) : null}
       <ScrollView
       style={styles.scroll}
       contentContainerStyle={[
@@ -947,8 +1028,6 @@ function OnlineSection({
     </View>
   ) : null;
 
-  const displaysSection = <DisplaysSection displays={vm.health?.displays} />;
-
   if (!isWide) {
     return (
       <View style={styles.onlineColumn}>
@@ -968,7 +1047,6 @@ function OnlineSection({
           <TelemetrySection metrics={vm.health.metrics} />
         ) : null}
         {desktopTilesSection}
-        {displaysSection}
         {desktopSection}
         {osdSection}
         {toolsRow}
@@ -1002,7 +1080,6 @@ function OnlineSection({
 
         <View style={styles.onlineGrid}>
           <View style={[styles.onlineColumn, styles.tabletLeftCol]}>
-            {displaysSection}
             {desktopSection}
             {osdSection}
             {signedOut ? null : <WindowsPanel inline />}
@@ -1052,7 +1129,6 @@ function OnlineSection({
 
       <View style={styles.onlineGrid}>
         <View style={[styles.onlineColumn, { width: leftWidth }]}>
-          {displaysSection}
           {desktopSection}
           {osdSection}
           {signedOut ? null : <WindowsPanel inline />}
@@ -1141,6 +1217,28 @@ const styles = StyleSheet.create({
   headerBtnDisabled: {
     opacity: 0.4,
   },
+  pickerShade: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  },
+  picker: {
+    width: '100%',
+    maxWidth: 360,
+    alignSelf: 'center',
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 14,
+  },
+  pickerText: { flex: 1, fontSize: 15, fontWeight: '700', color: Colors.textBright },
   heroBanner: {
     position: 'relative',
     borderRadius: Radii.md,

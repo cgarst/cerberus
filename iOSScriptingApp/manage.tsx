@@ -1,4 +1,4 @@
-// Manage PCs, as CerberusExpo/app/group.tsx without its TV list.
+// Manage PCs, as CerberusExpo/app/group.tsx.
 
 import {
   Button, Color, HStack, Image, NavigationLink, ScrollView,

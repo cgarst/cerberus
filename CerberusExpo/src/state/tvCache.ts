@@ -1,5 +1,6 @@
+import { useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DisplaySummary } from '../api/models';
+import { DisplaySummary, HealthResponse } from '../api/models';
 
 /** A TV a PC can control, remembered so it stays listed while the PC is off. */
 export interface KnownTv {
@@ -40,4 +41,37 @@ export async function clearCachedTvs(serverId: string): Promise<void> {
   } catch {
     // Nothing to remove.
   }
+}
+
+/**
+ * The TVs of a PC that is answering. A signed-out PC cannot list them, so the
+ * last list it gave is used then.
+ */
+export function useTvs(serverId: string, health: HealthResponse | null): KnownTv[] {
+  const listed =
+    health?.displays && !health.signedOut
+      ? JSON.stringify(controllableTvs(health.displays))
+      : null;
+  const [saved, setSaved] = useState<{ serverId: string; tvs: KnownTv[] }>();
+
+  useEffect(() => {
+    if (listed !== null) {
+      void cacheTvs(serverId, JSON.parse(listed) as KnownTv[]);
+      return;
+    }
+    let stale = false;
+    void loadCachedTvs(serverId).then((tvs) => {
+      if (!stale) setSaved({ serverId, tvs });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [serverId, listed]);
+
+  const online = Boolean(health);
+  return useMemo(() => {
+    if (!online) return [];
+    if (listed !== null) return JSON.parse(listed) as KnownTv[];
+    return saved?.serverId === serverId ? saved.tvs : [];
+  }, [online, listed, saved, serverId]);
 }

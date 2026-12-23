@@ -4,8 +4,8 @@ import {
   Button, Circle, Color, HStack, Image, Menu, Navigation, NavigationLink, NavigationStack, Picker,
   Rectangle, ScrollView, Spacer, Text, VStack, ZStack, useEffect, useState,
 } from "scripting"
-import { notify, signIn } from "./actions"
-import { Display, fetchImage, fetchTvState, fetchWindowsUpdate, Metrics, sendTvCommand, TvCommand, TvState } from "./api"
+import { signIn } from "./actions"
+import { fetchImage, fetchWindowsUpdate, Metrics } from "./api"
 import { ManagePcs } from "./manage"
 import { activePc, useModel } from "./model"
 import { GamesScreen, ShortcutsScreen, UpdatesScreen, WindowsScreen } from "./screens"
@@ -15,7 +15,7 @@ import {
   session, startSession, startWake, pickWakeProfile, wakeProfile, switchMode, switchWakeTarget, updateServer,
 } from "./session"
 import { SettingsScreen } from "./settings"
-import { label, loadTvs, Pc } from "./store"
+import { label, Pc } from "./store"
 import { TvScreen } from "./tv"
 import { BigButton, Card, Colors, Cover, Feel, Header, NavigationDestination, Tile, backdrop, haptic } from "./ui"
 
@@ -434,102 +434,7 @@ function Telemetry({ metrics }: { metrics: Metrics }) {
   )
 }
 
-// ------------------------------------------------------------------- displays
-
-function TvCard({ pc, display }: { pc: Pc; display: Display }) {
-  const [state, setState] = useState<TvState | null | undefined>(undefined)
-  const [pending, setPending] = useState<string | null>(null)
-
-  const read = () => fetchTvState(pc, display.id).then(setState, () => setState(null))
-  useEffect(() => {
-    read()
-    const timer = setInterval(read, 10000)
-    return () => clearInterval(timer)
-  }, [pc.id, pc.bearerToken, display.id])
-
-  async function send(command: TvCommand, doing: string | null, after: number[]) {
-    haptic()
-    setPending(doing)
-    try {
-      await sendTvCommand(pc, display.id, command)
-    } catch (e: any) {
-      setPending(null)
-      return notify(display.name, String(e?.message || e))
-    }
-    after.forEach((delay, i) => setTimeout(() => {
-      read()
-      if (i === after.length - 1) setPending(null)
-    }, delay))
-  }
-
-  const on = Boolean(state?.on)
-  const status = pending ?? (state === undefined ? "Checking…" : state === null ? "Unavailable" : !on ? "Off"
-    : ["On", state.volume != null ? `Volume ${state.volume}` : null, state.muted ? "Muted" : null].filter(Boolean).join(" · "))
-  const slow = [3000, 9000, 20000]
-
-  return (
-    <Card>
-      <HStack>
-        <Image systemName="tv" foregroundStyle={Colors.blue} />
-        <Text font="headline" lineLimit={1} foregroundStyle={Colors.textBright}>{display.name}</Text>
-        <Spacer />
-        <NavigationLink destination={<TvScreen pcId={pc.id} tvId={display.id} name={display.name} />}>
-          <Text font="caption" foregroundStyle={Colors.blue}>Remote</Text>
-        </NavigationLink>
-      </HStack>
-      <Text font="caption" foregroundStyle={Colors.secondary}>{status}</Text>
-      <HStack spacing={6}>
-        <Tile title={on ? "Off" : "On"} icon="power" color={on ? Colors.red : Colors.green} disabled={!state || Boolean(pending)}
-          action={() => send({ action: "power", on: !on }, on ? "Turning off…" : "Turning on…", slow)} />
-        <Tile title="PC Input" icon="desktopcomputer" disabled={!state || Boolean(pending)}
-          action={() => send({ action: "input" }, "Switching…", slow)} />
-        <Tile title="Vol −" icon="speaker.wave.1" disabled={!on}
-          action={() => send({ action: "volume", direction: "down" }, null, [0])} />
-        <Tile title={state?.muted ? "Unmute" : "Mute"} icon="speaker.slash" disabled={!on}
-          action={() => send({ action: "mute", muted: !state?.muted }, null, [0])} />
-        <Tile title="Vol +" icon="speaker.wave.3" disabled={!on}
-          action={() => send({ action: "volume", direction: "up" }, null, [0])} />
-      </HStack>
-    </Card>
-  )
-}
-
-function Displays({ pc }: { pc: Pc }) {
-  useModel()
-  const shown = (session.health?.displays ?? []).filter(
-    (d) => d.inProfile !== false && (d.connected !== false || d.controllable))
-  if (!shown.length) return null
-  return (
-    <VStack alignment="leading" spacing={8}>
-      <Header text="DISPLAYS" />
-      {shown.map((d) => d.controllable ? <TvCard key={`${pc.id}/${d.id}`} pc={pc} display={d} /> : (
-        <Card key={d.id}>
-          <HStack>
-            <Image systemName="display" foregroundStyle={Colors.secondary} />
-            <Text foregroundStyle={Colors.textBright} lineLimit={1}>{d.name}</Text>
-            <Spacer />
-            <Text font="caption" foregroundStyle={Colors.secondary}>In use</Text>
-          </HStack>
-        </Card>
-      ))}
-    </VStack>
-  )
-}
-
 // ---------------------------------------------------------------- the rest
-
-/** The PC's TVs stay reachable while it can't list them. */
-function KnownTvs({ pc }: { pc: Pc }) {
-  useModel()
-  const list = loadTvs(pc.id)
-  if (!list.length || !session.online || !session.health?.signedOut) return null
-  return (
-    <VStack alignment="leading" spacing={8}>
-      <Header text="DISPLAYS" />
-      {list.map((tv) => <TvCard key={`${pc.id}/${tv.id}`} pc={pc} display={{ ...tv, controllable: true }} />)}
-    </VStack>
-  )
-}
 
 function Tabs({ title, modes, value, onChanged }: {
   title: string
@@ -630,8 +535,6 @@ function Online({ pc }: { pc: Pc }) {
           </HStack>
         </VStack>
       ) : null}
-      <Displays pc={pc} />
-      <KnownTvs pc={pc} />
       {!signedOut && health.consoleEnvironmentMode != null ? (
         <Tabs title="CONSOLE ENVIRONMENT" modes={CONSOLE_MODES} value={health.consoleEnvironmentMode}
           onChanged={(mode) => action("/api/console-environment", { consoleEnvironmentMode: mode }, true, 15000)} />

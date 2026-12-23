@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -125,7 +125,7 @@ export default function TvScreen() {
   // Opened by its address, the screen renders before the servers are read.
   if (!settingsLoaded) return null;
   if (!server || !params.tv) {
-    return <Redirect href={Platform.OS === 'web' ? '/' : '/group'} />;
+    return <Redirect href="/" />;
   }
 
   const send = async (command: TvCommand) => {

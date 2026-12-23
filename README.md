@@ -77,9 +77,9 @@ Cerberus can power an LG webOS TV on and off, change its volume, and switch it t
 2. With the TV on, open **Setup → Displays**, choose the TV, set **Network Control** to **LG webOS TV**, enter its IP address, select **Pair**, and accept the prompt on the TV. Choose your PC's HDMI input, then **Save Config**.
 3. Any room profile that targets that display now turns the TV on and selects your PC's input. Turn on **Turn it off when leaving this profile or powering down** to have it switch off again, including when the PC sleeps or shuts down from that profile, even if it is your default. Restarting from the web or mobile UI leaves the default profile's TV on.
 
-The web and mobile UI list the displays the current profile uses, with power, input, volume and mute buttons on the TV. These go through the PC, so they work only while it is awake. When the TV's audio goes to a soundbar, volume steps up and down through the soundbar.
+TV controls go through the PC, so they work only while it is awake. When the TV’s audio goes to a soundbar, volume steps up and down through the soundbar.
 
-The mobile app also has a full TV remote. Under **Manage PCs**, **TVs** lists every paired TV on your PCs, whether or not the current profile uses it. Tap one for arrows, **OK**, **Back**, **Home**, **Settings**, volume, channel, playback and number buttons. If you paired the TV before the remote was added, pair it again to use the navigation buttons. The web UI shows the same remote for one of its PC's TVs at `http://<pc-name>:8090/tv?tv=<display id>`.
+The mobile app has a full TV remote. While a PC is on, the TV button at the top right of its home screen opens the remote for any TV paired with it, whether or not the current profile uses it. With several TVs, you pick one first. The remote has arrows, **OK**, **Back**, **Home**, **Settings**, volume, channel, playback and number buttons. If you paired the TV before the remote was added, pair it again to use the navigation buttons. The web UI shows the same remote for one of its PC's TVs at `http://<pc-name>:8090/tv?tv=<display id>`.
 
 ---
 
