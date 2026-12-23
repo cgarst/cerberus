@@ -1,7 +1,7 @@
 // The home screen, as CerberusExpo/app/index.tsx on a phone.
 
 import {
-  Button, Circle, Color, HStack, Image, Navigation, NavigationLink, NavigationStack, Picker,
+  Button, Circle, Color, HStack, Image, Menu, Navigation, NavigationLink, NavigationStack, Picker,
   Rectangle, ScrollView, Spacer, Text, VStack, ZStack, useEffect, useState,
 } from "scripting"
 import { notify, signIn } from "./actions"
@@ -188,6 +188,8 @@ function Waking() {
 function GameShelf({ pc }: { pc: Pc }) {
   useModel()
   if (!session.games.length) return null
+  // Big art to fill an offline home screen, leaving the next cover peeking in.
+  const width = Math.round(Math.min(Device.screen.width * 0.52, Device.screen.height * 0.24))
   return (
     <Card>
       <HStack>
@@ -200,7 +202,7 @@ function GameShelf({ pc }: { pc: Pc }) {
       <ScrollView axes="horizontal" scrollIndicator="hidden">
         <HStack spacing={8}>
           {session.games.slice(0, 12).map((game) => (
-            <Cover key={game.id} pcId={pc.id} game={game} width={92} disabled={session.busy}
+            <Cover key={game.id} pcId={pc.id} game={game} width={width} disabled={session.busy}
               action={() => launchGame(game)} />
           ))}
         </HStack>
@@ -698,7 +700,7 @@ function Home({ onManage, onClose, next }: {
   onClose?: () => void
   next?: NavigationDestination
 }) {
-  const { settings } = useModel()
+  const { settings, tvs } = useModel()
   const pc = activePc()
   const target = `${settings.activeId} ${pc?.pcHost} ${pc?.pcPort}`
   useEffect(() => startSession(), [target])
@@ -708,6 +710,17 @@ function Home({ onManage, onClose, next }: {
       <Image systemName={name} />
     </NavigationLink>
   )
+
+  // One TV opens straight away; several are picked from a menu.
+  const remotes = pc && session.online ? tvs(pc.id) : []
+  const remoteFor = (tv: { id: string; name: string }) => <TvScreen pcId={pc!.id} tvId={tv.id} name={tv.name} />
+  const tvButton = !remotes.length ? null
+    : remotes.length === 1 ? icon("tv", remoteFor(remotes[0]))
+    : (
+      <Menu title="TV Remote" systemImage="tv">
+        {remotes.map((tv) => <NavigationLink key={tv.id} title={tv.name} destination={remoteFor(tv)} />)}
+      </Menu>
+    )
 
   const primary = pc?.pcHost.trim() ? primaryAction() : null
 
@@ -720,12 +733,9 @@ function Home({ onManage, onClose, next }: {
       safeAreaInset={primary ? { bottom: { content: <ActionBar primary={primary} /> } } : undefined}
       toolbar={{
         ...(onClose ? { topBarLeading: <Button title="Close" systemImage="xmark" action={onClose} /> } : {}),
-        principal: (
-          <Text font="title2" fontWeight="bold" lineLimit={1} minScaleFactor={0.7}
-            foregroundStyle={Colors.textBright}>Cerberus</Text>
-        ),
         topBarTrailing: [
           icon("computermouse", <RemoteScreen />),
+          ...(tvButton ? [tvButton] : []),
           <Button title="Manage PCs" systemImage="display.2" action={() => {
             haptic()
             onManage()
