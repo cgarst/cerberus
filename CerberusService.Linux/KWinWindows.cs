@@ -60,6 +60,19 @@ namespace RoomAgent
         public bool Focus(long id) { return Act(id, "w.minimized = false; workspace.activeWindow = w;"); }
         public bool Maximize(long id) { return Act(id, "w.minimized = false; w.setMaximize(true, true); workspace.activeWindow = w;"); }
         public bool Close(long id) { return Act(id, "w.closeWindow();"); }
+        public bool Restore(long id) { return Act(id, "w.minimized = false;"); }
+
+        // Minimizes the windows these processes have on screen, and returns them.
+        public List<long> Minimize(ICollection<int> pids)
+        {
+            string answer = Run("JSON.stringify(workspace.windowList().filter(w => w.normalWindow && !w.minimized && [" +
+                string.Join(",", pids) + "].includes(w.pid)).map(w => { w.minimized = true; return String(w.internalId); }))");
+            if (answer == null) return new List<long>();
+            List<long> minimized = JsonSerializer.Deserialize<List<string>>(answer).Select(Number).ToList();
+            // Give the game a moment to act on it while it can still run.
+            if (minimized.Count > 0) Thread.Sleep(500);
+            return minimized;
+        }
 
         private bool Act(long id, string action)
         {

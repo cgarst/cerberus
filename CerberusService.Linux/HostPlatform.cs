@@ -10,7 +10,7 @@ namespace RoomAgent
     {
         public const bool OsUpdatesSupported = false;
         public const bool BroadcastSupported = false;
-        public const bool GameFreezeSupported = false;
+        public const bool GameFreezeSupported = true;
 
         private static string Home
         {

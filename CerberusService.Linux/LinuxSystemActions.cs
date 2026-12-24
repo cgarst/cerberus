@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 
 namespace RoomAgent
@@ -11,6 +12,7 @@ namespace RoomAgent
     {
         private readonly ILogger _logger;
         private readonly KWinWindows _windows;
+        private readonly LinuxGameFreezer _freezer;
 
         private readonly Func<string> _shortcutsFolder;
 
@@ -19,6 +21,8 @@ namespace RoomAgent
             _shortcutsFolder = shortcutsFolder;
             _logger = logger;
             _windows = new KWinWindows(logger);
+            _freezer = new LinuxGameFreezer(Path.Combine(HostPlatform.DataDirectory, "frozen-game.json"), logger,
+                _windows.Minimize, id => _windows.Restore(id));
         }
 
         // Returns false if the command is missing, fails or takes too long.
@@ -187,9 +191,14 @@ namespace RoomAgent
         public void StartHueSync() { }
         public void StopHueSync() { }
 
-        public FrozenGame GetFrozenGame() { return null; }
-        public bool TryFreezeGame(int pid, string name, string heroUrl, out string error) { error = "Freezing games is not available on Linux yet."; return false; }
-        public void ResumeFrozenGame(bool focus) { }
+        public FrozenGame GetFrozenGame() { return _freezer.Current; }
+        public bool TryFreezeGame(int pid, string name, string heroUrl, out string error) { return _freezer.TryFreeze(pid, name, heroUrl, out error); }
+
+        public void ResumeFrozenGame(bool focus)
+        {
+            FrozenGame game = _freezer.Resume();
+            if (focus && game != null && game.Windows.Count > 0) _windows.Focus(game.Windows[0]);
+        }
         public bool? GetOsdEnabled() { return null; }
         public bool TrySetOsdEnabled(bool enabled, out bool currentState) { currentState = false; return false; }
         public string GetOsdMode() { return null; }
