@@ -23,6 +23,7 @@ namespace RoomAgent
                     RedirectStandardError = true
                 };
                 foreach (string arg in args) info.ArgumentList.Add(arg);
+                if (command != "systemctl") SessionEnvironment.Apply(info);
                 using (Process process = Process.Start(info))
                 {
                     var output = process.StandardOutput.ReadToEndAsync();
@@ -43,8 +44,8 @@ namespace RoomAgent
         }
     }
 
-    // Displays through KWin's kscreen-doctor. Game Mode has no KWin, so there every query
-    // returns null and callers leave the displays alone.
+    // Displays through KWin's kscreen-doctor. Game Mode has no KWin, so there queries return
+    // null and callers leave the displays alone.
     internal static class LinuxDisplays
     {
         internal sealed class Mode
@@ -71,6 +72,7 @@ namespace RoomAgent
 
         public static List<Output> Query()
         {
+            if (GameModeIntegration.IsActive()) return null;
             string json = Command.Read("kscreen-doctor", "-j");
             if (string.IsNullOrWhiteSpace(json)) return null;
             using (JsonDocument document = JsonDocument.Parse(json))
@@ -125,6 +127,17 @@ namespace RoomAgent
             }
             catch (IOException)
             {
+            }
+            return null;
+        }
+
+        // Works in Game Mode too, where kscreen-doctor does not.
+        public static string FindConnector(string name)
+        {
+            foreach (string dir in Directory.GetDirectories("/sys/class/drm", "card*-*"))
+            {
+                string connector = dir.Substring(dir.IndexOf('-', dir.LastIndexOf('/')) + 1);
+                if (DisplayCatalog.Contains(ReadMonitorName(connector), name)) return connector;
             }
             return null;
         }

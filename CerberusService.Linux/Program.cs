@@ -84,7 +84,8 @@ namespace RoomAgent
 
             using (ManualResetEventSlim stop = new ManualResetEventSlim())
             using (LinuxSystemMonitor monitor = new LinuxSystemMonitor())
-            using (RoomController controller = new RoomController(config, new LinuxSystemActions(logger), new LinuxIdleMonitor(), logger))
+            using (RoomController controller = new RoomController(config, new LinuxSystemActions(logger), new LinuxIdleMonitor(), null,
+                new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(), new SteamIntegration(), new AppLauncherIntegration() }), logger))
             using (HttpServer server = new HttpServer(config, controller, logger, monitor))
             {
                 Action<PosixSignalContext> handle = signal => { signal.Cancel = true; stop.Set(); };

@@ -1,8 +1,6 @@
 [Unit]
 Description=Cerberus remote control service
-# Runs with the desktop or Game Mode session, which provides what is needed to open Steam.
-PartOf=graphical-session.target
-After=graphical-session.target
+# Runs from login, across switches between the desktop and Game Mode.
 
 [Service]
 ExecStart=%h/.local/lib/cerberus/CerberusService
@@ -12,4 +10,4 @@ RestartSec=5
 KillMode=process
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=default.target

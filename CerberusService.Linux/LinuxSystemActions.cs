@@ -22,6 +22,7 @@ namespace RoomAgent
             {
                 ProcessStartInfo info = new ProcessStartInfo(command);
                 foreach (string arg in args) info.ArgumentList.Add(arg);
+                SessionEnvironment.Apply(info);
                 using (Process process = Process.Start(info))
                 {
                     if (process.WaitForExit(10000) && process.ExitCode == 0) return true;
@@ -39,8 +40,11 @@ namespace RoomAgent
         // Steam and the programs xdg-open starts keep running, so this does not wait for them.
         private void Open(string target)
         {
-            ProcessStartInfo info = new ProcessStartInfo("xdg-open");
+            // Game Mode has no file opener; its running Steam takes links from the steam command.
+            bool steamLink = target.StartsWith("steam://", StringComparison.OrdinalIgnoreCase);
+            ProcessStartInfo info = new ProcessStartInfo(steamLink && GameModeIntegration.IsActive() ? "steam" : "xdg-open");
             info.ArgumentList.Add(target);
+            SessionEnvironment.Apply(info);
             using (Process.Start(info)) { }
         }
 
@@ -79,6 +83,12 @@ namespace RoomAgent
 
         public bool VerifyOutputDevices(EnvironmentConfig env, bool checkAudio, out string details)
         {
+            // A desktop profile does not match while Game Mode is on, even with the right devices.
+            if (!GameModeIntegration.Wants(env) && GameModeIntegration.IsActive())
+            {
+                details = "Game Mode is on";
+                return false;
+            }
             var outputs = LinuxDisplays.Query();
             bool monitorOk = true;
             if (outputs != null && !string.IsNullOrWhiteSpace(env.Monitor))

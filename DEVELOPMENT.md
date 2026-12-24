@@ -50,7 +50,7 @@ Scripting has no UDP in JavaScript, and iOS refuses broadcasts to it, so `wake.t
 
 ## Linux service (in progress)
 
-`CerberusService.Linux/` compiles the portable sources from `CerberusService/` with Linux replacements for the rest. It has sign-in, the web UI, profiles, the Steam game library and launching, TV control, and sleep, shutdown, restart and lock. Display and audio switching, windows, remote input and hardware readings are not ported yet. Operating system calls used by shared code go through `HostPlatform`, which each project defines.
+`CerberusService.Linux/` compiles the portable sources from `CerberusService/` with Linux replacements for the rest. It has sign-in, the web UI, profiles, the Steam game library and launching, TV control, sleep, shutdown, restart and lock, display and audio switching, and Steam Game Mode. Windows, remote input and hardware readings are not ported yet. Operating system calls used by shared code go through `HostPlatform`, which each project defines.
 
 Export the web UI first (below), then publish and install for the current user. This needs the .NET 10 SDK, for example from the `mcr.microsoft.com/dotnet/sdk:10.0` container:
 
@@ -59,7 +59,7 @@ dotnet publish CerberusService.Linux -c Release -r linux-x64 --self-contained -p
 ./scripts/install-linux.sh
 ```
 
-The service runs as a systemd user service with the graphical session. Its config is `~/.config/cerberus/config.json`, and `journalctl --user -u cerberus` shows its log.
+A profile with `"gameMode": {"enabled": true}` in its `Integrations` switches to Game Mode on that profile's monitor. It writes `~/.config/environment.d/zz-cerberus-gamescope.conf`, and switching sessions closes desktop programs. The installer also has Game Mode turn HDR off as it stops, so that it does not wash out the desktop. The service runs as a systemd user service from login. Its config is `~/.config/cerberus/config.json`, and `journalctl --user -u cerberus` shows its log.
 
 ## Exporting the web UI and demo mode
 
