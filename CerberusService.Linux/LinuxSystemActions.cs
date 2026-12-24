@@ -72,8 +72,11 @@ namespace RoomAgent
 
         public bool IsMonitorAvailable(string expectedMonitor)
         {
+            // Game Mode picks its own display. Otherwise, no answer means the desktop is not up yet,
+            // as just after boot, so a switch waits for it.
+            if (GameModeIntegration.IsActive()) return true;
             var outputs = LinuxDisplays.Query();
-            return outputs == null || LinuxDisplays.Find(outputs, expectedMonitor) != null;
+            return outputs != null && LinuxDisplays.Find(outputs, expectedMonitor) != null;
         }
 
         public void SwitchDisplay(EnvironmentConfig env)
