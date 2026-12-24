@@ -144,6 +144,38 @@ namespace RoomAgent
             return null;
         }
 
+        // The name gamescope saves a display's mode under: the maker, looked up from the code in
+        // the EDID, then the monitor's name. Null if it cannot be read.
+        public static string GamescopeName(string connector)
+        {
+            if (connector.StartsWith("eDP", StringComparison.Ordinal) || connector.StartsWith("LVDS", StringComparison.Ordinal) ||
+                connector.StartsWith("DSI", StringComparison.Ordinal)) return "Internal screen";
+            string model = ReadMonitorName(connector);
+            if (model == null) return null;
+            try
+            {
+                foreach (string dir in Directory.GetDirectories("/sys/class/drm", "card*-" + connector))
+                {
+                    byte[] edid = File.ReadAllBytes(Path.Combine(dir, "edid"));
+                    if (edid.Length < 10) continue;
+                    // Three letters, five bits each.
+                    int packed = edid[8] << 8 | edid[9];
+                    string code = new string(new[] { Letter(packed >> 10), Letter(packed >> 5), Letter(packed) });
+                    foreach (string line in File.ReadLines("/usr/share/hwdata/pnp.ids"))
+                    {
+                        if (line.StartsWith(code + "\t", StringComparison.Ordinal)) return line.Substring(4) + " " + model;
+                    }
+                    return model;
+                }
+            }
+            catch (IOException)
+            {
+            }
+            return null;
+        }
+
+        private static char Letter(int bits) { return (char)('A' - 1 + (bits & 31)); }
+
         // Works in Game Mode too, where kscreen-doctor does not.
         public static string FindConnector(string name)
         {

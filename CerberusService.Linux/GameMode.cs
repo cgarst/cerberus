@@ -76,16 +76,47 @@ namespace RoomAgent
             }
         }
 
-        private static string Settings(EnvironmentConfig profile, ILogger logger)
+        // Gamescope keeps the mode of each display here, and Steam's display settings change it.
+        private static string SavedModesPath
         {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "gamescope", "modes.cfg");
+            }
+        }
+
+        // savedName is the display to save the profile's mode for, or null if there is none to save.
+        private static string Settings(EnvironmentConfig profile, ILogger logger, out string savedName)
+        {
+            savedName = null;
             List<string> lines = new List<string> { "# Written by Cerberus while a Game Mode profile is active." };
             if (!string.IsNullOrWhiteSpace(profile.Monitor))
             {
                 string connector = LinuxDisplays.FindConnector(profile.Monitor);
-                if (connector != null) lines.Add("OUTPUT_CONNECTOR=" + connector);
+                if (connector != null)
+                {
+                    lines.Add("OUTPUT_CONNECTOR=" + connector);
+                    if (profile.Width > 0 && profile.Height > 0 && profile.RefreshRate > 0)
+                    {
+                        savedName = LinuxDisplays.GamescopeName(connector);
+                    }
+                }
                 else logger.Warn("No connected display matches \"" + profile.Monitor + "\"; Game Mode picks one itself.");
             }
-            if (profile.Width > 0 && profile.Height > 0)
+            // Given SCREEN_WIDTH and SCREEN_HEIGHT, gamescope takes the display's first mode of that
+            // size, often 60 Hz, and ignores the saved one.
+            if (savedName != null)
+            {
+                // Left empty rather than left out: systemd keeps the values it has read from this
+                // file, and Game Mode would start with those.
+                lines.Add("SCREEN_WIDTH=");
+                lines.Add("SCREEN_HEIGHT=");
+                // So that a change of mode alone still counts as different settings.
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "# Mode: {0}x{1}@{2}",
+                    profile.Width, profile.Height, profile.RefreshRate));
+            }
+            else if (profile.Width > 0 && profile.Height > 0)
             {
                 lines.Add("SCREEN_WIDTH=" + profile.Width.ToString(CultureInfo.InvariantCulture));
                 lines.Add("SCREEN_HEIGHT=" + profile.Height.ToString(CultureInfo.InvariantCulture));
@@ -99,7 +130,7 @@ namespace RoomAgent
         {
             if (!IsActive()) return;
             if (Wants(targetProfile) && File.Exists(SettingsPath) &&
-                File.ReadAllText(SettingsPath) == Settings(targetProfile, context.Logger)) return;
+                File.ReadAllText(SettingsPath) == Settings(targetProfile, context.Logger, out _)) return;
             ReturnToDesktop(context.Logger);
         }
 
@@ -136,9 +167,31 @@ namespace RoomAgent
 
         private static void WriteSettings(EnvironmentConfig profile, ILogger logger)
         {
-            string settings = Settings(profile, logger);
+            string settings = Settings(profile, logger, out string savedName);
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
             File.WriteAllText(SettingsPath, settings);
+            if (savedName != null) SaveMode(savedName, profile);
+        }
+
+        // Replaces the display's line, "name:WIDTHxHEIGHT@REFRESH range", and keeps the others.
+        private static void SaveMode(string name, EnvironmentConfig profile)
+        {
+            List<string> lines = File.Exists(SavedModesPath)
+                ? new List<string>(File.ReadAllLines(SavedModesPath))
+                : new List<string>();
+            string range = "0";
+            for (int i = lines.Count - 1; i >= 0; i--)
+            {
+                if (!lines[i].StartsWith(name + ":", StringComparison.Ordinal)) continue;
+                // The colour range chosen in Steam, after the space.
+                string[] parts = lines[i].Substring(name.Length + 1).Split(' ');
+                if (parts.Length > 1) range = parts[1];
+                lines.RemoveAt(i);
+            }
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0}:{1}x{2}@{3} {4}",
+                name, profile.Width, profile.Height, profile.RefreshRate, range));
+            Directory.CreateDirectory(Path.GetDirectoryName(SavedModesPath));
+            File.WriteAllLines(SavedModesPath, lines);
         }
 
         public void OnAfterProfileEntered(EnvironmentConfig activeProfile, EnvironmentConfig previousProfile, IntegrationContext context)
