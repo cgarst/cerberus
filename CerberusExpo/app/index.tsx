@@ -284,8 +284,8 @@ export default function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel="Remote Input"
           >
-            <Ionicons
-              name="keypad-outline"
+            <MaterialCommunityIcons
+              name="mouse"
               size={18}
               color={remoteInputEnabled ? Colors.text : Colors.textMuted}
             />
