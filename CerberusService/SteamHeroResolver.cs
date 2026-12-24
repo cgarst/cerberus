@@ -105,7 +105,12 @@ namespace RoomAgent
 
         public string ResolveHeroUrl(string exePath, string appName)
         {
-            string filePath = ResolveHeroFilePath(exePath, appName);
+            return HeroUrlFor(ResolveHeroFilePath(exePath, appName));
+        }
+
+        // The address this service serves an image file at.
+        private string HeroUrlFor(string filePath)
+        {
             if (string.IsNullOrEmpty(filePath))
             {
                 return null;

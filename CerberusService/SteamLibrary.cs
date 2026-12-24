@@ -91,6 +91,37 @@ namespace RoomAgent
             return false;
         }
 
+        /// <summary>Name and hero art of an installed game or non-Steam shortcut, by its 32-bit app id.</summary>
+        public bool TryGetGame(uint appId, out string name, out string heroUrl)
+        {
+            name = null;
+            heroUrl = null;
+            string heroFile = null;
+            NonSteamShortcutEntry shortcut;
+            lock (_lock)
+            {
+                EnsureIndexFreshLocked();
+                shortcut = _nonSteamShortcuts.Find(s => s.AppId == appId);
+                if (shortcut != null)
+                {
+                    name = shortcut.AppName;
+                    heroFile = FindHeroFileLocked(appId, shortcut.UserId, isNonSteam: true);
+                }
+                else
+                {
+                    SteamAppEntry app = _steamApps.Find(a => a.AppId == appId);
+                    if (app == null) return false;
+                    name = app.Name;
+                    heroFile = FindHeroFileLocked(appId, null, isNonSteam: false);
+                }
+            }
+            // A shortcut without art of its own may still be found in the store by its title.
+            heroUrl = heroFile != null || shortcut == null
+                ? HeroUrlFor(heroFile)
+                : ResolveHeroUrl(shortcut.ExePath, shortcut.AppName);
+            return !string.IsNullOrWhiteSpace(name);
+        }
+
         private string FindCoverFileLocked(uint appId, string userId, bool isNonSteam)
         {
             string appIdStr = appId.ToString();

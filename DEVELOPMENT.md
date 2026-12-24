@@ -50,7 +50,7 @@ Scripting has no UDP in JavaScript, and iOS refuses broadcasts to it, so `wake.t
 
 ## Linux service (in progress)
 
-`CerberusService.Linux/` compiles the portable sources from `CerberusService/` with Linux replacements for the rest. It has sign-in, the web UI, profiles, the Steam game library and launching, TV control, sleep, shutdown, restart and lock, display and audio switching, Steam Game Mode, and CPU, memory and AMD GPU readings. Windows, remote input, the running game and frame rate are not ported yet. Operating system calls used by shared code go through `HostPlatform`, which each project defines.
+`CerberusService.Linux/` compiles the portable sources from `CerberusService/` with Linux replacements for the rest. It has sign-in, the web UI, profiles, the Steam game library and launching, TV control, sleep, shutdown, restart and lock, display and audio switching, Steam Game Mode, CPU, memory and AMD GPU readings, and the running Steam game. Windows, remote input and frame rate are not ported yet. Operating system calls used by shared code go through `HostPlatform`, which each project defines.
 
 Export the web UI first (below), then publish and install for the current user. This needs the .NET 10 SDK, for example from the `mcr.microsoft.com/dotnet/sdk:10.0` container:
 
