@@ -77,14 +77,17 @@ namespace RoomAgent
             if (string.IsNullOrWhiteSpace(json)) return null;
             using (JsonDocument document = JsonDocument.Parse(json))
             {
+                // KWin leaves properties out while a display is coming or going.
+                if (!document.RootElement.TryGetProperty("outputs", out JsonElement listed)) return null;
                 List<Output> outputs = new List<Output>();
-                foreach (JsonElement o in document.RootElement.GetProperty("outputs").EnumerateArray())
+                foreach (JsonElement o in listed.EnumerateArray())
                 {
+                    if (!o.TryGetProperty("name", out JsonElement name)) continue;
                     Output output = new Output
                     {
-                        Connector = o.GetProperty("name").GetString(),
-                        Connected = o.GetProperty("connected").GetBoolean(),
-                        Enabled = o.GetProperty("enabled").GetBoolean(),
+                        Connector = name.GetString(),
+                        Connected = IsTrue(o, "connected"),
+                        Enabled = IsTrue(o, "enabled"),
                         CurrentModeId = o.TryGetProperty("currentModeId", out JsonElement current) ? current.ToString() : null
                     };
                     if (o.TryGetProperty("hdr", out JsonElement hdr))
@@ -92,22 +95,32 @@ namespace RoomAgent
                         output.HdrSupported = true;
                         output.HdrEnabled = hdr.ValueKind == JsonValueKind.True;
                     }
-                    foreach (JsonElement m in o.GetProperty("modes").EnumerateArray())
+                    if (o.TryGetProperty("modes", out JsonElement modes))
                     {
-                        JsonElement size = m.GetProperty("size");
-                        output.Modes.Add(new Mode
+                        foreach (JsonElement m in modes.EnumerateArray())
                         {
-                            Id = m.GetProperty("id").ToString(),
-                            Width = size.GetProperty("width").GetInt32(),
-                            Height = size.GetProperty("height").GetInt32(),
-                            Refresh = m.GetProperty("refreshRate").GetDouble()
-                        });
+                            if (!m.TryGetProperty("id", out JsonElement id) || !m.TryGetProperty("size", out JsonElement size) ||
+                                !size.TryGetProperty("width", out JsonElement width) || !size.TryGetProperty("height", out JsonElement height) ||
+                                !m.TryGetProperty("refreshRate", out JsonElement refresh)) continue;
+                            output.Modes.Add(new Mode
+                            {
+                                Id = id.ToString(),
+                                Width = width.GetInt32(),
+                                Height = height.GetInt32(),
+                                Refresh = refresh.GetDouble()
+                            });
+                        }
                     }
                     output.Name = ReadMonitorName(output.Connector) ?? output.Connector;
                     outputs.Add(output);
                 }
                 return outputs;
             }
+        }
+
+        private static bool IsTrue(JsonElement element, string property)
+        {
+            return element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.True;
         }
 
         // The monitor's own name, from the descriptor tagged 0xFC in its EDID.
