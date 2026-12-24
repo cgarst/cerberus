@@ -93,11 +93,6 @@ export default function HomeScreen() {
     sourceKey: string;
     objectUrl: string;
   } | null>(null);
-  const [heroImageAspect, setHeroImageAspect] = useState<{
-    uri: string;
-    ratio: number;
-  } | null>(null);
-
   const baseUrl = getBaseUrl({
     pcHost: vm.pcHost,
     pcPort: vm.pcPort,
@@ -190,36 +185,6 @@ export default function HomeScreen() {
         ? webAuthHeroUri.objectUrl
         : null
       : heroUri;
-
-  const activeHeroAspectRatio =
-    displayHeroUri && heroImageAspect?.uri === displayHeroUri
-      ? heroImageAspect.ratio
-      : null;
-
-  useEffect(() => {
-    if (!displayHeroUri) return;
-    let cancelled = false;
-    const onSize = (imgWidth: number, imgHeight: number) => {
-      if (!cancelled && imgWidth > 0 && imgHeight > 0) {
-        setHeroImageAspect({
-          uri: displayHeroUri,
-          ratio: imgWidth / imgHeight,
-        });
-      }
-    };
-    if (
-      Platform.OS !== 'web' &&
-      heroHeaders &&
-      typeof Image.getSizeWithHeaders === 'function'
-    ) {
-      Image.getSizeWithHeaders(displayHeroUri, heroHeaders, onSize, () => {});
-    } else {
-      Image.getSize(displayHeroUri, onSize, () => {});
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [displayHeroUri, heroHeaders]);
 
   const remoteInputEnabled = Boolean(vm.health) || vm.isDemoMode;
 
@@ -498,33 +463,8 @@ export default function HomeScreen() {
                   ? { uri: displayHeroUri, headers: heroHeaders }
                   : { uri: displayHeroUri }
               }
-              style={[
-                styles.heroImage,
-                activeHeroAspectRatio
-                  ? { aspectRatio: activeHeroAspectRatio }
-                  : styles.heroImagePending,
-              ]}
+              style={[styles.heroImage, isWide && styles.heroImageWide]}
               resizeMode="cover"
-              onLoad={(e) => {
-                const nativeEvent = e.nativeEvent as {
-                  source?: { width?: number; height?: number };
-                  target?: { naturalWidth?: number; naturalHeight?: number };
-                };
-                const width =
-                  nativeEvent?.source?.width ??
-                  nativeEvent?.target?.naturalWidth ??
-                  0;
-                const height =
-                  nativeEvent?.source?.height ??
-                  nativeEvent?.target?.naturalHeight ??
-                  0;
-                if (width > 0 && height > 0) {
-                  setHeroImageAspect({
-                    uri: displayHeroUri,
-                    ratio: width / height,
-                  });
-                }
-              }}
               onError={() => {
                 if (heroRequestKey) {
                   setFailedHeroKey(heroRequestKey);
@@ -1200,9 +1140,11 @@ const styles = StyleSheet.create({
   },
   heroImage: {
     width: '100%',
+    // Fixed, so the art is cropped to the banner instead of stretching it.
+    height: 160,
   },
-  heroImagePending: {
-    minHeight: 136,
+  heroImageWide: {
+    height: 240,
   },
   heroGradient: {
     padding: 14,
