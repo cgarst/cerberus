@@ -22,7 +22,7 @@ namespace RoomAgent
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "cerberus"); }
         }
 
-        public static IRemoteInputSender CreateRemoteInputSender() { return new UnsupportedRemoteInputSender(); }
+        public static IRemoteInputSender CreateRemoteInputSender() { return new UinputSender(); }
         public static IBroadcastPresenter CreateBroadcastPresenter(ILogger logger) { return new UnsupportedBroadcastPresenter(); }
         public static IWindowsUpdateClient CreateOsUpdateClient() { return new UnsupportedUpdateClient(); }
         // The port is opened in the firewall at install time.
@@ -74,16 +74,6 @@ namespace RoomAgent
                 stream.CopyTo(copy);
                 return copy.ToArray();
             }
-        }
-
-        private sealed class UnsupportedRemoteInputSender : IRemoteInputSender
-        {
-            public bool MoveMouseRelative(int dx, int dy) { return false; }
-            public bool SendMouseButton(string button, string action) { return false; }
-            public bool SendMouseScroll(int deltaX, int deltaY) { return false; }
-            public bool SendKey(ushort vk, string action) { return false; }
-            public bool SendKeyCombo(ushort[] vks) { return false; }
-            public bool SendUnicodeText(string text) { return false; }
         }
 
         private sealed class UnsupportedBroadcastPresenter : IBroadcastPresenter
