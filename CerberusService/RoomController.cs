@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -570,6 +571,18 @@ namespace RoomAgent
         public string GameClosedBySwitch(EnvironmentConfig profile)
         {
             return _integrationManager.GameClosedBy(_config, profile);
+        }
+
+        // A session profile for the same screen as one whose switch would close a game, which
+        // keeps the game instead, or null. The active profile is where the game already is.
+        public EnvironmentConfig ProfileKeepingGame(EnvironmentConfig profile)
+        {
+            if (string.IsNullOrWhiteSpace(profile.Monitor)) return null;
+            return GetProfiles().FirstOrDefault(other =>
+                !string.Equals(other.Id, _activeProfileId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(other.Monitor, profile.Monitor, StringComparison.OrdinalIgnoreCase) &&
+                _integrationManager.SessionFor(_config, other) != null &&
+                GameClosedBySwitch(other) == null);
         }
 
         public Task SwitchToLivingRoomAsync(bool fromApi, string consoleEnvironmentModeOverride = null)

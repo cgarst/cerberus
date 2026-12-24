@@ -1017,9 +1017,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             if (target) {
               // A PC that slept can still have a game running.
               const client = new RoomAgentClient(getConfig());
-              const go = await confirmSwitch(await client.fetchHealth(), target);
+              const chosen = await confirmSwitch(await client.fetchHealth(), target);
               if (cancelled()) return;
-              if (!go) {
+              if (!chosen) {
                 wakeActiveRef.current = false;
                 setWakeInProgress(false);
                 pendingGameRef.current = null;
@@ -1027,7 +1027,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
                 await refreshStatus();
                 return;
               }
-              await client.switchMode(target);
+              await client.switchMode(chosen);
             }
             if (cancelled()) return;
             if (pendingGameRef.current) {
@@ -1111,13 +1111,13 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       try {
         const client = new RoomAgentClient(getConfig());
         // Asked of the PC now, as a game may have started since the last refresh.
-        const go = await confirmSwitch(await client.fetchHealth(), mode);
+        const chosen = await confirmSwitch(await client.fetchHealth(), mode);
         if (session !== sessionRef.current) return;
-        if (!go) {
+        if (!chosen) {
           setBusy(false);
           return;
         }
-        await client.switchMode(mode);
+        await client.switchMode(chosen);
         if (session !== sessionRef.current) return;
         setBusy(false);
         const online = await refreshStatusInternal();

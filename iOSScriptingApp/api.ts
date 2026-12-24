@@ -17,6 +17,8 @@ export interface Profile {
   available?: boolean
   /** The running game that switching to this profile would close. */
   closesGame?: string | null
+  /** A profile for the same screen that would keep that game running. */
+  keepGameProfileId?: string | null
 }
 
 export interface Metrics {

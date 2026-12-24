@@ -631,13 +631,15 @@ namespace RoomAgent
                     for (int i = 0; i < allProfiles.Count; i++)
                     {
                         EnvironmentConfig p = allProfiles[i];
+                        string closesGame = _controller.GameClosedBySwitch(p);
                         profileSummaries.Add(new Dictionary<string, object>
                         {
                             { "id", p.Id },
                             { "name", p.Name },
                             { "isDefault", p.IsDefault },
                             { "available", _controller.IsProfileMonitorAvailable(p) },
-                            { "closesGame", _controller.GameClosedBySwitch(p) },
+                            { "closesGame", closesGame },
+                            { "keepGameProfileId", closesGame == null ? null : _controller.ProfileKeepingGame(p)?.Id },
                             { "consoleEnvironmentMode", _config.GetRoomConsoleEnvironmentMode(p.Id) }
                         });
                     }

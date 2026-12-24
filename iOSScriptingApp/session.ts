@@ -258,15 +258,24 @@ export async function perform(op: (pc: Pc) => Promise<unknown>, windowsAfter = f
 export const action = (path: string, body?: unknown, windowsAfter = false, timeoutMs?: number) =>
   perform((pc) => post(pc, path, body, timeoutMs), windowsAfter)
 
-/** Asks first if switching to the profile would close a running game. True to go ahead. */
+/**
+ * Asks first if switching to the profile would close a running game. Returns the profile to
+ * switch to, which can be one that keeps the game, or null to stay.
+ */
 async function confirmSwitch(health: Health, id: string) {
-  const profile = health.profiles?.find((p) => p.id.toLowerCase() === id.toLowerCase())
-  if (!profile?.closesGame) return true
-  return !!await Dialog.confirm({
-    title: `Close ${profile.closesGame}?`,
-    message: `Switching to ${profile.name} closes it. Unsaved progress is lost.`,
-    confirmLabel: "Close and Switch",
+  const find = (wanted: string) => health.profiles?.find((p) => p.id.toLowerCase() === wanted.toLowerCase())
+  const target = find(id)
+  if (!target?.closesGame) return id
+  const keep = target.keepGameProfileId ? find(target.keepGameProfileId) : undefined
+  const close = { label: "Close and Switch", destructive: true, id }
+  const actions = keep ? [{ label: `Use ${keep.name}`, destructive: false, id: keep.id }, close] : [close]
+  const picked = await Dialog.actionSheet({
+    title: `Close ${target.closesGame}?`,
+    message: `Switching to ${target.name} closes it. Unsaved progress is lost.` +
+      (keep ? ` ${keep.name} uses the same screen and keeps it running.` : ""),
+    actions: actions.map(({ label, destructive }) => ({ label, destructive })),
   })
+  return picked === null || picked === undefined ? null : actions[picked]?.id ?? null
 }
 
 export async function switchMode(id: string) {
@@ -277,13 +286,13 @@ export async function switchMode(id: string) {
   set({ busy: true, error: null })
   try {
     // Asked of the PC now, as a game may have started since the last refresh.
-    const go = await confirmSwitch(await fetchHealth(pc), id)
+    const chosen = await confirmSwitch(await fetchHealth(pc), id)
     if (run !== generation) return
-    if (!go) {
+    if (!chosen) {
       set({ busy: false })
       return
     }
-    await post(pc, `/api/mode/${encodeURIComponent(id)}`, undefined, 25000)
+    await post(pc, `/api/mode/${encodeURIComponent(chosen)}`, undefined, 25000)
     if (run !== generation) return
     set({ busy: false })
     if (await refresh()) refreshWindows()
@@ -356,13 +365,13 @@ export function startWake(target: string | null, game: Game | null = null) {
     const target = session.wakeTarget
     if (target) {
       // A PC that slept can still have a game running.
-      const go = await confirmSwitch(await fetchHealth(pc), target)
+      const chosen = await confirmSwitch(await fetchHealth(pc), target)
       if (cancelled()) return
-      if (!go) {
+      if (!chosen) {
         cancelWake()
         return
       }
-      await post(pc, `/api/mode/${encodeURIComponent(target)}`, undefined, 25000)
+      await post(pc, `/api/mode/${encodeURIComponent(chosen)}`, undefined, 25000)
     }
     if (cancelled() || !pendingGame) return
     // Starting before the display is there would put the game on the wrong screen.
