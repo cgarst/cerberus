@@ -628,6 +628,9 @@ namespace RoomAgent
                 {
                     if (allowPendingWait)
                     {
+                        // The TV goes off first, so that nobody watches the desktop arrive on it.
+                        await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
+
                         // The profile being left is left now, not when the display turns up:
                         // on Linux this is what ends Game Mode.
                         _integrationManager.OnBeforeProfileSwitch(targetProfile, previousProfile,
@@ -652,7 +655,6 @@ namespace RoomAgent
                         SetActiveProfile(targetProfile.Id);
                         TryFallbackToVirtualDisplay(targetProfile);
                         ArmPendingSwitch(targetProfile, targetConsoleMode, "waiting-for-display", fromApi);
-                        await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
                         _idleMonitor.Reset();
                         return;
                     }
