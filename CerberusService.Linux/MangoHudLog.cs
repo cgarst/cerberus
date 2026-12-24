@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -11,6 +12,8 @@ namespace RoomAgent
     internal static class MangoHudLog
     {
         private static readonly TimeSpan Fresh = TimeSpan.FromSeconds(3);
+
+        private static DateTime _asked = DateTime.MinValue;
 
         private static string Folder { get { return Path.Combine(HostPlatform.DataDirectory, "mangohud"); } }
 
@@ -30,19 +33,35 @@ namespace RoomAgent
             }
         }
 
-        public static bool TryRead(out double fps, out double frametimeMs)
+        // mangoapp does not start logging by itself, and stops when Steam changes the overlay.
+        private static void StartOverlayLog()
+        {
+            if (DateTime.UtcNow - _asked < TimeSpan.FromSeconds(5)) return;
+            _asked = DateTime.UtcNow;
+            Process[] overlays = Process.GetProcessesByName("mangoapp");
+            foreach (Process overlay in overlays) overlay.Dispose();
+            if (overlays.Length > 0) Command.Read("mangohudctl", "set", "log_session", "true");
+        }
+
+        public static bool TryRead(bool gameRunning, out double fps, out double frametimeMs)
         {
             fps = 0;
             frametimeMs = 0;
             try
             {
                 if (!Directory.Exists(Folder)) return false;
-                // Launchers and overlays that draw get logs of their own; the game's grows longest.
+                // Game Mode's overlay, mangoapp, times every game, whether or not it loads
+                // MangoHud. Otherwise launchers and overlays that draw get logs of their own,
+                // and the game's grows longest.
                 FileInfo log = new DirectoryInfo(Folder).GetFiles("*.csv")
                     .Where(f => !f.Name.EndsWith("_summary.csv", StringComparison.Ordinal))
                     .Where(f => DateTime.UtcNow - f.LastWriteTimeUtc < Fresh)
-                    .OrderByDescending(f => f.Length)
+                    // The overlay also times Steam's own menus, which are of no interest.
+                    .Where(f => gameRunning || !f.Name.StartsWith("mangoapp_", StringComparison.Ordinal))
+                    .OrderByDescending(f => f.Name.StartsWith("mangoapp_", StringComparison.Ordinal))
+                    .ThenByDescending(f => f.Length)
                     .FirstOrDefault();
+                if (gameRunning && (log == null || !log.Name.StartsWith("mangoapp_", StringComparison.Ordinal))) StartOverlayLog();
                 if (log == null) return false;
 
                 using (FileStream stream = new FileStream(log.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))

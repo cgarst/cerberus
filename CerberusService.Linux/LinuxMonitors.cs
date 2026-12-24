@@ -51,13 +51,14 @@ namespace RoomAgent
         private SystemMetricsSnapshot Read()
         {
             SystemMetricsSnapshot snapshot = _hardware.Read();
-            if (RunningGame.TryFind(out uint appId, out int pid) && _steam.TryGetGame(appId, out string name, out string heroUrl))
+            bool gameRunning = RunningGame.TryFind(out uint appId, out int pid);
+            if (gameRunning && _steam.TryGetGame(appId, out string name, out string heroUrl))
             {
                 snapshot.FrameAppName = name;
                 snapshot.FrameAppHeroUrl = heroUrl;
                 snapshot.FrameAppProcessId = pid;
             }
-            if (MangoHudLog.TryRead(out double fps, out double frametime))
+            if (MangoHudLog.TryRead(gameRunning, out double fps, out double frametime))
             {
                 snapshot.Fps = Math.Round(fps, 1);
                 snapshot.FrametimeMs = Math.Round(frametime, 2);
