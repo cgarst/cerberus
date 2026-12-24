@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -24,6 +25,45 @@ namespace RoomAgent
         {
             return !string.IsNullOrWhiteSpace(Command.Read("systemctl", "--user", "list-units",
                 "--state=active,activating", "--no-legend", "gamescope-session-plus@*.service"));
+        }
+
+        // Gamescope's HDR colour settings stay on the graphics card after it exits and wash out
+        // the desktop, so this turns HDR off while gamescope can still undo them. Steam's own HDR
+        // setting is unchanged and applies again the next time Game Mode starts. Turn this off with
+        // {"gameMode": {"turnHdrOffOnExit": false}} under Integrations, outside the profiles.
+        public static void TurnHdrOffBeforeExit(AgentConfig config)
+        {
+            if (!IntegrationConfigHelper.GetGlobalBool(config, "gameMode", "turnHdrOffOnExit", true)) return;
+            bool changed = false;
+            foreach (string socket in Directory.GetFiles("/tmp/.X11-unix", "X*"))
+            {
+                string display = ":" + Path.GetFileName(socket).Substring(1);
+                // Only gamescope sets this. Other GAMESCOPE_ properties can be left on the desktop.
+                if (!Xprop(display, "GAMESCOPE_XWAYLAND_SERVER_ID").StartsWith("GAMESCOPE_XWAYLAND_SERVER_ID(", StringComparison.Ordinal)) continue;
+                Xprop(display, "-f", "GAMESCOPE_DISPLAY_HDR_ENABLED", "32c", "-set", "GAMESCOPE_DISPLAY_HDR_ENABLED", "0");
+                Console.WriteLine("Turned HDR off on " + display);
+                changed = true;
+            }
+            // Give gamescope a moment to apply it before it is stopped.
+            if (changed) Thread.Sleep(2000);
+        }
+
+        // Output of xprop on one X server's root window, or "" if it fails.
+        private static string Xprop(string display, params string[] args)
+        {
+            ProcessStartInfo info = new ProcessStartInfo("xprop") { RedirectStandardOutput = true, RedirectStandardError = true };
+            info.Environment["DISPLAY"] = display;
+            info.ArgumentList.Add("-root");
+            foreach (string arg in args) info.ArgumentList.Add(arg);
+            using (Process process = Process.Start(info))
+            {
+                if (!process.WaitForExit(2000))
+                {
+                    process.Kill();
+                    return "";
+                }
+                return process.ExitCode == 0 ? process.StandardOutput.ReadToEnd() : "";
+            }
         }
 
         // Read by gamescope-session-plus each time Game Mode starts, after its own defaults.

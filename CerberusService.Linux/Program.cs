@@ -13,9 +13,11 @@ namespace RoomAgent
             string configPath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "cerberus", "config.json");
             bool setPassword = false;
+            bool gamescopeStopping = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--set-password") setPassword = true;
+                else if (args[i] == "--gamescope-stopping") gamescopeStopping = true;
                 else if (args[i] == "--config" && i + 1 < args.Length) configPath = Path.GetFullPath(args[++i]);
                 else
                 {
@@ -25,6 +27,11 @@ namespace RoomAgent
             }
 
             AgentConfig config = LoadOrCreateConfig(configPath);
+            if (gamescopeStopping)
+            {
+                GameModeIntegration.TurnHdrOffBeforeExit(config);
+                return 0;
+            }
             return setPassword ? SetPassword(config) : Serve(config);
         }
 
