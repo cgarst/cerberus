@@ -4,15 +4,17 @@ using System.Diagnostics;
 
 namespace RoomAgent
 {
-    // Power, lock, Steam, displays and audio. Window and overlay control are not ported yet:
+    // Power, lock, Steam, displays, audio and windows. Overlay control and the like are not ported yet:
     // those members report that nothing is there, or do nothing.
     internal sealed class LinuxSystemActions : ISystemActions
     {
         private readonly ILogger _logger;
+        private readonly KWinWindows _windows;
 
         public LinuxSystemActions(ILogger logger)
         {
             _logger = logger;
+            _windows = new KWinWindows(logger);
         }
 
         // Returns false if the command is missing, fails or takes too long.
@@ -131,11 +133,16 @@ namespace RoomAgent
 
         public IList<DesktopShortcutInfo> GetDesktopShortcuts() { return new List<DesktopShortcutInfo>(); }
         public bool LaunchDesktopShortcut(string pathOrName, out string launchedName) { launchedName = ""; return false; }
-        public IList<OpenWindowInfo> GetOpenWindows() { return new List<OpenWindowInfo>(); }
-        public bool FocusWindow(long hwnd) { return false; }
-        public bool MaximizeWindow(long hwnd) { return false; }
-        public bool CloseWindow(long hwnd) { return false; }
-        public bool OpenTaskView() { return false; }
+        public IList<OpenWindowInfo> GetOpenWindows() { return _windows.List(); }
+        public bool FocusWindow(long hwnd) { return _windows.Focus(hwnd); }
+        public bool MaximizeWindow(long hwnd) { return _windows.Maximize(hwnd); }
+        public bool CloseWindow(long hwnd) { return _windows.Close(hwnd); }
+        // KWin's Overview, the counterpart of Task View.
+        public bool OpenTaskView()
+        {
+            return !GameModeIntegration.IsActive() && Run("busctl", "--user", "call", "org.kde.kglobalaccel", "/component/kwin",
+                "org.kde.kglobalaccel.Component", "invokeShortcut", "s", "Overview");
+        }
         public ICollection<long> GetOpenWindowHandles() { return new List<long>(); }
         public void FocusNewWindows(ICollection<long> existingWindows, ICollection<string> ignoredProcessNames) { }
         public void CancelWindowFocus() { }
