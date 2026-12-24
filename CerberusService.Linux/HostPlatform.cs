@@ -54,6 +54,15 @@ namespace RoomAgent
             }
             return displays;
         }
+        // Width, height and refresh rate.
+        public static List<int[]> GetDisplayModes(string monitor)
+        {
+            var outputs = LinuxDisplays.Query();
+            var output = outputs == null ? null : LinuxDisplays.Find(outputs, monitor);
+            if (output == null) return new List<int[]>();
+            return output.Modes.ConvertAll(m => new[] { m.Width, m.Height, (int)Math.Round(m.Refresh) });
+        }
+        public static List<string> GetAppSuggestions() { return new List<string>(); }
         public static string ExtractFileIconDataUrl(string path) { return ""; }
 
         public static string[] SteamRootCandidates()

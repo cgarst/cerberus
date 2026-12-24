@@ -215,6 +215,18 @@ function SettingsForm() {
               </Text>
             ) : null}
 
+            {isSignedIn && !vm.isDemoMode ? (
+              <Button
+                systemImage="wrench.and.screwdriver"
+                label="PC Setup"
+                onPress={() => {
+                  triggerHaptic('light');
+                  form.commitHostAndPort();
+                  router.push('/setup');
+                }}
+              />
+            ) : null}
+
             {isSignedIn ? (
               <Button
                 systemImage="rectangle.portrait.and.arrow.right"

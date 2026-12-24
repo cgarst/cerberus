@@ -716,6 +716,8 @@ namespace RoomAgent
             StreamingServiceNames = updated.StreamingServiceNames;
             StreamingProcessNames = updated.StreamingProcessNames;
             LogDirectory = updated.LogDirectory;
+            UpdateChannel = updated.UpdateChannel;
+            CheckForUpdatesOnStartup = updated.CheckForUpdatesOnStartup;
         }
 
         private static Dictionary<string, object> GetOrCreateChildDict(Dictionary<string, object> parent, string key)

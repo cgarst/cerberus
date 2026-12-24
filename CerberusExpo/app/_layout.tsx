@@ -72,6 +72,7 @@ export default function RootLayout() {
           <Stack.Screen name="updates" options={{ title: 'Windows Update' }} />
           <Stack.Screen name="group" options={{ title: 'Manage PCs' }} />
           <Stack.Screen name="tv" options={{ title: 'TV Remote' }} />
+          <Stack.Screen name="setup" options={{ title: 'PC Setup' }} />
           <Stack.Screen
             name="remote"
             options={{ title: 'Remote Input', gestureEnabled: false }}

@@ -18,6 +18,7 @@ import {
   WindowsResponse,
   WindowsUpdateStatus,
 } from './models';
+import type { PcConfig, PcDisplayControl, SetupOptions, TvPairing } from './setupModels';
 
 export type RoomAgentErrorKind =
   | 'invalid_configuration'
@@ -345,6 +346,41 @@ export class RoomAgentClient {
 
   async openTaskView(): Promise<void> {
     await this.request<unknown>('POST', '/api/windows/task-view', {}, 5000);
+  }
+
+  async fetchConfig(): Promise<PcConfig> {
+    return this.request<PcConfig>('GET', '/api/config');
+  }
+
+  async saveConfig(config: PcConfig): Promise<void> {
+    await this.request<unknown>('POST', '/api/config', config, 15000);
+  }
+
+  async fetchSetupOptions(): Promise<SetupOptions> {
+    return this.request<SetupOptions>('GET', '/api/setup', undefined, 15000);
+  }
+
+  /** Waits for someone to accept the prompt on the TV. */
+  async pairTv(display: PcDisplayControl): Promise<TvPairing> {
+    return this.request<TvPairing>('POST', '/api/setup/tv/pair', { display }, 65000);
+  }
+
+  async testTv(display: PcDisplayControl, on: boolean): Promise<void> {
+    await this.request<unknown>('POST', '/api/setup/tv/test', { display, on }, 65000);
+  }
+
+  /** Signs out every other device and returns this one's new token. */
+  async changePassword(currentPassword: string, newPassword: string): Promise<string> {
+    const result = await this.request<{ token: string }>('POST', '/api/auth/password', {
+      currentPassword,
+      newPassword,
+    });
+    return result.token;
+  }
+
+  async revokeDevices(): Promise<string> {
+    const result = await this.request<{ token: string }>('POST', '/api/auth/revoke', {});
+    return result.token;
   }
 
   private async request<T>(

@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 
 namespace RoomAgent
 {
-    public class HttpServer : IDisposable
+    public partial class HttpServer : IDisposable
     {
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
         {
@@ -403,6 +403,11 @@ namespace RoomAgent
                 }
 
                 if (Gateway != null && await Gateway.TryHandleAsync(ctx, method, path).ConfigureAwait(false))
+                {
+                    return;
+                }
+
+                if (await TryHandleSetupAsync(req, res, method, path).ConfigureAwait(false))
                 {
                     return;
                 }

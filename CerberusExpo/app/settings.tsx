@@ -215,6 +215,22 @@ function SettingsForm() {
                 {testResult.message}
               </Text>
             ) : null}
+            {vm.bearerToken.trim().length > 0 && !vm.isDemoMode ? (
+              <>
+                <View style={styles.divider} />
+                <SteamPressable
+                  onPress={() => {
+                    triggerHaptic('light');
+                    commitHostAndPort();
+                    router.push('/setup');
+                  }}
+                  style={styles.wolButton}
+                >
+                  <Ionicons name="construct-outline" size={18} color={Colors.steamBlue} />
+                  <Text style={styles.wolButtonText}>PC Setup</Text>
+                </SteamPressable>
+              </>
+            ) : null}
             {vm.bearerToken.trim().length > 0 ? (
               <>
                 <View style={styles.divider} />

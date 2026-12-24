@@ -20,6 +20,7 @@
     <Compile Include="../CerberusService/ISystemActions.cs;../CerberusService/ISystemMonitor.cs;../CerberusService/IMonitors.cs" />
     <Compile Include="../CerberusService/IBroadcastPresenter.cs;../CerberusService/FrozenGame.cs;../CerberusService/DisplayDeviceInfo.cs" />
     <Compile Include="../CerberusService/UpdateService.cs;../CerberusService/WindowsUpdateService.cs" />
+    <Compile Include="../CerberusService/HttpServer.Setup.cs" />
     <Compile Include="../CerberusService/Integrations/*.cs" />
     <Compile Include="../CerberusService/Tv/*.cs" />
     <EmbeddedResource Include="../CerberusService/WebUI/**" LogicalName="WebUI/%(RecursiveDir)%(Filename)%(Extension)" />

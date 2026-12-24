@@ -27,6 +27,19 @@ namespace RoomAgent
         public static string GetDefaultAudioPlaybackDeviceName() { return NativeInterop.GetDefaultAudioPlaybackDeviceName(); }
         public static List<AudioDeviceInfo> GetAudioPlaybackDevices() { return NativeInterop.GetAudioPlaybackDevices(); }
         public static List<DisplayDeviceInfo> GetAllDisplayInfos() { return NativeInterop.GetAllDisplayInfos(); }
+        // Width, height and refresh rate.
+        public static List<int[]> GetDisplayModes(string monitor)
+        {
+            return NativeInterop.GetDisplayModes(monitor).ConvertAll(m => new[] { m.Width, m.Height, m.RefreshRate });
+        }
+        // Process names a profile can close or launch.
+        public static List<string> GetAppSuggestions()
+        {
+            List<string> names = AppDiscovery.MergeApps(AppDiscovery.GetRunningApps(), AppDiscovery.GetInstalledApps())
+                .ConvertAll(a => a.ProcessName);
+            names.RemoveAll(string.IsNullOrWhiteSpace);
+            return names;
+        }
         public static string ExtractFileIconDataUrl(string path) { return NativeInterop.ExtractShellFileIconDataUrl(path); }
 
         public static string[] SteamRootCandidates()

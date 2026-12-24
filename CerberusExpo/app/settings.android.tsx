@@ -254,6 +254,19 @@ function SettingsForm() {
               </Text>
             ) : null}
 
+            {isSignedIn && !vm.isDemoMode ? (
+              <Button
+                onClick={() => {
+                  triggerHaptic('light');
+                  form.commitHostAndPort();
+                  router.push('/setup');
+                }}
+                modifiers={[fillMaxWidth()]}
+              >
+                <Text>PC Setup</Text>
+              </Button>
+            ) : null}
+
             {isSignedIn ? (
               <Button
                 onClick={() => {
