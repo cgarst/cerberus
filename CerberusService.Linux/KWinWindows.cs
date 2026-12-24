@@ -23,7 +23,6 @@ namespace RoomAgent
         private readonly ILogger _logger;
         private readonly object _lock = new object();
         private readonly BlockingCollection<(string Request, string Answer)> _answers = new BlockingCollection<(string, string)>();
-        private readonly Dictionary<string, string> _icons = new Dictionary<string, string>();
         private Process _monitor;
 
         public KWinWindows(ILogger logger)
@@ -54,7 +53,7 @@ namespace RoomAgent
                 Pid = w.pid,
                 ProcessName = w.app,
                 Title = w.title,
-                IconDataUrl = Icon(string.IsNullOrEmpty(w.desktopFile) ? w.app : w.desktopFile)
+                IconDataUrl = DesktopIcons.ForApp(string.IsNullOrEmpty(w.desktopFile) ? w.app : w.desktopFile)
             }).ToList();
         }
 
@@ -161,54 +160,6 @@ namespace RoomAgent
         {
             try { _monitor?.Kill(); }
             catch (InvalidOperationException) { }
-        }
-
-        // The icon that the window's desktop file names, as a PNG data URL, or "".
-        private string Icon(string desktopFile)
-        {
-            if (string.IsNullOrEmpty(desktopFile)) return "";
-            lock (_icons)
-            {
-                if (!_icons.TryGetValue(desktopFile, out string url)) _icons[desktopFile] = url = LoadIcon(desktopFile);
-                return url;
-            }
-        }
-
-        private static string LoadIcon(string desktopFile)
-        {
-            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            string[] shares =
-            {
-                Path.Combine(home, ".local/share"), Path.Combine(home, ".local/share/flatpak/exports/share"),
-                "/var/lib/flatpak/exports/share", "/usr/local/share", "/usr/share"
-            };
-            string name = shares.Select(s => Path.Combine(s, "applications", desktopFile + ".desktop"))
-                .Where(File.Exists)
-                .SelectMany(File.ReadLines)
-                .FirstOrDefault(l => l.StartsWith("Icon=", StringComparison.Ordinal))?.Substring(5) ?? desktopFile;
-            // Ordinary sizes first, then scalable ones, then the desktop theme's.
-            string[] places =
-            {
-                "icons/hicolor/64x64/apps/{0}.png", "icons/hicolor/128x128/apps/{0}.png", "icons/hicolor/48x48/apps/{0}.png",
-                "icons/hicolor/256x256/apps/{0}.png", "pixmaps/{0}.png", "icons/hicolor/scalable/apps/{0}.svg",
-                "icons/breeze/apps/48/{0}.svg", "icons/breeze/apps/32/{0}.svg"
-            };
-            string icon = Path.IsPathRooted(name) ? name : places
-                .SelectMany(place => shares.Select(s => Path.Combine(s, string.Format(CultureInfo.InvariantCulture, place, name))))
-                .FirstOrDefault(File.Exists);
-            if (icon == null || !File.Exists(icon)) return "";
-
-            // Phone apps cannot show SVG, so ImageMagick turns it into a PNG.
-            if (icon.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
-            {
-                string png = Path.Combine(HostPlatform.DataDirectory, "icon.png");
-                Directory.CreateDirectory(HostPlatform.DataDirectory);
-                if (Command.Read("magick", "-background", "none", "-density", "192", icon, "-resize", "64x64", png) == null) return "";
-                icon = png;
-            }
-            return icon.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-                ? "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(icon))
-                : "";
         }
     }
 }

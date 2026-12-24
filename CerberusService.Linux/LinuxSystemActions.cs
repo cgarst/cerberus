@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 namespace RoomAgent
 {
@@ -11,8 +12,11 @@ namespace RoomAgent
         private readonly ILogger _logger;
         private readonly KWinWindows _windows;
 
-        public LinuxSystemActions(ILogger logger)
+        private readonly Func<string> _shortcutsFolder;
+
+        public LinuxSystemActions(ILogger logger, Func<string> shortcutsFolder)
         {
+            _shortcutsFolder = shortcutsFolder;
             _logger = logger;
             _windows = new KWinWindows(logger);
         }
@@ -44,10 +48,7 @@ namespace RoomAgent
         {
             // Game Mode has no file opener; its running Steam takes links from the steam command.
             bool steamLink = target.StartsWith("steam://", StringComparison.OrdinalIgnoreCase);
-            ProcessStartInfo info = new ProcessStartInfo(steamLink && GameModeIntegration.IsActive() ? "steam" : "xdg-open");
-            info.ArgumentList.Add(target);
-            SessionEnvironment.Apply(info);
-            using (Process.Start(info)) { }
+            Start(steamLink && GameModeIntegration.IsActive() ? "steam" : "xdg-open", target);
         }
 
         public void LaunchApp(string target) { Open(target); }
@@ -131,8 +132,39 @@ namespace RoomAgent
         public void SaveWindowPositions() { }
         public void RestoreWindowPositions() { }
 
-        public IList<DesktopShortcutInfo> GetDesktopShortcuts() { return new List<DesktopShortcutInfo>(); }
-        public bool LaunchDesktopShortcut(string pathOrName, out string launchedName) { launchedName = ""; return false; }
+        public IList<DesktopShortcutInfo> GetDesktopShortcuts() { return DesktopShortcuts.List(_shortcutsFolder()); }
+
+        // Only what the list offers can be launched, by its path or its name.
+        public bool LaunchDesktopShortcut(string pathOrName, out string launchedName)
+        {
+            launchedName = "";
+            IList<DesktopShortcutInfo> shortcuts = GetDesktopShortcuts();
+            DesktopShortcutInfo match = shortcuts.FirstOrDefault(s => s.Path == pathOrName)
+                ?? shortcuts.FirstOrDefault(s => string.Equals(s.Name, pathOrName?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (match == null) return false;
+
+            _logger.Info("Launching shortcut \"" + match.Name + "\"");
+            if (match.Path == DesktopShortcuts.BigPicture) OpenSteamBigPicture();
+            else
+            {
+                var entry = DesktopShortcuts.Entry(match.Path);
+                if (entry == null) return false;
+                string link = DesktopShortcuts.Link(entry);
+                if (link != null) Open(link);
+                else Start("gio", "launch", match.Path);
+            }
+            launchedName = match.Name;
+            return true;
+        }
+
+        // For programs that keep running, so this does not wait for them.
+        private void Start(string command, params string[] args)
+        {
+            ProcessStartInfo info = new ProcessStartInfo(command);
+            foreach (string arg in args) info.ArgumentList.Add(arg);
+            SessionEnvironment.Apply(info);
+            using (Process.Start(info)) { }
+        }
         public IList<OpenWindowInfo> GetOpenWindows() { return _windows.List(); }
         public bool FocusWindow(long hwnd) { return _windows.Focus(hwnd); }
         public bool MaximizeWindow(long hwnd) { return _windows.Maximize(hwnd); }

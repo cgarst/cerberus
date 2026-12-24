@@ -91,7 +91,7 @@ namespace RoomAgent
 
             using (ManualResetEventSlim stop = new ManualResetEventSlim())
             using (LinuxSystemMonitor monitor = new LinuxSystemMonitor())
-            using (RoomController controller = new RoomController(config, new LinuxSystemActions(logger), new LinuxIdleMonitor(), null,
+            using (RoomController controller = new RoomController(config, new LinuxSystemActions(logger, () => config.ShortcutsDirectory), new LinuxIdleMonitor(), null,
                 new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(), new SteamIntegration(), new AppLauncherIntegration() }), logger))
             using (HttpServer server = new HttpServer(config, controller, logger, monitor))
             {
