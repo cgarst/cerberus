@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+
+namespace RoomAgent
+{
+    internal static class Command
+    {
+        // Standard output, or null if the command is missing, fails or takes too long.
+        public static string Read(string command, params string[] args)
+        {
+            try
+            {
+                ProcessStartInfo info = new ProcessStartInfo(command)
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                foreach (string arg in args) info.ArgumentList.Add(arg);
+                using (Process process = Process.Start(info))
+                {
+                    var output = process.StandardOutput.ReadToEndAsync();
+                    var error = process.StandardError.ReadToEndAsync();
+                    if (!process.WaitForExit(10000))
+                    {
+                        process.Kill();
+                        return null;
+                    }
+                    error.Wait();
+                    return process.ExitCode == 0 ? output.Result : null;
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+    }
+
+    // Displays through KWin's kscreen-doctor. Game Mode has no KWin, so there every query
+    // returns null and callers leave the displays alone.
+    internal static class LinuxDisplays
+    {
+        internal sealed class Mode
+        {
+            public string Id;
+            public int Width;
+            public int Height;
+            public double Refresh;
+        }
+
+        internal sealed class Output
+        {
+            public string Connector;
+            public string Name;
+            public bool Connected;
+            public bool Enabled;
+            public bool HdrSupported;
+            public bool HdrEnabled;
+            public string CurrentModeId;
+            public List<Mode> Modes = new List<Mode>();
+
+            public Mode Current { get { return Modes.FirstOrDefault(m => m.Id == CurrentModeId); } }
+        }
+
+        public static List<Output> Query()
+        {
+            string json = Command.Read("kscreen-doctor", "-j");
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            using (JsonDocument document = JsonDocument.Parse(json))
+            {
+                List<Output> outputs = new List<Output>();
+                foreach (JsonElement o in document.RootElement.GetProperty("outputs").EnumerateArray())
+                {
+                    Output output = new Output
+                    {
+                        Connector = o.GetProperty("name").GetString(),
+                        Connected = o.GetProperty("connected").GetBoolean(),
+                        Enabled = o.GetProperty("enabled").GetBoolean(),
+                        CurrentModeId = o.TryGetProperty("currentModeId", out JsonElement current) ? current.ToString() : null
+                    };
+                    if (o.TryGetProperty("hdr", out JsonElement hdr))
+                    {
+                        output.HdrSupported = true;
+                        output.HdrEnabled = hdr.ValueKind == JsonValueKind.True;
+                    }
+                    foreach (JsonElement m in o.GetProperty("modes").EnumerateArray())
+                    {
+                        JsonElement size = m.GetProperty("size");
+                        output.Modes.Add(new Mode
+                        {
+                            Id = m.GetProperty("id").ToString(),
+                            Width = size.GetProperty("width").GetInt32(),
+                            Height = size.GetProperty("height").GetInt32(),
+                            Refresh = m.GetProperty("refreshRate").GetDouble()
+                        });
+                    }
+                    output.Name = ReadMonitorName(output.Connector) ?? output.Connector;
+                    outputs.Add(output);
+                }
+                return outputs;
+            }
+        }
+
+        // The monitor's own name, from the descriptor tagged 0xFC in its EDID.
+        private static string ReadMonitorName(string connector)
+        {
+            try
+            {
+                foreach (string dir in Directory.GetDirectories("/sys/class/drm", "card*-" + connector))
+                {
+                    byte[] edid = File.ReadAllBytes(Path.Combine(dir, "edid"));
+                    for (int i = 54; i + 18 <= Math.Min(edid.Length, 126); i += 18)
+                    {
+                        if (edid[i] != 0 || edid[i + 1] != 0 || edid[i + 2] != 0 || edid[i + 3] != 0xFC) continue;
+                        return Encoding.ASCII.GetString(edid, i + 5, 13).Split('\n')[0].Trim();
+                    }
+                }
+            }
+            catch (IOException)
+            {
+            }
+            return null;
+        }
+
+        public static Output Find(List<Output> outputs, string name)
+        {
+            return outputs.FirstOrDefault(o => o.Connected && DisplayCatalog.Contains(o.Name, name));
+        }
+
+        // Makes the profile's monitor the only one on, as the Windows service does.
+        public static void SwitchTo(EnvironmentConfig env, ILogger logger)
+        {
+            List<Output> outputs = Query();
+            if (outputs == null)
+            {
+                logger.Warn("Displays cannot be changed in this session; leaving them as they are.");
+                return;
+            }
+            Output target = Find(outputs, env.Monitor);
+            if (target == null) throw new InvalidOperationException("Monitor \"" + env.Monitor + "\" is not connected.");
+
+            string prefix = "output." + target.Connector + ".";
+            List<string> args = new List<string> { prefix + "enable", prefix + "priority.1", prefix + "position.0,0" };
+
+            // Modes are picked by ID: kscreen-doctor rejects some refresh rates that it lists.
+            Mode current = target.Current;
+            int width = env.Width > 0 ? env.Width : current?.Width ?? 0;
+            int height = env.Height > 0 ? env.Height : current?.Height ?? 0;
+            List<Mode> sized = target.Modes.Where(m => m.Width == width && m.Height == height).ToList();
+            Mode mode = env.RefreshRate > 0
+                ? sized.OrderBy(m => Math.Abs(m.Refresh - env.RefreshRate)).FirstOrDefault()
+                : sized.OrderByDescending(m => m.Refresh).FirstOrDefault();
+            if (mode != null) args.Add(prefix + "mode." + mode.Id);
+            else if (env.Width > 0) logger.Warn(string.Format(CultureInfo.InvariantCulture, "{0} has no {1}x{2} mode.", target.Name, width, height));
+
+            if (env.Hdr.HasValue && target.HdrSupported)
+            {
+                string state = env.Hdr.Value ? "enable" : "disable";
+                args.Add(prefix + "hdr." + state);
+                args.Add(prefix + "wcg." + state);
+            }
+            foreach (Output other in outputs)
+            {
+                if (other != target && other.Enabled) args.Add("output." + other.Connector + ".disable");
+            }
+            if (Command.Read("kscreen-doctor", args.ToArray()) == null)
+            {
+                logger.Warn("kscreen-doctor failed: " + string.Join(" ", args));
+            }
+        }
+    }
+
+    // Audio through pactl. A graphics card drives one of its HDMI outputs at a time, so each
+    // HDMI output counts as a device of its own, named after its display.
+    internal static class LinuxAudio
+    {
+        internal sealed class Device
+        {
+            public string Id;
+            public string Name;
+            public bool IsDefault;
+            // Set for HDMI outputs only.
+            public string Card;
+            public string Port;
+            public string Profile;
+            public bool ProfileActive;
+        }
+
+        private sealed class Sink
+        {
+            public string Name;
+            public string Description;
+            public string Card;
+            public string Port;
+        }
+
+        private static List<Sink> Sinks()
+        {
+            List<Sink> sinks = new List<Sink>();
+            string json = Command.Read("pactl", "--format=json", "list", "sinks");
+            if (json == null) return sinks;
+            using (JsonDocument document = JsonDocument.Parse(json))
+            {
+                foreach (JsonElement s in document.RootElement.EnumerateArray())
+                {
+                    JsonElement properties = s.GetProperty("properties");
+                    sinks.Add(new Sink
+                    {
+                        Name = s.GetProperty("name").GetString(),
+                        Description = s.GetProperty("description").GetString(),
+                        Card = properties.TryGetProperty("device.name", out JsonElement card) ? card.GetString() : null,
+                        Port = s.TryGetProperty("active_port", out JsonElement port) ? port.GetString() : null
+                    });
+                }
+            }
+            return sinks;
+        }
+
+        public static List<Device> List()
+        {
+            List<Device> devices = new List<Device>();
+            string defaultSink = Command.Read("pactl", "get-default-sink")?.Trim();
+            List<Sink> sinks = Sinks();
+            HashSet<string> hdmiCards = new HashSet<string>();
+            string json = Command.Read("pactl", "--format=json", "list", "cards");
+            if (json != null)
+            {
+                using (JsonDocument document = JsonDocument.Parse(json))
+                {
+                    foreach (JsonElement c in document.RootElement.EnumerateArray())
+                    {
+                        string card = c.GetProperty("name").GetString();
+                        string active = c.GetProperty("active_profile").GetString();
+                        if (!c.TryGetProperty("ports", out JsonElement ports) || ports.ValueKind != JsonValueKind.Object) continue;
+                        foreach (JsonProperty port in ports.EnumerateObject())
+                        {
+                            if (!string.Equals(port.Value.GetProperty("type").GetString(), "HDMI", StringComparison.OrdinalIgnoreCase)) continue;
+                            hdmiCards.Add(card);
+                            if (!port.Value.GetProperty("properties").TryGetProperty("device.product.name", out JsonElement product)) continue;
+                            List<string> profiles = port.Value.GetProperty("profiles").EnumerateArray().Select(p => p.GetString()).ToList();
+                            if (profiles.Count == 0) continue;
+                            bool activeHere = profiles.Contains(active);
+                            devices.Add(new Device
+                            {
+                                Id = card + "/" + port.Name,
+                                Name = product.GetString(),
+                                Card = card,
+                                Port = port.Name,
+                                // Keep a surround profile that is already chosen; else stereo, listed first.
+                                Profile = activeHere ? active : profiles[0],
+                                ProfileActive = activeHere,
+                                IsDefault = sinks.Any(s => s.Name == defaultSink && s.Card == card && s.Port == port.Name)
+                            });
+                        }
+                    }
+                }
+            }
+            foreach (Sink sink in sinks)
+            {
+                if (sink.Card != null && hdmiCards.Contains(sink.Card)) continue;
+                devices.Add(new Device { Id = sink.Name, Name = sink.Description, IsDefault = sink.Name == defaultSink });
+            }
+            return devices;
+        }
+
+        public static string DefaultName()
+        {
+            return List().FirstOrDefault(d => d.IsDefault)?.Name ?? "";
+        }
+
+        public static bool TrySetDefault(string expected, out string matched)
+        {
+            matched = "";
+            if (string.IsNullOrWhiteSpace(expected)) return false;
+            Device device = List().FirstOrDefault(d => DisplayCatalog.Contains(d.Name, expected));
+            if (device == null) return false;
+
+            string sink = device.Id;
+            if (device.Card != null)
+            {
+                if (!device.ProfileActive && Command.Read("pactl", "set-card-profile", device.Card, device.Profile) == null) return false;
+                sink = null;
+                // The output's sink appears shortly after its profile is chosen.
+                for (int attempt = 0; attempt < 15 && sink == null; attempt++)
+                {
+                    sink = Sinks().FirstOrDefault(s => s.Card == device.Card && s.Port == device.Port)?.Name;
+                    if (sink == null) Thread.Sleep(200);
+                }
+            }
+            if (sink == null || Command.Read("pactl", "set-default-sink", sink) == null) return false;
+            matched = device.Name;
+            return true;
+        }
+    }
+}

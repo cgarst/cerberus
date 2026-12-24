@@ -4,7 +4,7 @@ using System.Diagnostics;
 
 namespace RoomAgent
 {
-    // Power, lock and Steam. Display, audio, window and overlay control are not ported yet:
+    // Power, lock, Steam, displays and audio. Window and overlay control are not ported yet:
     // those members report that nothing is there, or do nothing.
     internal sealed class LinuxSystemActions : ISystemActions
     {
@@ -63,11 +63,46 @@ namespace RoomAgent
                 "org.freedesktop.ScreenSaver", "Lock");
         }
 
-        public bool IsMonitorAvailable(string expectedMonitor) { return true; }
-        public void SwitchDisplay(EnvironmentConfig env) { }
-        public bool VerifyOutputDevices(EnvironmentConfig env, bool checkAudio, out string details) { details = ""; return true; }
+        public bool IsMonitorAvailable(string expectedMonitor)
+        {
+            var outputs = LinuxDisplays.Query();
+            return outputs == null || LinuxDisplays.Find(outputs, expectedMonitor) != null;
+        }
+
+        public void SwitchDisplay(EnvironmentConfig env)
+        {
+            if (string.IsNullOrWhiteSpace(env.Monitor)) return;
+            _logger.Info(string.Format("Switching display to \"{0}\" ({1}x{2}@{3}Hz, hdr={4})",
+                env.Monitor, env.Width, env.Height, env.RefreshRate, env.Hdr.HasValue ? env.Hdr.Value.ToString() : "unchanged"));
+            LinuxDisplays.SwitchTo(env, _logger);
+        }
+
+        public bool VerifyOutputDevices(EnvironmentConfig env, bool checkAudio, out string details)
+        {
+            var outputs = LinuxDisplays.Query();
+            bool monitorOk = true;
+            if (outputs != null && !string.IsNullOrWhiteSpace(env.Monitor))
+            {
+                var target = LinuxDisplays.Find(outputs, env.Monitor);
+                monitorOk = target != null && target.Enabled &&
+                    (!env.Hdr.HasValue || !target.HdrSupported || target.HdrEnabled == env.Hdr.Value);
+            }
+            string audio = checkAudio && !string.IsNullOrWhiteSpace(env.Audio) ? LinuxAudio.DefaultName() : null;
+            bool audioOk = audio == null || DisplayCatalog.Contains(audio, env.Audio);
+            details = string.Format("monitor \"{0}\" {1}, audio \"{2}\" (expected \"{3}\")",
+                env.Monitor, monitorOk ? "ok" : "not ready", audio ?? "not checked", env.Audio);
+            return monitorOk && audioOk;
+        }
+
         public bool TrySwitchToVirtualDisplayFallback(out string displayName) { displayName = ""; return false; }
-        public bool TrySetDefaultAudioPlaybackDevice(string expectedAudio, out string matchedDevice) { matchedDevice = ""; return false; }
+
+        public bool TrySetDefaultAudioPlaybackDevice(string expectedAudio, out string matchedDevice)
+        {
+            bool ok = LinuxAudio.TrySetDefault(expectedAudio, out matchedDevice);
+            if (ok) _logger.Info("Set default audio output to \"" + matchedDevice + "\"");
+            else _logger.Warn("Could not set the audio output matching \"" + expectedAudio + "\"");
+            return ok;
+        }
 
         public void SwitchToFreshVirtualDesktop() { }
         public void RevertVirtualDesktop() { }

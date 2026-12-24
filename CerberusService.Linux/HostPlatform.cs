@@ -27,9 +27,33 @@ namespace RoomAgent
         public static IWindowsUpdateClient CreateOsUpdateClient() { return new UnsupportedUpdateClient(); }
         // The port is opened in the firewall at install time.
         public static void EnsureNetworkAccess(int port, ILogger logger) { }
-        public static string GetDefaultAudioPlaybackDeviceName() { return ""; }
-        public static List<AudioDeviceInfo> GetAudioPlaybackDevices() { return new List<AudioDeviceInfo>(); }
-        public static List<DisplayDeviceInfo> GetAllDisplayInfos() { return new List<DisplayDeviceInfo>(); }
+        public static string GetDefaultAudioPlaybackDeviceName() { return LinuxAudio.DefaultName(); }
+        public static List<AudioDeviceInfo> GetAudioPlaybackDevices()
+        {
+            return LinuxAudio.List().ConvertAll(d => new AudioDeviceInfo { Id = d.Id, Name = d.Name, IsDefault = d.IsDefault });
+        }
+        public static List<DisplayDeviceInfo> GetAllDisplayInfos()
+        {
+            List<DisplayDeviceInfo> displays = new List<DisplayDeviceInfo>();
+            foreach (LinuxDisplays.Output output in LinuxDisplays.Query() ?? new List<LinuxDisplays.Output>())
+            {
+                if (!output.Connected) continue;
+                LinuxDisplays.Mode mode = output.Current;
+                displays.Add(new DisplayDeviceInfo
+                {
+                    FriendlyName = output.Name,
+                    DevicePath = output.Connector,
+                    IsActive = output.Enabled,
+                    IsAvailable = true,
+                    Width = mode?.Width ?? 0,
+                    Height = mode?.Height ?? 0,
+                    RefreshRate = mode == null ? 0 : (int)Math.Round(mode.Refresh),
+                    HdrSupported = output.HdrSupported,
+                    HdrEnabled = output.HdrEnabled
+                });
+            }
+            return displays;
+        }
         public static string ExtractFileIconDataUrl(string path) { return ""; }
 
         public static string[] SteamRootCandidates()
