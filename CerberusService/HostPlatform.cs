@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.Eventing.Reader;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
+using System.Xml.Linq;
 using Microsoft.Win32;
 
 namespace RoomAgent
@@ -24,6 +27,55 @@ namespace RoomAgent
         public static IBroadcastPresenter CreateBroadcastPresenter(ILogger logger) { return new WpfBroadcastPresenter(logger); }
         public static IWindowsUpdateClient CreateOsUpdateClient() { return new WindowsUpdateAgentClient(); }
         public static void EnsureNetworkAccess(int port, ILogger logger) { StartupTaskManager.EnsureNetworkAccess(port, logger); }
+
+        // Kernel-Boot logs event 27 on every start, a fast startup among them.
+        private static EventRecord LatestEvent(string provider, int id, DateTime? before = null)
+        {
+            EventLogQuery query = new EventLogQuery("System", PathType.LogName,
+                "*[System[Provider[@Name='" + provider + "'] and EventID=" + id +
+                (before.HasValue ? " and TimeCreated[@SystemTime<='" + before.Value.ToUniversalTime().ToString("o") + "']" : "") + "]]")
+            { ReverseDirection = true };
+            using (EventLogReader reader = new EventLogReader(query)) return reader.ReadEvent();
+        }
+
+        // Identifies this start of the PC, or "" if the event log cannot be read.
+        public static string BootId()
+        {
+            try
+            {
+                using (EventRecord boot = LatestEvent("Microsoft-Windows-Kernel-Boot", 27))
+                {
+                    return boot?.RecordId?.ToString() ?? "";
+                }
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
+        // Whether the PC started just now because it was restarted, from any menu or program.
+        public static bool BootedByRestart()
+        {
+            try
+            {
+                using (EventRecord boot = LatestEvent("Microsoft-Windows-Kernel-Boot", 27))
+                {
+                    if (boot?.TimeCreated == null) return false;
+                    using (EventRecord down = LatestEvent("Microsoft-Windows-Kernel-Power", 109, boot.TimeCreated))
+                    {
+                        if (down?.TimeCreated == null || boot.TimeCreated - down.TimeCreated > TimeSpan.FromMinutes(15)) return false;
+                        // 5 is a restart (POWER_ACTION PowerActionShutdownReset).
+                        return XDocument.Parse(down.ToXml()).Descendants()
+                            .Any(e => (string)e.Attribute("Name") == "ShutdownActionType" && e.Value == "5");
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
         public static string GetDefaultAudioPlaybackDeviceName() { return NativeInterop.GetDefaultAudioPlaybackDeviceName(); }
         public static List<AudioDeviceInfo> GetAudioPlaybackDevices() { return NativeInterop.GetAudioPlaybackDevices(); }
         public static List<DisplayDeviceInfo> GetAllDisplayInfos() { return NativeInterop.GetAllDisplayInfos(); }

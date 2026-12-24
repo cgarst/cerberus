@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 
 namespace RoomAgent
 {
@@ -20,6 +23,30 @@ namespace RoomAgent
         public static string DataDirectory
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "cerberus"); }
+        }
+
+        // Identifies this start of the PC.
+        public static string BootId()
+        {
+            return File.ReadAllText("/proc/sys/kernel/random/boot_id").Trim();
+        }
+
+        // Whether the PC started just now because it was restarted, from any menu or program.
+        // logind records how each boot ended; a power cut or a crash leaves no record.
+        public static bool BootedByRestart()
+        {
+            string record = Command.Read("journalctl", "-b", "-1", "-q", "-n", "1", "-o", "json",
+                "MESSAGE_ID=98268866d1d54a499c4e98921d93bc40");
+            if (string.IsNullOrWhiteSpace(record)) return false;
+            using (JsonDocument document = JsonDocument.Parse(record))
+            {
+                JsonElement root = document.RootElement;
+                if (!root.TryGetProperty("SHUTDOWN", out JsonElement kind) || kind.GetString() != "reboot") return false;
+                long downSeconds = long.Parse(root.GetProperty("__REALTIME_TIMESTAMP").GetString(), CultureInfo.InvariantCulture) / 1000000;
+                string bootLine = File.ReadLines("/proc/stat").First(line => line.StartsWith("btime ", StringComparison.Ordinal));
+                // Not an older restart, say into another operating system that was then shut down.
+                return long.Parse(bootLine.Substring(6), CultureInfo.InvariantCulture) - downSeconds < 15 * 60;
+            }
         }
 
         public static IRemoteInputSender CreateRemoteInputSender() { return new UinputSender(); }

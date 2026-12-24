@@ -104,15 +104,53 @@ namespace RoomAgent
                     {
                         controller.RestoreActiveProfile(profile =>
                             GameModeIntegration.Wants(profile) == GameModeIntegration.IsActive() &&
-                            actions.VerifyOutputDevices(profile, true, out _));
+                            actions.VerifyOutputDevices(profile, true, out _),
+                            HostPlatform.BootId(), HostPlatform.BootedByRestart);
                         server.Start();
+                        Task startup = ApplyStartupProfile(controller, logger, stop.WaitHandle);
                         Task controllers = WatchControllers(config, controller, logger, stop.WaitHandle);
                         stop.Wait();
                         controllers.Wait(TimeSpan.FromSeconds(5));
+                        startup.Wait(TimeSpan.FromSeconds(5));
                     }
                 }
             }
             return 0;
+        }
+
+        private static Task ApplyStartupProfile(RoomController controller, ILogger logger, WaitHandle stop)
+        {
+            return Task.Run(async () =>
+            {
+                try
+                {
+                    // The service starts at login, which can be before the desktop and sound are up.
+                    for (int second = 0; second < 60 && !SessionReady(); second++)
+                    {
+                        if (stop.WaitOne(1000)) return;
+                    }
+                    // Plasma restores its own display layout as it starts; change it after that.
+                    if (stop.WaitOne(5000)) return;
+                    await controller.ReconcileStartupStateAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    logger.Error("Startup state reconciliation error", ex);
+                }
+            });
+        }
+
+        private static bool SessionReady()
+        {
+            try
+            {
+                return (GameModeIntegration.IsActive() || LinuxDisplays.Query() != null) &&
+                    LinuxAudio.DefaultName().Length > 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private static Task WatchControllers(AgentConfig config, RoomController controller, ILogger logger, WaitHandle stop)

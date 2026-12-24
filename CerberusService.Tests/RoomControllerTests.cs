@@ -300,6 +300,7 @@ namespace RoomAgent.Tests
             Run("BuiltInShortcutsAlwaysPresent", TestBuiltInShortcutsAlwaysPresent);
             Run("ReconcileStartupStateRevertsLeftoverConsoleEnvironmentInOfficeMode", TestReconcileStartupStateRevertsLeftoverConsoleEnvironmentInOfficeMode);
             Run("ReconcileStartupStateSkipsWhenNoPendingState", TestReconcileStartupStateSkipsWhenNoPendingState);
+            Run("StartupProfileDependsOnHowThePcStarted", TestStartupProfileDependsOnHowThePcStarted);
             Run("SetConsoleEnvironmentModeOffRevertsPendingStateEvenWhenAlreadyOff", TestSetConsoleEnvironmentModeOffRevertsPendingStateEvenWhenAlreadyOff);
             Run("OnSessionEndingRevertsToOfficeAndForcesConsoleEnvironmentRevertOnError", TestOnSessionEndingRevertsToOfficeAndForcesConsoleEnvironmentRevertOnError);
             Run("WindowsSystemActionsLoadsPersistedConsoleEnvironmentState", TestWindowsSystemActionsLoadsPersistedConsoleEnvironmentState);
@@ -1714,6 +1715,44 @@ namespace RoomAgent.Tests
                 ctrl.ReconcileStartupStateAsync().GetAwaiter().GetResult();
                 string[] revertCalls = { "xbox:exit", "taskbar:show", "icons:show", "vdesktop:revert" };
                 Assert(!actions.Calls.Exists(c => Array.IndexOf(revertCalls, c) >= 0), "Expected no revert calls when no pending state");
+            }
+        }
+
+        private static void TestStartupProfileDependsOnHowThePcStarted()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cerberus-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                Func<string, bool, string> start = (bootId, restarted) =>
+                {
+                    AgentConfig cfg = CreateTestConfig();
+                    cfg.ConfigPath = System.IO.Path.Combine(dir, "config.json");
+                    using (RoomController ctrl = new RoomController(cfg, new FakeSystemActions(), new FakeIdleMonitor(), new FakeLogger()))
+                    {
+                        ctrl.RestoreActiveProfile(profile => true, bootId, () => restarted);
+                        ctrl.ReconcileStartupStateAsync().GetAwaiter().GetResult();
+                        string active = ctrl.ActiveProfile.Id;
+                        ctrl.CancelPendingSwitch();
+                        return active;
+                    }
+                };
+                Action chooseLivingRoom = () =>
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "active-profile"), "living-room\nfirst");
+
+                chooseLivingRoom();
+                Assert(start("first", false) == "living-room", "A restarted service must keep the profile");
+
+                Assert(start("second", true) == "living-room", "A restarted PC must return to the profile");
+                Assert(start("third", true) == "living-room", "A second restart must return to it too");
+
+                chooseLivingRoom();
+                Assert(start("second", false) == "office", "A cold boot must start in the default profile");
+                Assert(start("third", true) == "office", "The profile from before a cold boot must be forgotten");
+            }
+            finally
+            {
+                System.IO.Directory.Delete(dir, true);
             }
         }
 

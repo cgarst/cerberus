@@ -35,6 +35,8 @@ namespace RoomAgent
         private string _pendingConsoleEnvironmentMode;
         private string _pendingReason;
         private DateTime _restartRequestedUtc;
+        private string _bootId;
+        private string _resumeProfileId;
 
         public int PendingSwitchPollIntervalMs { get; set; } = 1500;
         private const int MaxPendingSwitchFailures = 5;
@@ -76,14 +78,14 @@ namespace RoomAgent
             }
         }
 
-        private void SetActiveProfile(string profileId)
+        private void SetActiveProfile(string profileId, bool save = true)
         {
             _activeProfileId = profileId;
             string path = ActiveProfilePath;
-            if (path == null) return;
+            if (path == null || !save) return;
             try
             {
-                File.WriteAllText(path, profileId);
+                File.WriteAllText(path, profileId + "\n" + _bootId);
             }
             catch (Exception ex)
             {
@@ -91,28 +93,50 @@ namespace RoomAgent
             }
         }
 
-        // Call once at startup. Takes up the saved profile without switching anything, and only
-        // if stillApplies says the PC is still set up that way; otherwise it stays on the default.
-        public void RestoreActiveProfile(Func<EnvironmentConfig, bool> stillApplies)
+        // Call once at startup, before ReconcileStartupStateAsync. A restart of the PC brings the
+        // saved profile back, and any other start of the PC begins in the default one. A restart of
+        // only the service takes up the saved profile without switching anything, and only if
+        // stillApplies says the PC is still set up that way.
+        public void RestoreActiveProfile(Func<EnvironmentConfig, bool> stillApplies, string bootId = null, Func<bool> bootedByRestart = null)
         {
+            _bootId = bootId;
             string path = ActiveProfilePath;
-            if (path == null || !File.Exists(path)) return;
+            if (path == null) return;
             try
             {
-                EnvironmentConfig saved = _config.GetProfile(File.ReadAllText(path).Trim());
-                if (saved == null || IsDefaultProfile(saved.Id)) return;
-                if (!stillApplies(saved))
+                string[] lines = File.Exists(path) ? File.ReadAllLines(path) : new string[0];
+                EnvironmentConfig saved = lines.Length > 0 ? _config.GetProfile(lines[0].Trim()) : null;
+                string savedBootId = lines.Length > 1 ? lines[1].Trim() : "";
+                bool newBoot = !string.IsNullOrEmpty(bootId) && savedBootId.Length > 0 && savedBootId != bootId;
+                if (saved != null && !IsDefaultProfile(saved.Id))
                 {
-                    _logger.Info("The PC no longer matches the " + saved.Name + " profile; starting in the default profile.");
-                    return;
+                    if (newBoot)
+                    {
+                        if (bootedByRestart != null && bootedByRestart())
+                        {
+                            _logger.Info("The PC restarted in the " + saved.Name + " profile; returning to it.");
+                            // Saved again once the switch succeeds.
+                            _resumeProfileId = saved.Id;
+                            return;
+                        }
+                        _logger.Info("The PC was off since the " + saved.Name + " profile; starting in the default profile.");
+                    }
+                    else if (stillApplies(saved))
+                    {
+                        _activeProfileId = saved.Id;
+                        _logger.Info("Still in " + saved.Name + " profile.");
+                    }
+                    else
+                    {
+                        _logger.Info("The PC no longer matches the " + saved.Name + " profile; starting in the default profile.");
+                    }
                 }
-                _activeProfileId = saved.Id;
-                _logger.Info("Still in " + saved.Name + " profile.");
             }
             catch (Exception ex)
             {
                 _logger.Warn("Could not restore the active profile: " + ex.Message);
             }
+            SetActiveProfile(_activeProfileId);
         }
 
         public RoomMode CurrentMode
@@ -564,6 +588,10 @@ namespace RoomAgent
             }
 
             CancelWakeGuard();
+            // Whatever is asked for now replaces a profile still to be restored after a restart.
+            _resumeProfileId = null;
+            // A session that is ending must not replace the profile a restart returns to.
+            bool save = !string.Equals(reason, "session-ending", StringComparison.OrdinalIgnoreCase);
             bool isPendingRetry = string.Equals(reason, "pending-ready", StringComparison.OrdinalIgnoreCase);
             if (!isPendingRetry)
             {
@@ -657,7 +685,7 @@ namespace RoomAgent
                             _activeConsoleEnvironmentMode = targetConsoleMode;
                         }
 
-                        SetActiveProfile(targetProfile.Id);
+                        SetActiveProfile(targetProfile.Id, save);
                         TryFallbackToVirtualDisplay(targetProfile);
                         ArmPendingSwitch(targetProfile, targetConsoleMode, "waiting-for-display", fromApi);
                         _idleMonitor.Reset();
@@ -752,7 +780,7 @@ namespace RoomAgent
                     _integrationManager.OnAfterProfileEntered(targetProfile, previousProfile, integrationCtx);
                 }
 
-                SetActiveProfile(targetProfile.Id);
+                SetActiveProfile(targetProfile.Id, save);
                 await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
                 _idleMonitor.Reset();
                 _logger.Info("Switched to " + targetProfile.Name + " profile.");
@@ -922,15 +950,17 @@ namespace RoomAgent
         public async Task RestartAsync()
         {
             _restartRequestedUtc = DateTime.UtcNow;
+            // No switch first: the PC comes back in the profile it is in.
+            await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
-                await SwitchToDefaultProfileAsync("api-restart").ConfigureAwait(false);
+                _actions.ResumeFrozenGame(false);
+                _actions.RestartComputer();
             }
-            catch (Exception ex)
+            finally
             {
-                _logger.Warn("Restart pre-switch to default profile failed (" + ex.Message + "); proceeding with restart.");
+                _gate.Release();
             }
-            _actions.RestartComputer();
         }
 
         // Set when this process may not write the settings file itself.
@@ -1030,44 +1060,63 @@ namespace RoomAgent
                     }
                 }
 
-                if (defaultProfile == null)
+                // Skipped for a profile to return to, or one still in use since before the
+                // service restarted.
+                if (_resumeProfileId == null && IsDefaultProfile(_activeProfileId))
                 {
-                    return;
-                }
-
-                if (!IsProfileMonitorAvailable(defaultProfile))
-                {
-                    _logger.Info("Default profile \"" + defaultProfile.Name + "\" monitor is unavailable on startup; arming pending display wait.");
-                    TryFallbackToVirtualDisplay(defaultProfile);
-                    ArmPendingSwitch(defaultProfile, defaultConsoleMode, "waiting-for-display", false);
-                    return;
-                }
-
-                string mismatchDetails;
-                if (!_actions.VerifyOutputDevices(defaultProfile, true, out mismatchDetails))
-                {
-                    _logger.Info("Default profile \"" + defaultProfile.Name + "\" output devices do not match on startup (" + mismatchDetails + "); applying settings...");
-                    try
-                    {
-                        await ApplyDisplayAndAudioAsync(defaultProfile).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        if (IsMonitorActiveInTopology(defaultProfile))
-                        {
-                            _logger.Info(defaultProfile.Name + " display is active in topology on startup, but not ready yet (" + ex.Message + "); waiting for display to come online.");
-                            ArmPendingSwitch(defaultProfile, defaultConsoleMode, "waiting-for-display-ready", false);
-                        }
-                        else
-                        {
-                            _logger.Warn("Startup display/audio apply for " + defaultProfile.Name + " failed: " + ex.Message);
-                        }
-                    }
+                    await ApplyDefaultProfileAtStartupAsync(defaultProfile, defaultConsoleMode).ConfigureAwait(false);
                 }
             }
             finally
             {
                 _gate.Release();
+            }
+
+            string resume = _resumeProfileId;
+            if (resume != null)
+            {
+                await SwitchToProfileAsync(resume, false, null, "restart-resume").ConfigureAwait(false);
+            }
+        }
+
+        private async Task ApplyDefaultProfileAtStartupAsync(EnvironmentConfig defaultProfile, string defaultConsoleMode)
+        {
+            if (defaultProfile == null)
+            {
+                return;
+            }
+
+            if (!IsProfileMonitorAvailable(defaultProfile))
+            {
+                _logger.Info("Default profile \"" + defaultProfile.Name + "\" monitor is unavailable on startup; arming pending display wait.");
+                TryFallbackToVirtualDisplay(defaultProfile);
+                ArmPendingSwitch(defaultProfile, defaultConsoleMode, "waiting-for-display", false);
+                return;
+            }
+
+            string mismatchDetails;
+            if (!_actions.VerifyOutputDevices(defaultProfile, true, out mismatchDetails))
+            {
+                _logger.Info("Default profile \"" + defaultProfile.Name + "\" output devices do not match on startup (" + mismatchDetails + "); applying settings...");
+                try
+                {
+                    // On Linux, this is what leaves Game Mode.
+                    _integrationManager.OnBeforeProfileSwitch(defaultProfile, defaultProfile,
+                        new IntegrationContext(_config, _actions, _logger));
+                    await ApplyDisplayAndAudioAsync(defaultProfile).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    if (IsMonitorActiveInTopology(defaultProfile))
+                    {
+                        _logger.Info(defaultProfile.Name + " display is active in topology on startup, but not ready yet (" + ex.Message + "); waiting for display to come online.");
+                        ArmPendingSwitch(defaultProfile, defaultConsoleMode, "waiting-for-display-ready", false);
+                    }
+                    else
+                    {
+                        _logger.Warn("Startup display/audio apply for " + defaultProfile.Name + " failed: " + ex.Message);
+                    }
+                }
             }
         }
 

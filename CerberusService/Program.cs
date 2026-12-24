@@ -383,7 +383,8 @@ namespace RoomAgent
                 using (TrayIconHost trayIcon = new TrayIconHost(config.Port, configPath, config, controller, logger, updateService, underService))
                 using (AgentLink link = underService ? ConnectToService(config, configPath, server, controller, logger) : null)
                 {
-                    controller.RestoreActiveProfile(profile => actions.VerifyOutputDevices(profile, true, out _));
+                    controller.RestoreActiveProfile(profile => actions.VerifyOutputDevices(profile, true, out _),
+                        HostPlatform.BootId(), HostPlatform.BootedByRestart);
 
                     PowerModeChangedEventHandler powerHandler = delegate(object sender, PowerModeChangedEventArgs e)
                     {
