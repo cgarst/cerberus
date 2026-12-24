@@ -6,10 +6,11 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ConnectionStatus } from '../src/components/ConnectionStatus';
 import { SteamPressable } from '../src/components/SteamSurface';
+import { usePhysicalKeyboard } from '../src/state/usePhysicalKeyboard';
 import { useRemoteInput } from '../src/state/useRemoteInput';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
-import { capturePhysicalKeyboard, type KeyboardCapture } from '../src/utils/physicalKeyboard';
+import type { KeyboardCapture } from '../src/utils/physicalKeyboard';
 
 const VK_SHIFT = 0x10;
 const VK_CONTROL = 0x11;
@@ -109,6 +110,7 @@ export default function KeyboardScreen() {
   // Held keys are released before a socket closes; capture carries on with the next one.
   const capture = useRef<KeyboardCapture | null>(null);
   const { clientRef, connState } = useRemoteInput(() => capture.current?.releaseAll());
+  usePhysicalKeyboard(clientRef, capture);
   // Modifiers stay armed until the next key, so one finger can type a shortcut.
   const [modifiers, setModifiers] = useState<number[]>([]);
   const modifiersRef = useRef<number[]>([]);
@@ -127,15 +129,6 @@ export default function KeyboardScreen() {
   }, []);
 
   useEffect(() => stopRepeat, [stopRepeat]);
-
-  useEffect(() => {
-    const started = capturePhysicalKeyboard((vk, action) => clientRef.current?.sendKey(vk, action));
-    capture.current = started;
-    return () => {
-      started.stop();
-      capture.current = null;
-    };
-  }, [clientRef]);
 
   const send = (vks: number[]) => {
     if (vks.length > 1) {

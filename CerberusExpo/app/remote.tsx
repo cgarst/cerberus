@@ -16,9 +16,11 @@ import { router, Stack } from 'expo-router';
 import { ConnectionStatus } from '../src/components/ConnectionStatus';
 import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { usePCRemote } from '../src/state/usePCRemote';
+import { usePhysicalKeyboard } from '../src/state/usePhysicalKeyboard';
 import { useRemoteInput } from '../src/state/useRemoteInput';
 import { Colors, Radii } from '../src/theme';
 import { triggerHaptic } from '../src/utils/haptics';
+import type { KeyboardCapture } from '../src/utils/physicalKeyboard';
 
 type SensitivityLevel = 'slow' | 'med' | 'fast';
 
@@ -103,11 +105,16 @@ export default function RemoteInputScreen() {
     lastTouchCount: 0,
   });
 
+  const capture = useRef<KeyboardCapture | null>(null);
   const { clientRef, connState } = useRemoteInput((client) => {
+    capture.current?.releaseAll();
     if (dragLockRef.current) {
       client.sendButton('left', 'up');
     }
   });
+
+  // A real keyboard's keys go straight to the PC, not by way of the text box.
+  usePhysicalKeyboard(clientRef, capture, vm.isDemoMode);
 
   const flushMotion = useCallback(() => {
     if (isDemoRef.current) {
