@@ -12,12 +12,16 @@ namespace RoomAgent
     {
         private readonly ILogger _logger;
         private readonly KWinWindows _windows;
+        private readonly GameModeWindows _games;
+        private readonly UinputSender _keyboard;
         private readonly LinuxGameFreezer _freezer;
 
         private readonly Func<string> _shortcutsFolder;
 
-        public LinuxSystemActions(ILogger logger, Func<string> shortcutsFolder)
+        public LinuxSystemActions(ILogger logger, Func<string> shortcutsFolder, GameModeWindows.GameLookup games)
         {
+            _games = new GameModeWindows(games, logger);
+            _keyboard = new UinputSender(logger);
             _shortcutsFolder = shortcutsFolder;
             _logger = logger;
             _windows = new KWinWindows(logger);
@@ -172,14 +176,16 @@ namespace RoomAgent
             SessionEnvironment.Apply(info);
             using (Process.Start(info)) { }
         }
-        public IList<OpenWindowInfo> GetOpenWindows() { return _windows.List(); }
+        public IList<OpenWindowInfo> GetOpenWindows() { return GameModeIntegration.IsActive() ? _games.List() : _windows.List(); }
         public bool FocusWindow(long hwnd) { return _windows.Focus(hwnd); }
         public bool MaximizeWindow(long hwnd) { return _windows.Maximize(hwnd); }
-        public bool CloseWindow(long hwnd) { return _windows.Close(hwnd); }
-        // KWin's Overview, the counterpart of Task View.
+        public bool CloseWindow(long hwnd) { return GameModeIntegration.IsActive() ? _games.Close(hwnd) : _windows.Close(hwnd); }
+        // KWin's Overview, the counterpart of Task View. In Game Mode, Shift+Tab, which opens
+        // Steam's overlay over a game.
         public bool OpenTaskView()
         {
-            return !GameModeIntegration.IsActive() && Run("busctl", "--user", "call", "org.kde.kglobalaccel", "/component/kwin",
+            if (GameModeIntegration.IsActive()) return _keyboard.SendKeyCombo(new ushort[] { 0x10 /* Shift */, 0x09 /* Tab */ });
+            return Run("busctl", "--user", "call", "org.kde.kglobalaccel", "/component/kwin",
                 "org.kde.kglobalaccel.Component", "invokeShortcut", "s", "Overview");
         }
         public ICollection<long> GetOpenWindowHandles() { return new List<long>(); }

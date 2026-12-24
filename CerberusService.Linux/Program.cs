@@ -90,24 +90,26 @@ namespace RoomAgent
                 logger.Warn("No password is set, so nothing can connect. Run with --set-password.");
             }
 
-            LinuxSystemActions actions = new LinuxSystemActions(logger, () => config.ShortcutsDirectory);
             using (ManualResetEventSlim stop = new ManualResetEventSlim())
             using (LinuxSystemMonitor monitor = new LinuxSystemMonitor())
-            using (RoomController controller = new RoomController(config, actions, new LinuxIdleMonitor(), new LinuxControllerMonitor(),
-                new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(), new SteamIntegration(), new AppLauncherIntegration() }), logger))
-            using (HttpServer server = new HttpServer(config, controller, logger, monitor))
             {
-                Action<PosixSignalContext> handle = signal => { signal.Cancel = true; stop.Set(); };
-                using (PosixSignalRegistration.Create(PosixSignal.SIGINT, handle))
-                using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, handle))
+                LinuxSystemActions actions = new LinuxSystemActions(logger, () => config.ShortcutsDirectory, monitor.TryGetGameName);
+                using (RoomController controller = new RoomController(config, actions, new LinuxIdleMonitor(), new LinuxControllerMonitor(),
+                    new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(), new SteamIntegration(), new AppLauncherIntegration() }), logger))
+                using (HttpServer server = new HttpServer(config, controller, logger, monitor))
                 {
-                    controller.RestoreActiveProfile(profile =>
-                        GameModeIntegration.Wants(profile) == GameModeIntegration.IsActive() &&
-                        actions.VerifyOutputDevices(profile, true, out _));
-                    server.Start();
-                    Task controllers = WatchControllers(config, controller, logger, stop.WaitHandle);
-                    stop.Wait();
-                    controllers.Wait(TimeSpan.FromSeconds(5));
+                    Action<PosixSignalContext> handle = signal => { signal.Cancel = true; stop.Set(); };
+                    using (PosixSignalRegistration.Create(PosixSignal.SIGINT, handle))
+                    using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, handle))
+                    {
+                        controller.RestoreActiveProfile(profile =>
+                            GameModeIntegration.Wants(profile) == GameModeIntegration.IsActive() &&
+                            actions.VerifyOutputDevices(profile, true, out _));
+                        server.Start();
+                        Task controllers = WatchControllers(config, controller, logger, stop.WaitHandle);
+                        stop.Wait();
+                        controllers.Wait(TimeSpan.FromSeconds(5));
+                    }
                 }
             }
             return 0;

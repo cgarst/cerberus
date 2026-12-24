@@ -69,6 +69,7 @@ namespace RoomAgent
             snapshot.FrametimeHistoryMs = _frametimes.ToArray();
             return snapshot;
         }
+        public bool TryGetGameName(uint appId, out string name) { return _steam.TryGetGame(appId, out name, out _); }
         public IList<SteamGame> GetInstalledGames() { return _steam.GetInstalledGames(); }
         private static void Add(Queue<double?> history, double? value)
         {

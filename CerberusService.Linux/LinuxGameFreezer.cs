@@ -13,6 +13,7 @@ namespace RoomAgent
     // that a game left frozen by a crash or an update is resumed the next time the service starts.
     internal sealed class LinuxGameFreezer
     {
+        private const int SigTerm = 15;
         private const int SigCont = 18;
         private const int SigStop = 19;
         private const int NoSuchProcess = 3;
@@ -173,6 +174,18 @@ namespace RoomAgent
             if (error == NoSuchProcess) return true;
             _logger.Warn("Could not signal process " + pid + " (error " + error + ").");
             return false;
+        }
+
+        // Asks every process under this one to exit. A frozen one has to run again to do so.
+        public static bool Terminate(int root)
+        {
+            bool any = false;
+            foreach (int pid in Descendants(root).Keys)
+            {
+                any |= kill(pid, SigTerm) == 0;
+                kill(pid, SigCont);
+            }
+            return any;
         }
 
         // Every process under this one, with its start time.
