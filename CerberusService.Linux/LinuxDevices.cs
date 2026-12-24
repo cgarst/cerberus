@@ -147,6 +147,17 @@ namespace RoomAgent
         // Works in Game Mode too, where kscreen-doctor does not.
         public static string FindConnector(string name)
         {
+            // A TV changing inputs drops off for a moment, so give it a few seconds to return.
+            for (int attempt = 1; ; attempt++)
+            {
+                string connector = ScanConnectors(name);
+                if (connector != null || attempt == 20) return connector;
+                Thread.Sleep(250);
+            }
+        }
+
+        public static string ScanConnectors(string name)
+        {
             foreach (string dir in Directory.GetDirectories("/sys/class/drm", "card*-*"))
             {
                 string connector = dir.Substring(dir.IndexOf('-', dir.LastIndexOf('/')) + 1);

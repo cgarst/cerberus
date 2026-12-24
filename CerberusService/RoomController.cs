@@ -37,6 +37,7 @@ namespace RoomAgent
         private DateTime _restartRequestedUtc;
 
         public int PendingSwitchPollIntervalMs { get; set; } = 1500;
+        private const int MaxPendingSwitchFailures = 5;
 
         public ITvAutomation Tv { get; set; }
 
@@ -627,6 +628,11 @@ namespace RoomAgent
                 {
                     if (allowPendingWait)
                     {
+                        // The profile being left is left now, not when the display turns up:
+                        // on Linux this is what ends Game Mode.
+                        _integrationManager.OnBeforeProfileSwitch(targetProfile, previousProfile,
+                            new IntegrationContext(_config, _actions, _logger));
+
                         if (isDefaultTarget)
                         {
                             await SwitchActiveConsoleEnvironmentModeAsync(targetConsoleMode).ConfigureAwait(false);
@@ -1118,7 +1124,7 @@ namespace RoomAgent
             }
         }
 
-        public async Task CheckControllerTriggerAsync()
+        public async Task CheckControllerTriggerAsync(bool gameRunning = false)
         {
             if (!_config.XboxReceiverTriggerEnabled || _controllerMonitor == null)
             {
@@ -1135,6 +1141,12 @@ namespace RoomAgent
             EnvironmentConfig triggerProfile = _config.GetControllerTriggerProfile();
             if (triggerProfile == null)
             {
+                return;
+            }
+
+            if (gameRunning)
+            {
+                _logger.Info("Controller connected (" + joined + "); a game is running, skipping " + triggerProfile.Name + " switch.");
                 return;
             }
 
@@ -1487,18 +1499,17 @@ namespace RoomAgent
             _logger.Info(string.Format("Armed pending switch to {0} (reason={1}, consoleEnvironment={2}); waiting for display to come online.",
                 targetProfile.Name, pendingReason, targetConsoleMode ?? ""));
 
+            // Read now: the source is disposed as soon as another switch replaces this one.
+            CancellationToken token = cts.Token;
             Task.Run(async () =>
             {
-                try
+                int failures = 0;
+                while (!token.IsCancellationRequested)
                 {
-                    while (!cts.Token.IsCancellationRequested)
+                    try
                     {
                         int pollMs = Math.Max(10, PendingSwitchPollIntervalMs);
-                        await Task.Delay(pollMs, cts.Token).ConfigureAwait(false);
-                        if (cts.Token.IsCancellationRequested)
-                        {
-                            break;
-                        }
+                        await Task.Delay(pollMs, token).ConfigureAwait(false);
 
                         EnvironmentConfig latestProfile = _config.GetProfile(targetProfile.Id);
                         if (latestProfile == null)
@@ -1552,14 +1563,20 @@ namespace RoomAgent
                             return;
                         }
                     }
-                }
-                catch (TaskCanceledException)
-                {
-                }
-                catch (Exception ex)
-                {
-                    _logger.Error("Pending switch watcher error for " + targetProfile.Id, ex);
-                    ClearPendingSwitchIfCts(cts);
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        // Displays and audio can fail to answer while they are still starting.
+                        _logger.Error("Pending switch watcher error for " + targetProfile.Id, ex);
+                        if (++failures >= MaxPendingSwitchFailures)
+                        {
+                            ClearPendingSwitchIfCts(cts);
+                            return;
+                        }
+                    }
                 }
             });
         }

@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace RoomAgent
 {
@@ -92,7 +93,7 @@ namespace RoomAgent
             LinuxSystemActions actions = new LinuxSystemActions(logger, () => config.ShortcutsDirectory);
             using (ManualResetEventSlim stop = new ManualResetEventSlim())
             using (LinuxSystemMonitor monitor = new LinuxSystemMonitor())
-            using (RoomController controller = new RoomController(config, actions, new LinuxIdleMonitor(), null,
+            using (RoomController controller = new RoomController(config, actions, new LinuxIdleMonitor(), new LinuxControllerMonitor(),
                 new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(), new SteamIntegration(), new AppLauncherIntegration() }), logger))
             using (HttpServer server = new HttpServer(config, controller, logger, monitor))
             {
@@ -104,10 +105,34 @@ namespace RoomAgent
                         GameModeIntegration.Wants(profile) == GameModeIntegration.IsActive() &&
                         actions.VerifyOutputDevices(profile, true, out _));
                     server.Start();
+                    Task controllers = WatchControllers(config, controller, logger, stop.WaitHandle);
                     stop.Wait();
+                    controllers.Wait(TimeSpan.FromSeconds(5));
                 }
             }
             return 0;
+        }
+
+        private static Task WatchControllers(AgentConfig config, RoomController controller, ILogger logger, WaitHandle stop)
+        {
+            return Task.Run(async () =>
+            {
+                while (!stop.WaitOne(Math.Max(100, config.ControllerPollIntervalMs)))
+                {
+                    try
+                    {
+                        // Switching to Game Mode closes desktop programs, a running game among them.
+                        // Checked only here, so a controller that connects mid-game stays unnoticed
+                        // until it is turned on again.
+                        bool playing = RunningGame.TryFind(out _, out _);
+                        await controller.CheckControllerTriggerAsync(playing).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.Error("Controller trigger loop error", ex);
+                    }
+                }
+            });
         }
     }
 }

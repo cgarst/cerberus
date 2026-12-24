@@ -59,7 +59,7 @@ dotnet publish CerberusService.Linux -c Release -r linux-x64 --self-contained -p
 ./scripts/install-linux.sh
 ```
 
-A profile with `"gameMode": {"enabled": true}` in its `Integrations` switches to Game Mode on that profile's monitor. It writes `~/.config/environment.d/zz-cerberus-gamescope.conf`, and switching sessions closes desktop programs. The installer also has Game Mode turn HDR off as it stops, so that it does not wash out the desktop; `"gameMode": {"turnHdrOffOnExit": false}` under the top-level `Integrations` disables that. The service runs as a systemd user service from login. Its config is `~/.config/cerberus/config.json`, and `journalctl --user -u cerberus` shows its log.
+A profile with `"gameMode": {"enabled": true}` in its `Integrations` switches to Game Mode on that profile's monitor. It writes `~/.config/environment.d/zz-cerberus-gamescope.conf`, and switching sessions closes desktop programs. The installer also has Game Mode turn HDR off as it stops, so that it does not wash out the desktop; `"gameMode": {"turnHdrOffOnExit": false}` under the top-level `Integrations` disables that. On Linux the controller trigger counts any physical controller (USB, wireless adapter or Bluetooth), and ignores one that connects while a Steam game is running. The service runs as a systemd user service from login. Its config is `~/.config/cerberus/config.json`, and `journalctl --user -u cerberus` shows its log.
 
 ## Exporting the web UI and demo mode
 
