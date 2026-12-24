@@ -53,8 +53,7 @@ namespace RoomAgent
         /// <param name="download">Returns the response body, null when the server has no such resource, and throws otherwise.</param>
         public SteamStoreArtResolver(string cacheDir = null, Func<string, byte[]> download = null)
         {
-            _cacheDir = cacheDir ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "CerberusService", "art");
+            _cacheDir = cacheDir ?? Path.Combine(HostPlatform.DataDirectory, "art");
             _download = download ?? CreateHttpDownload();
         }
 

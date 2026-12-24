@@ -10,19 +10,6 @@ using System.Windows.Threading;
 
 namespace RoomAgent
 {
-    internal static class BroadcastLimits
-    {
-        public const int MaxMessageLength = 200;
-        public const int MinSeconds = 3;
-        public const int MaxSeconds = 300;
-        public const int DefaultSeconds = 10;
-    }
-
-    internal interface IBroadcastPresenter
-    {
-        void Show(string message, int seconds);
-    }
-
     // Covers every display with a message until it times out or someone clicks it.
     // It does not take focus, so a game keeps running underneath, except that an
     // exclusive fullscreen game would draw over it, so that one is switched away

@@ -1,0 +1,101 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+namespace RoomAgent
+{
+    internal static class Program
+    {
+        private static int Main(string[] args)
+        {
+            string configPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "cerberus", "config.json");
+            bool setPassword = false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--set-password") setPassword = true;
+                else if (args[i] == "--config" && i + 1 < args.Length) configPath = Path.GetFullPath(args[++i]);
+                else
+                {
+                    Console.Error.WriteLine("Usage: CerberusService [--config <path>] [--set-password]");
+                    return 2;
+                }
+            }
+
+            AgentConfig config = LoadOrCreateConfig(configPath);
+            return setPassword ? SetPassword(config) : Serve(config);
+        }
+
+        private static AgentConfig LoadOrCreateConfig(string configPath)
+        {
+            if (File.Exists(configPath)) return AgentConfig.Load(configPath);
+
+            // The config holds the password hash, so only this user may read the folder.
+            Directory.CreateDirectory(Path.GetDirectoryName(configPath),
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            AgentConfig config = AgentConfig.CreateForCurrentSetup("", 0, 0, 0, null, "");
+            config.ConfigPath = configPath;
+            config.Save(configPath);
+            File.SetUnixFileMode(configPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            return config;
+        }
+
+        private static int SetPassword(AgentConfig config)
+        {
+            string password = ReadPassword("New Cerberus password: ");
+            if (password.Length == 0 || password != ReadPassword("Again: "))
+            {
+                Console.Error.WriteLine("The passwords are empty or do not match. Nothing changed.");
+                return 1;
+            }
+            AuthService.SetPassword(config, password);
+            config.Save();
+            Console.WriteLine("Password saved. Restart the service if it is running.");
+            return 0;
+        }
+
+        private static string ReadPassword(string prompt)
+        {
+            Console.Write(prompt);
+            if (Console.IsInputRedirected) return Console.ReadLine() ?? "";
+            StringBuilder password = new StringBuilder();
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(true);
+                if (key.Key == ConsoleKey.Enter) break;
+                if (key.Key == ConsoleKey.Backspace) { if (password.Length > 0) password.Length--; }
+                else if (!char.IsControl(key.KeyChar)) password.Append(key.KeyChar);
+            }
+            Console.WriteLine();
+            return password.ToString();
+        }
+
+        private static int Serve(AgentConfig config)
+        {
+            string logDir = Path.Combine(Path.GetDirectoryName(config.ConfigPath), config.LogDirectory);
+            FileLogger logger = new FileLogger(logDir, true);
+            logger.Info("CerberusService starting...");
+            if (!AuthService.HasPassword(config))
+            {
+                logger.Warn("No password is set, so nothing can connect. Run with --set-password.");
+            }
+
+            using (ManualResetEventSlim stop = new ManualResetEventSlim())
+            using (LinuxSystemMonitor monitor = new LinuxSystemMonitor())
+            using (RoomController controller = new RoomController(config, new LinuxSystemActions(logger), new LinuxIdleMonitor(), logger))
+            using (HttpServer server = new HttpServer(config, controller, logger, monitor))
+            {
+                Action<PosixSignalContext> handle = signal => { signal.Cancel = true; stop.Set(); };
+                using (PosixSignalRegistration.Create(PosixSignal.SIGINT, handle))
+                using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, handle))
+                {
+                    server.Start();
+                    stop.Wait();
+                }
+            }
+            return 0;
+        }
+    }
+}

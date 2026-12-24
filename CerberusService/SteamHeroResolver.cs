@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using Microsoft.Win32;
 
 namespace RoomAgent
 {
@@ -283,13 +282,7 @@ namespace RoomAgent
                 }
             }
 
-            string[] regCandidates = new[]
-            {
-                ReadRegistryValue(Registry.CurrentUser, @"Software\Valve\Steam", "SteamPath"),
-                ReadRegistryValue(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
-                ReadRegistryValue(Registry.LocalMachine, @"SOFTWARE\Valve\Steam", "InstallPath"),
-                @"C:\Program Files (x86)\Steam"
-            };
+            string[] regCandidates = HostPlatform.SteamRootCandidates();
 
             for (int i = 0; i < regCandidates.Length; i++)
             {
@@ -301,21 +294,6 @@ namespace RoomAgent
             }
 
             return null;
-        }
-
-        private static string ReadRegistryValue(RegistryKey hive, string subKey, string valueName)
-        {
-            try
-            {
-                using (RegistryKey key = hive.OpenSubKey(subKey))
-                {
-                    return key != null ? key.GetValue(valueName) as string : null;
-                }
-            }
-            catch
-            {
-                return null;
-            }
         }
 
         private void IndexUserdataLocked(string steamRoot)
@@ -1086,12 +1064,12 @@ namespace RoomAgent
 
             try
             {
-                string cleaned = path.Trim().Trim('"').Replace('/', '\\');
+                string cleaned = path.Trim().Trim('"').Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
                 if (string.IsNullOrWhiteSpace(cleaned))
                 {
                     return null;
                 }
-                return Path.GetFullPath(cleaned).TrimEnd('\\');
+                return Path.GetFullPath(cleaned).TrimEnd(Path.DirectorySeparatorChar);
             }
             catch
             {
@@ -1106,8 +1084,8 @@ namespace RoomAgent
                 return false;
             }
             string root = Path.GetPathRoot(dir) ?? "";
-            string trimmed = dir.TrimEnd('\\');
-            return trimmed.Length > root.TrimEnd('\\').Length + 1;
+            string trimmed = dir.TrimEnd(Path.DirectorySeparatorChar);
+            return trimmed.Length > root.TrimEnd(Path.DirectorySeparatorChar).Length + 1;
         }
 
         private static bool IsPathInsideDirectory(string filePath, string dirPath)
@@ -1116,7 +1094,7 @@ namespace RoomAgent
             {
                 return false;
             }
-            string dirWithSep = dirPath.EndsWith("\\", StringComparison.Ordinal) ? dirPath : dirPath + "\\";
+            string dirWithSep = Path.EndsInDirectorySeparator(dirPath) ? dirPath : dirPath + Path.DirectorySeparatorChar;
             return filePath.StartsWith(dirWithSep, StringComparison.OrdinalIgnoreCase);
         }
 

@@ -1,8 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -30,7 +27,7 @@ namespace RoomAgent
         private readonly UpdateService _updateService;
         private readonly AuthService _auth = new AuthService();
         private readonly WindowsUpdateService _windowsUpdate;
-        private readonly IRemoteInputSender _remoteInputSender = new WindowsRemoteInputSender();
+        private readonly IRemoteInputSender _remoteInputSender = HostPlatform.CreateRemoteInputSender();
         private readonly object _listenerLock = new object();
         private HttpListener _listener;
         private int _listeningPort;
@@ -55,7 +52,7 @@ namespace RoomAgent
             _config = config;
             _controller = controller;
             _logger = logger;
-            Broadcast = new WpfBroadcastPresenter(logger);
+            Broadcast = HostPlatform.CreateBroadcastPresenter(logger);
             _systemMonitor = systemMonitor;
             // Shared with profile switching, so a manual power off stops a wake in progress.
             _tvService = controller?.Tv as TvService ?? new TvService(config, logger);
@@ -148,7 +145,7 @@ namespace RoomAgent
                     int oldPort = _listeningPort;
                     try
                     {
-                        StartupTaskManager.EnsureNetworkAccess(_config.Port, _logger);
+                        HostPlatform.EnsureNetworkAccess(_config.Port, _logger);
                         StopListenerLocked();
                         StartListenerLocked();
                         _logger.Info(string.Format("HTTP server restarted on port {0} (was {1})", _listeningPort, oldPort));
@@ -436,13 +433,13 @@ namespace RoomAgent
 
                 if (method == "GET" && path == "/api/devices")
                 {
-                    List<NativeInterop.DisplayDeviceInfo> displays = NativeInterop.GetAllDisplayInfos();
-                    List<NativeInterop.AudioDeviceInfo> audioDevices = NativeInterop.GetAudioPlaybackDevices();
+                    List<DisplayDeviceInfo> displays = HostPlatform.GetAllDisplayInfos();
+                    List<AudioDeviceInfo> audioDevices = HostPlatform.GetAudioPlaybackDevices();
 
                     List<Dictionary<string, object>> displayItems = new List<Dictionary<string, object>>();
                     for (int i = 0; i < displays.Count; i++)
                     {
-                        NativeInterop.DisplayDeviceInfo d = displays[i];
+                        DisplayDeviceInfo d = displays[i];
                         displayItems.Add(new Dictionary<string, object>
                         {
                             { "friendlyName", d.FriendlyName },
@@ -460,7 +457,7 @@ namespace RoomAgent
                     List<Dictionary<string, object>> audioItems = new List<Dictionary<string, object>>();
                     for (int i = 0; i < audioDevices.Count; i++)
                     {
-                        NativeInterop.AudioDeviceInfo a = audioDevices[i];
+                        AudioDeviceInfo a = audioDevices[i];
                         audioItems.Add(new Dictionary<string, object>
                         {
                             { "id", a.Id },
@@ -618,7 +615,7 @@ namespace RoomAgent
                     int idleSec = _controller.GetIdleSeconds();
                     bool officeAvail = _controller.IsOfficeMonitorAvailable();
                     bool livingAvail = _controller.IsLivingRoomMonitorAvailable();
-                    string audioDevice = NativeInterop.GetDefaultAudioPlaybackDeviceName();
+                    string audioDevice = HostPlatform.GetDefaultAudioPlaybackDeviceName();
                     string consoleEnvironmentMode = _controller.ActiveConsoleEnvironmentMode;
                     EnvironmentConfig activeProfile = _controller.ActiveProfile;
                     EnvironmentConfig defProfile = _config.GetDefaultProfile();
@@ -657,12 +654,12 @@ namespace RoomAgent
                         { "streamingReason", streamingActive ? (streaming.Reason ?? "") : "" },
                         { "idleSeconds", idleSec },
                         { "locked", _controller.IsSessionLocked },
-                        { "windowsUpdateSupported", true },
-                        { "broadcastSupported", true },
-                        { "gameFreezeSupported", true },
+                        { "windowsUpdateSupported", HostPlatform.OsUpdatesSupported },
+                        { "broadcastSupported", HostPlatform.BroadcastSupported },
+                        { "gameFreezeSupported", HostPlatform.GameFreezeSupported },
                         { "tvRemoteSupported", true },
                         { "tvInputsSupported", true },
-                        { "displays", DisplayCatalog.Build(_config, NativeInterop.GetAllDisplayInfos()).ConvertAll(d => new Dictionary<string, object>
+                        { "displays", DisplayCatalog.Build(_config, HostPlatform.GetAllDisplayInfos()).ConvertAll(d => new Dictionary<string, object>
                             {
                                 { "id", d.Id },
                                 { "name", d.Name },
@@ -1041,7 +1038,7 @@ namespace RoomAgent
                         WriteJson(res, 404, "{\"error\":\"file_not_found\"}");
                         return;
                     }
-                    string icon = NativeInterop.ExtractShellFileIconDataUrl(filePath) ?? "";
+                    string icon = HostPlatform.ExtractFileIconDataUrl(filePath) ?? "";
                     WriteJson(res, 200, JsonSerializer.Serialize(new Dictionary<string, object> { { "icon", icon } }, JsonOptions));
                     return;
                 }
@@ -1478,6 +1475,12 @@ namespace RoomAgent
 
         private void HandleWindowsUpdateRequest(HttpListenerResponse res, string method, string path)
         {
+            if (!HostPlatform.OsUpdatesSupported && path.StartsWith("/api/windows-update/", StringComparison.Ordinal))
+            {
+                WriteJson(res, 404, "{\"error\":\"not_supported\"}");
+                return;
+            }
+
             if (method == "GET" && path == "/api/windows-update")
             {
                 JsonSerializerOptions camelCase = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -1613,7 +1616,7 @@ namespace RoomAgent
             {
                 return embedded;
             }
-            return BuildWebIconPng(180);
+            return HostPlatform.BuildWebIconPng(180);
         }
         private static readonly object WebUiLock = new object();
         private static Dictionary<string, string> _webUiResourceMap;
@@ -1776,48 +1779,6 @@ namespace RoomAgent
                 case ".woff2": return "font/woff2";
                 default: return "application/octet-stream";
             }
-        }
-
-        private static byte[] BuildWebIconPng(int size)
-        {
-            using (Bitmap bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb))
-            using (Graphics g = Graphics.FromImage(bmp))
-            using (Brush bg = new SolidBrush(Color.FromArgb(255, 15, 23, 42)))
-            using (Brush fg = new SolidBrush(Color.FromArgb(255, 56, 189, 248)))
-            using (Pen framePen = new Pen(Color.FromArgb(255, 56, 189, 248), 10f))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.FillRectangle(bg, 0, 0, size, size);
-
-                using (GraphicsPath frame = CreateRoundedRectPath(37, 49, 106, 66, 10))
-                {
-                    g.DrawPath(framePen, frame);
-                }
-
-                g.FillRectangle(fg, 85, 118, 10, 18);
-                using (GraphicsPath standBase = CreateRoundedRectPath(62, 132, 56, 10, 5))
-                {
-                    g.FillPath(fg, standBase);
-                }
-
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    bmp.Save(ms, ImageFormat.Png);
-                    return ms.ToArray();
-                }
-            }
-        }
-
-        private static GraphicsPath CreateRoundedRectPath(float x, float y, float width, float height, float radius)
-        {
-            float d = radius * 2f;
-            GraphicsPath path = new GraphicsPath();
-            path.AddArc(x, y, d, d, 180, 90);
-            path.AddArc(x + width - d, y, d, d, 270, 90);
-            path.AddArc(x + width - d, y + height - d, d, d, 0, 90);
-            path.AddArc(x, y + height - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
         }
 
         private static string ExtractBearerToken(string authHeader)

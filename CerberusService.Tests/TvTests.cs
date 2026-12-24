@@ -274,17 +274,17 @@ namespace RoomAgent.Tests
         public static void DisplayCatalogMergesDisplays()
         {
             AgentConfig config = Config();
-            List<NativeInterop.DisplayDeviceInfo> detected = new List<NativeInterop.DisplayDeviceInfo>
+            List<DisplayDeviceInfo> detected = new List<DisplayDeviceInfo>
             {
-                new NativeInterop.DisplayDeviceInfo { FriendlyName = "Desk Monitor", IsActive = true },
-                new NativeInterop.DisplayDeviceInfo { FriendlyName = "SudoMaker Virtual Display" }
+                new DisplayDeviceInfo { FriendlyName = "Desk Monitor", IsActive = true },
+                new DisplayDeviceInfo { FriendlyName = "SudoMaker Virtual Display" }
             };
             List<DisplayEntry> entries = DisplayCatalog.Build(config, detected);
             Assert(entries.Count == 2, "Expected the monitor and the absent TV, got " + entries.Count);
             Assert(entries[0].Name == "Desk Monitor" && entries[0].Active && entries[0].Config == null, "Unexpected monitor entry");
             Assert(entries[1].Id == "lg" && !entries[1].Connected && entries[1].Config != null, "Unexpected TV entry");
 
-            detected.Add(new NativeInterop.DisplayDeviceInfo { FriendlyName = "LG TV SSCR2" });
+            detected.Add(new DisplayDeviceInfo { FriendlyName = "LG TV SSCR2" });
             entries = DisplayCatalog.Build(config, detected);
             Assert(entries.Count == 2 && entries[1].Connected, "A connected TV must not be listed twice");
 

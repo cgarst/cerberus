@@ -48,6 +48,19 @@ Liquid Glass is only for controls that float over content: the home screen's act
 
 Scripting has no UDP in JavaScript, and iOS refuses broadcasts to it, so `wake.ts` uses its embedded Python to send the magic packet to the PC's IP address.
 
+## Linux service (in progress)
+
+`CerberusService.Linux/` compiles the portable sources from `CerberusService/` with Linux replacements for the rest. It has sign-in, the web UI, profiles, the Steam game library and launching, TV control, and sleep, shutdown, restart and lock. Display and audio switching, windows, remote input and hardware readings are not ported yet. Operating system calls used by shared code go through `HostPlatform`, which each project defines.
+
+Export the web UI first (below), then publish and install for the current user. This needs the .NET 10 SDK, for example from the `mcr.microsoft.com/dotnet/sdk:10.0` container:
+
+```bash
+dotnet publish CerberusService.Linux -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o build/linux
+./scripts/install-linux.sh
+```
+
+The service runs as a systemd user service with the graphical session. Its config is `~/.config/cerberus/config.json`, and `journalctl --user -u cerberus` shows its log.
+
 ## Exporting the web UI and demo mode
 
 To rebuild and sync `CerberusExpo` into `CerberusService/WebUI/`:

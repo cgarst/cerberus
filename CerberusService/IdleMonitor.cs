@@ -2,13 +2,6 @@ using System;
 
 namespace RoomAgent
 {
-    public interface IIdleMonitor
-    {
-        void Sample();
-        TimeSpan GetIdleDuration();
-        void Reset();
-    }
-
     public class WindowsIdleMonitor : IIdleMonitor
     {
         private readonly object _sync = new object();

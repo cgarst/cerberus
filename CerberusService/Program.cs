@@ -30,7 +30,7 @@ namespace RoomAgent
 
         private static AgentConfig CreateConfigFromCurrentSetup()
         {
-            NativeInterop.DisplayDeviceInfo display = null;
+            DisplayDeviceInfo display = null;
             try
             {
                 display = NativeInterop.GetPrimaryDisplayInfo();

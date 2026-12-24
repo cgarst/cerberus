@@ -9,17 +9,6 @@ using System.Threading;
 
 namespace RoomAgent
 {
-    public sealed class FrozenGame
-    {
-        public int Pid { get; set; }
-        public string Name { get; set; }
-        public string HeroUrl { get; set; }
-        // Tells the frozen process apart from a later one that was given the same ID.
-        public long StartTimeUtcTicks { get; set; }
-        // Windows minimized before freezing, to bring back afterwards.
-        public List<long> Windows { get; set; } = new List<long>();
-    }
-
     // Suspends one game at a time. The state is kept on disk so that a game left
     // frozen by a crash or an update is resumed the next time the app starts.
     internal sealed class GameFreezer

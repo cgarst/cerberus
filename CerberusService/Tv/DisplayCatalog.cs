@@ -33,10 +33,10 @@ namespace RoomAgent
             return (saved != null && entry.Config == saved) || Contains(entry.Name, monitor);
         }
 
-        internal static List<DisplayEntry> Build(AgentConfig config, IList<NativeInterop.DisplayDeviceInfo> detected)
+        internal static List<DisplayEntry> Build(AgentConfig config, IList<DisplayDeviceInfo> detected)
         {
             List<DisplayEntry> entries = new List<DisplayEntry>();
-            foreach (NativeInterop.DisplayDeviceInfo device in detected)
+            foreach (DisplayDeviceInfo device in detected)
             {
                 string name = device.FriendlyName;
                 if (string.IsNullOrWhiteSpace(name) || IsVirtual(config, name)) continue;

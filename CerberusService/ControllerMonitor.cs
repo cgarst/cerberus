@@ -3,11 +3,6 @@ using System.Collections.Generic;
 
 namespace RoomAgent
 {
-    public interface IControllerMonitor
-    {
-        IList<string> PollNewlyConnectedControllers();
-    }
-
     /// <summary>
     /// Detects XInput controllers coming online as children of a USB Xbox Wireless Adapter,
     /// ignoring controllers connected over Bluetooth or direct USB.

@@ -27,8 +27,8 @@ namespace RoomAgent
         private readonly UpdateService _updateService;
 
         private AgentConfig _workingConfig;
-        private List<NativeInterop.DisplayDeviceInfo> _displays = new List<NativeInterop.DisplayDeviceInfo>();
-        private List<NativeInterop.AudioDeviceInfo> _audioDevices = new List<NativeInterop.AudioDeviceInfo>();
+        private List<DisplayDeviceInfo> _displays = new List<DisplayDeviceInfo>();
+        private List<AudioDeviceInfo> _audioDevices = new List<AudioDeviceInfo>();
         private List<NativeInterop.DisplayModeInfo> _currentMonitorModes = new List<NativeInterop.DisplayModeInfo>();
         private bool _suppressEvents;
 
