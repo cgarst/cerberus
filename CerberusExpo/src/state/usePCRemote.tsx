@@ -164,10 +164,9 @@ interface PCRemoteContextValue {
   wakePC: () => void;
   stopStreaming: (targetMode: string) => Promise<void>;
   setOsdMode: (next: OsdMode) => Promise<void>;
-  lockPC: () => Promise<void>;
   setGameFrozen: (frozen: boolean) => Promise<void>;
-  sleepPC: () => Promise<void>;
   shutdownPC: () => Promise<void>;
+  restartPC: () => Promise<void>;
   fetchShortcuts: () => Promise<void>;
   fetchGames: () => Promise<void>;
   launchGame: (game: SteamGame) => Promise<void>;
@@ -1280,23 +1279,6 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     [applyDemoTick, getConfig, performAction]
   );
 
-  const lockPC = useCallback(async () => {
-    if (settingsRef.current.isDemoMode) {
-      setHealth((prev) => (prev ? { ...prev, locked: true } : prev));
-      return;
-    }
-    await performAction(() => new RoomAgentClient(getConfig()).lockPC());
-  }, [getConfig, performAction]);
-
-  const sleepPC = useCallback(async () => {
-    if (settingsRef.current.isDemoMode) {
-      setPcOnline(false);
-      setHealth(null);
-      return;
-    }
-    await performAction(() => new RoomAgentClient(getConfig()).sleepPC());
-  }, [getConfig, performAction]);
-
   const shutdownPC = useCallback(async () => {
     if (settingsRef.current.isDemoMode) {
       setPcOnline(false);
@@ -1304,6 +1286,15 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     await performAction(() => new RoomAgentClient(getConfig()).shutdownPC());
+  }, [getConfig, performAction]);
+
+  const restartPC = useCallback(async () => {
+    if (settingsRef.current.isDemoMode) {
+      setPcOnline(false);
+      setHealth(null);
+      return;
+    }
+    await performAction(() => new RoomAgentClient(getConfig()).restartPC());
   }, [getConfig, performAction]);
 
   const launchShortcut = useCallback(
@@ -1868,10 +1859,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     wakePC,
     stopStreaming,
     setOsdMode,
-    lockPC,
     setGameFrozen,
-    sleepPC,
     shutdownPC,
+    restartPC,
     fetchShortcuts,
     launchShortcut,
     fetchGames,

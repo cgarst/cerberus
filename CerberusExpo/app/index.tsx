@@ -819,10 +819,10 @@ function OnlineSection({
   const powerSection = isWeb ? (
     <PowerSection
       busy={vm.busy}
-      locked={vm.health?.locked}
-      onLock={() => void vm.lockPC()}
-      onSleep={() => void vm.sleepPC()}
       onShutdown={() => void vm.shutdownPC()}
+      onRestart={
+        vm.health?.windowsUpdateSupported != null ? () => void vm.restartPC() : undefined
+      }
     />
   ) : null;
 

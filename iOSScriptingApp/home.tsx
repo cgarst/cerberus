@@ -522,11 +522,11 @@ function Power() {
           action={() => confirm("Shut down PC?",
             "If another profile is active, CerberusService will revert to the default profile before shutting down.",
             "Shut Down", "/api/shutdown")} />
-        {/* A service too old to report Windows Update can't restart either. */}
-        {session.health?.windowsUpdateSupported ? (
+        {/* A service too old to report Windows Update support can't restart. */}
+        {session.health?.windowsUpdateSupported != null ? (
           <Tile title="RESTART" icon="arrow.clockwise" feel="warning" color={Colors.orange} disabled={session.busy}
             action={() => confirm("Restart PC?",
-              "Unsaved work may stop the restart. Cerberus comes back only after Windows signs you in.",
+              "Unsaved work may stop the restart. Cerberus comes back only after you are signed in.",
               "Restart", "/api/restart")} />
         ) : null}
       </HStack>
