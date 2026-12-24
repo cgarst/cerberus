@@ -1803,6 +1803,7 @@ namespace RoomAgent
             WebSocket socket = wsCtx.WebSocket;
             byte[] buffer = new byte[4096];
             CancellationToken token = _cts != null ? _cts.Token : CancellationToken.None;
+            HashSet<ushort> held = new HashSet<ushort>();
 
             try
             {
@@ -1842,6 +1843,7 @@ namespace RoomAgent
                             string message = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
                             string ignoredError;
                             RemoteInputProcessor.ProcessJsonMessage(message, _remoteInputSender, out ignoredError);
+                            TrackHeldKey(message, held);
                         }
                     }
                 }
@@ -1858,6 +1860,8 @@ namespace RoomAgent
             }
             finally
             {
+                // A connection that drops while a key is down would leave it held.
+                foreach (ushort vk in held) _remoteInputSender.SendKey(vk, "up");
                 try
                 {
                     socket.Dispose();
@@ -1865,6 +1869,22 @@ namespace RoomAgent
                 catch
                 {
                 }
+            }
+        }
+
+        private static void TrackHeldKey(string message, HashSet<ushort> held)
+        {
+            try
+            {
+                JsonNode node = JsonNode.Parse(message);
+                if ((string)node?["t"] != "key") return;
+                ushort vk = (ushort)node["vk"];
+                string action = (string)node["a"];
+                if (action == "down") held.Add(vk);
+                else held.Remove(vk);
+            }
+            catch (Exception ex) when (ex is JsonException || ex is InvalidOperationException || ex is FormatException || ex is OverflowException)
+            {
             }
         }
 
