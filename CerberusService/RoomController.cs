@@ -591,7 +591,12 @@ namespace RoomAgent
                 EnvironmentConfig previousProfile = _config.GetProfile(_activeProfileId) ?? _config.GetDefaultProfile();
 
                 // Before the monitor check: a TV that is off may not show up as a display.
-                if (!isPendingRetry && allowPendingWait)
+                // A session with its own screen wakes the TV once it is up, unless the TV has to be
+                // woken to be found at all.
+                bool wakeTv = !isPendingRetry && allowPendingWait;
+                bool wakeLater = wakeTv && _integrationManager.SessionFor(_config, targetProfile) != null &&
+                    IsProfileMonitorAvailable(targetProfile);
+                if (wakeTv && !wakeLater)
                 {
                     WakeProfileTv(targetProfile);
                 }
@@ -680,10 +685,19 @@ namespace RoomAgent
                     await EnterConsoleEnvironmentPreDisplayAsync(targetConsoleMode).ConfigureAwait(false);
                 }
 
+                ISessionIntegration session = _integrationManager.SessionFor(_config, targetProfile);
                 Exception switchError = null;
                 try
                 {
-                    await ApplyDisplayAndAudioAsync(targetProfile).ConfigureAwait(false);
+                    if (session != null)
+                    {
+                        session.EnterSession(targetProfile, integrationCtx,
+                            wakeLater ? () => WakeProfileTv(targetProfile) : (Action)(() => { }));
+                    }
+                    else
+                    {
+                        await ApplyDisplayAndAudioAsync(targetProfile).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception ex)
                 {

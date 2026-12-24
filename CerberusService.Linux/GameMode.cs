@@ -10,7 +10,7 @@ namespace RoomAgent
     // Steam's Game Mode as the console environment of a profile: {"gameMode": {"enabled": true}}
     // under the profile's Integrations. Switching sessions closes every desktop program, so only
     // profiles that ask for it do so.
-    internal sealed class GameModeIntegration : IRoomIntegration
+    internal sealed class GameModeIntegration : ISessionIntegration
     {
         public string Id { get { return "gameMode"; } }
         public string DisplayName { get { return "Steam Game Mode"; } }
@@ -103,6 +103,44 @@ namespace RoomAgent
             ReturnToDesktop(context.Logger);
         }
 
+        public bool TakesOverDisplay(EnvironmentConfig profile) { return Wants(profile); }
+
+        public void EnterSession(EnvironmentConfig profile, IntegrationContext context, Action started)
+        {
+            WriteSettings(profile, context.Logger);
+            if (!IsActive())
+            {
+                context.Logger.Info("Switching to Game Mode.");
+                if (Command.Read("steamosctl", "switch-to-game-mode") == null)
+                {
+                    throw new InvalidOperationException("Could not switch to Game Mode.");
+                }
+                for (int attempt = 0; attempt < 60 && !IsActive(); attempt++) Thread.Sleep(500);
+                if (!IsActive()) throw new InvalidOperationException("Game Mode did not start within half a minute.");
+            }
+            started();
+
+            // A TV's sound output appears only once something is driving the TV.
+            if (string.IsNullOrWhiteSpace(profile.Audio)) return;
+            for (int attempt = 0; attempt < 30; attempt++)
+            {
+                if (LinuxAudio.TrySetDefault(profile.Audio, out string matched))
+                {
+                    context.Logger.Info("Set default audio output to \"" + matched + "\"");
+                    return;
+                }
+                Thread.Sleep(1000);
+            }
+            context.Logger.Warn("Could not set the audio output matching \"" + profile.Audio + "\"");
+        }
+
+        private static void WriteSettings(EnvironmentConfig profile, ILogger logger)
+        {
+            string settings = Settings(profile, logger);
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
+            File.WriteAllText(SettingsPath, settings);
+        }
+
         public void OnAfterProfileEntered(EnvironmentConfig activeProfile, EnvironmentConfig previousProfile, IntegrationContext context)
         {
             if (!Wants(activeProfile))
@@ -110,15 +148,10 @@ namespace RoomAgent
                 File.Delete(SettingsPath);
                 return;
             }
-            string settings = Settings(activeProfile, context.Logger);
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
-            File.WriteAllText(SettingsPath, settings);
+            // EnterSession has already started Game Mode for a switch; this covers the other
+            // ways into a profile.
             if (IsActive()) return;
-            context.Logger.Info("Switching to Game Mode.");
-            if (Command.Read("steamosctl", "switch-to-game-mode") == null)
-            {
-                context.Logger.Warn("Could not switch to Game Mode.");
-            }
+            EnterSession(activeProfile, context, () => { });
         }
 
         public void OnProfileSwitchFailed(EnvironmentConfig targetProfile, EnvironmentConfig fallbackProfile, IntegrationContext context)

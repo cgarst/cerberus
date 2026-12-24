@@ -225,6 +225,16 @@ namespace RoomAgent
         }
     }
 
+    // A console environment that picks and configures its own screen, such as Steam's Game Mode.
+    // The desktop's displays are then left alone, so the desktop never shows on the new one.
+    public interface ISessionIntegration : IRoomIntegration
+    {
+        bool TakesOverDisplay(EnvironmentConfig profile);
+
+        // Calls started once the session is up, before setting what needs its screen to be on.
+        void EnterSession(EnvironmentConfig profile, IntegrationContext context, Action started);
+    }
+
     public class IntegrationManager
     {
         private readonly List<IRoomIntegration> _integrations = new List<IRoomIntegration>();
@@ -256,6 +266,18 @@ namespace RoomAgent
         public IList<IRoomIntegration> Integrations
         {
             get { return _integrations.AsReadOnly(); }
+        }
+
+        public ISessionIntegration SessionFor(AgentConfig config, EnvironmentConfig profile)
+        {
+            foreach (IRoomIntegration integration in _integrations)
+            {
+                if (integration is ISessionIntegration session && session.IsEnabled(config) && session.TakesOverDisplay(profile))
+                {
+                    return session;
+                }
+            }
+            return null;
         }
 
         public void OnBeforeProfileSwitch(EnvironmentConfig targetProfile, EnvironmentConfig previousProfile, IntegrationContext context)
