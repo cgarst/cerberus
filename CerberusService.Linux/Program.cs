@@ -89,9 +89,10 @@ namespace RoomAgent
                 logger.Warn("No password is set, so nothing can connect. Run with --set-password.");
             }
 
+            LinuxSystemActions actions = new LinuxSystemActions(logger, () => config.ShortcutsDirectory);
             using (ManualResetEventSlim stop = new ManualResetEventSlim())
             using (LinuxSystemMonitor monitor = new LinuxSystemMonitor())
-            using (RoomController controller = new RoomController(config, new LinuxSystemActions(logger, () => config.ShortcutsDirectory), new LinuxIdleMonitor(), null,
+            using (RoomController controller = new RoomController(config, actions, new LinuxIdleMonitor(), null,
                 new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(), new SteamIntegration(), new AppLauncherIntegration() }), logger))
             using (HttpServer server = new HttpServer(config, controller, logger, monitor))
             {
@@ -99,6 +100,9 @@ namespace RoomAgent
                 using (PosixSignalRegistration.Create(PosixSignal.SIGINT, handle))
                 using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, handle))
                 {
+                    controller.RestoreActiveProfile(profile =>
+                        GameModeIntegration.Wants(profile) == GameModeIntegration.IsActive() &&
+                        actions.VerifyOutputDevices(profile, true, out _));
                     server.Start();
                     stop.Wait();
                 }

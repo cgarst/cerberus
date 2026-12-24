@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -61,6 +62,56 @@ namespace RoomAgent
             Tv = new TvService(_config, logger);
             EnvironmentConfig defaultProfile = _config.GetDefaultProfile();
             _activeProfileId = defaultProfile != null ? defaultProfile.Id : "office";
+        }
+
+        // Kept beside the config so that a restarted service knows which profile the PC is in.
+        private string ActiveProfilePath
+        {
+            get
+            {
+                return string.IsNullOrWhiteSpace(_config.ConfigPath)
+                    ? null
+                    : Path.Combine(Path.GetDirectoryName(_config.ConfigPath), "active-profile");
+            }
+        }
+
+        private void SetActiveProfile(string profileId)
+        {
+            _activeProfileId = profileId;
+            string path = ActiveProfilePath;
+            if (path == null) return;
+            try
+            {
+                File.WriteAllText(path, profileId);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Could not save the active profile: " + ex.Message);
+            }
+        }
+
+        // Call once at startup. Takes up the saved profile without switching anything, and only
+        // if stillApplies says the PC is still set up that way; otherwise it stays on the default.
+        public void RestoreActiveProfile(Func<EnvironmentConfig, bool> stillApplies)
+        {
+            string path = ActiveProfilePath;
+            if (path == null || !File.Exists(path)) return;
+            try
+            {
+                EnvironmentConfig saved = _config.GetProfile(File.ReadAllText(path).Trim());
+                if (saved == null || IsDefaultProfile(saved.Id)) return;
+                if (!stillApplies(saved))
+                {
+                    _logger.Info("The PC no longer matches the " + saved.Name + " profile; starting in the default profile.");
+                    return;
+                }
+                _activeProfileId = saved.Id;
+                _logger.Info("Still in " + saved.Name + " profile.");
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Could not restore the active profile: " + ex.Message);
+            }
         }
 
         public RoomMode CurrentMode
@@ -592,7 +643,7 @@ namespace RoomAgent
                             _activeConsoleEnvironmentMode = targetConsoleMode;
                         }
 
-                        _activeProfileId = targetProfile.Id;
+                        SetActiveProfile(targetProfile.Id);
                         TryFallbackToVirtualDisplay(targetProfile);
                         ArmPendingSwitch(targetProfile, targetConsoleMode, "waiting-for-display", fromApi);
                         await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
@@ -644,7 +695,7 @@ namespace RoomAgent
                         {
                             _activeConsoleEnvironmentMode = targetConsoleMode;
                         }
-                        _activeProfileId = targetProfile.Id;
+                        SetActiveProfile(targetProfile.Id);
                         ArmPendingSwitch(targetProfile, targetConsoleMode, "waiting-for-display-ready", fromApi);
                         await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
                         _idleMonitor.Reset();
@@ -679,7 +730,7 @@ namespace RoomAgent
                     _integrationManager.OnAfterProfileEntered(targetProfile, previousProfile, integrationCtx);
                 }
 
-                _activeProfileId = targetProfile.Id;
+                SetActiveProfile(targetProfile.Id);
                 await TurnOffLeftTvAsync(previousProfile, targetProfile, allowPendingWait).ConfigureAwait(false);
                 _idleMonitor.Reset();
                 _logger.Info("Switched to " + targetProfile.Name + " profile.");
@@ -1120,7 +1171,7 @@ namespace RoomAgent
                 if (_config.GetProfile(_activeProfileId) == null)
                 {
                     EnvironmentConfig def = _config.GetDefaultProfile();
-                    _activeProfileId = def != null ? def.Id : "office";
+                    SetActiveProfile(def != null ? def.Id : "office");
                 }
             }
             finally
