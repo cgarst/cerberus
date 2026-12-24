@@ -23,6 +23,10 @@ systemctl --user daemon-reload
 # reenable also moves the link if the [Install] section has changed.
 systemctl --user reenable cerberus.service
 
+if [ ! -e /etc/udev/rules.d/70-cerberus-screens.rules ]; then
+    echo "To keep games running when Game Mode changes screen:  sudo $ROOT/scripts/allow-screen-moves.sh"
+fi
+
 echo "Installed. Set a password if you have not:  ~/.local/lib/cerberus/CerberusService --set-password"
 echo "Then start it:  systemctl --user restart cerberus"
 echo "If other devices cannot connect, open TCP port 8090 in the firewall."

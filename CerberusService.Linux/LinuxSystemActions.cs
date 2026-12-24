@@ -82,7 +82,10 @@ namespace RoomAgent
         {
             // Game Mode cannot list displays, so ask the kernel what is connected. Otherwise, no
             // answer means the desktop is not up yet, as just after boot, so a switch waits for it.
-            if (GameModeIntegration.IsActive()) return LinuxDisplays.ScanConnectors(expectedMonitor) != null;
+            if (GameModeIntegration.IsActive())
+            {
+                return LinuxDisplays.ScanConnectors(expectedMonitor) != null || GameModeScreens.IsForced(expectedMonitor);
+            }
             var outputs = LinuxDisplays.Query();
             return outputs != null && LinuxDisplays.Find(outputs, expectedMonitor) != null;
         }

@@ -235,6 +235,13 @@ namespace RoomAgent
         void EnterSession(EnvironmentConfig profile, IntegrationContext context, Action started);
     }
 
+    // An integration whose profile switches can end a running game, so that clients can ask first.
+    public interface IGameClosingIntegration : IRoomIntegration
+    {
+        // The game that switching to targetProfile would close, or null.
+        string GameClosedBy(EnvironmentConfig targetProfile);
+    }
+
     public class IntegrationManager
     {
         private readonly List<IRoomIntegration> _integrations = new List<IRoomIntegration>();
@@ -275,6 +282,19 @@ namespace RoomAgent
                 if (integration is ISessionIntegration session && session.IsEnabled(config) && session.TakesOverDisplay(profile))
                 {
                     return session;
+                }
+            }
+            return null;
+        }
+
+        public string GameClosedBy(AgentConfig config, EnvironmentConfig targetProfile)
+        {
+            foreach (IRoomIntegration integration in _integrations)
+            {
+                if (integration is IGameClosingIntegration closing && closing.IsEnabled(config))
+                {
+                    string game = closing.GameClosedBy(targetProfile);
+                    if (game != null) return game;
                 }
             }
             return null;

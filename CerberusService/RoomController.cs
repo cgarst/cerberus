@@ -567,6 +567,11 @@ namespace RoomAgent
             }
         }
 
+        public string GameClosedBySwitch(EnvironmentConfig profile)
+        {
+            return _integrationManager.GameClosedBy(_config, profile);
+        }
+
         public Task SwitchToLivingRoomAsync(bool fromApi, string consoleEnvironmentModeOverride = null)
         {
             return SwitchToProfileAsync("living-room", fromApi, consoleEnvironmentModeOverride, fromApi ? "api" : "controller");

@@ -33,6 +33,7 @@ import {
   DEMO_SHORTCUTS,
   DEMO_SYSTEM_SPECS,
 } from './demoData';
+import { confirmSwitch } from '../utils/confirmSwitch';
 import {
   createServer,
   getDefaultSettings,
@@ -1014,7 +1015,19 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
             }
             const target = wakeTargetRef.current;
             if (target) {
-              await new RoomAgentClient(getConfig()).switchMode(target);
+              // A PC that slept can still have a game running.
+              const client = new RoomAgentClient(getConfig());
+              const go = await confirmSwitch(await client.fetchHealth(), target);
+              if (cancelled()) return;
+              if (!go) {
+                wakeActiveRef.current = false;
+                setWakeInProgress(false);
+                pendingGameRef.current = null;
+                setWakeGameName(null);
+                await refreshStatus();
+                return;
+              }
+              await client.switchMode(target);
             }
             if (cancelled()) return;
             if (pendingGameRef.current) {
@@ -1096,7 +1109,15 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       setBusy(true);
       setLastError(null);
       try {
-        await new RoomAgentClient(getConfig()).switchMode(mode);
+        const client = new RoomAgentClient(getConfig());
+        // Asked of the PC now, as a game may have started since the last refresh.
+        const go = await confirmSwitch(await client.fetchHealth(), mode);
+        if (session !== sessionRef.current) return;
+        if (!go) {
+          setBusy(false);
+          return;
+        }
+        await client.switchMode(mode);
         if (session !== sessionRef.current) return;
         setBusy(false);
         const online = await refreshStatusInternal();

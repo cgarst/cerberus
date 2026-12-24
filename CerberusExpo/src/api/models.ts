@@ -17,6 +17,8 @@ export interface ProfileSummary {
   name: string;
   isDefault?: boolean;
   available?: boolean;
+  /** The running game that switching to this profile would close. */
+  closesGame?: string | null;
 }
 
 export interface SystemMetrics {

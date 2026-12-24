@@ -5,6 +5,7 @@ import {
   fetchGames, fetchHealth, fetchImage, fetchShortcuts, fetchUpdateStatus, fetchWindows,
   Game, Health, OpenWindow, PcError, post, Profile, Shortcut, SIGNED_OUT,
 } from "./api"
+import { Dialog } from "scripting"
 import { changed, getPc, activePc, setStatusFromHome, updatePc } from "./model"
 import { coverPath, hasCover, loadGames, Pc, saveCover, saveGames } from "./store"
 import { wake } from "./wake"
@@ -257,6 +258,17 @@ export async function perform(op: (pc: Pc) => Promise<unknown>, windowsAfter = f
 export const action = (path: string, body?: unknown, windowsAfter = false, timeoutMs?: number) =>
   perform((pc) => post(pc, path, body, timeoutMs), windowsAfter)
 
+/** Asks first if switching to the profile would close a running game. True to go ahead. */
+async function confirmSwitch(health: Health, id: string) {
+  const profile = health.profiles?.find((p) => p.id.toLowerCase() === id.toLowerCase())
+  if (!profile?.closesGame) return true
+  return !!await Dialog.confirm({
+    title: `Close ${profile.closesGame}?`,
+    message: `Switching to ${profile.name} closes it. Unsaved progress is lost.`,
+    confirmLabel: "Close and Switch",
+  })
+}
+
 export async function switchMode(id: string) {
   if (!session.online) return startWake(id)
   const pc = activePc()
@@ -264,6 +276,13 @@ export async function switchMode(id: string) {
   const run = generation
   set({ busy: true, error: null })
   try {
+    // Asked of the PC now, as a game may have started since the last refresh.
+    const go = await confirmSwitch(await fetchHealth(pc), id)
+    if (run !== generation) return
+    if (!go) {
+      set({ busy: false })
+      return
+    }
     await post(pc, `/api/mode/${encodeURIComponent(id)}`, undefined, 25000)
     if (run !== generation) return
     set({ busy: false })
@@ -334,7 +353,17 @@ export function startWake(target: string | null, game: Game | null = null) {
       await waitFor((h) => !h.signedOut, "The PC woke, but nobody is signed in, so the game was not started.", limit())
     }
     if (cancelled()) return
-    if (session.wakeTarget) await post(pc, `/api/mode/${encodeURIComponent(session.wakeTarget)}`, undefined, 25000)
+    const target = session.wakeTarget
+    if (target) {
+      // A PC that slept can still have a game running.
+      const go = await confirmSwitch(await fetchHealth(pc), target)
+      if (cancelled()) return
+      if (!go) {
+        cancelWake()
+        return
+      }
+      await post(pc, `/api/mode/${encodeURIComponent(target)}`, undefined, 25000)
+    }
     if (cancelled() || !pendingGame) return
     // Starting before the display is there would put the game on the wrong screen.
     const ready = await waitFor(

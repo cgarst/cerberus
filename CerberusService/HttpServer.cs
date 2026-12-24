@@ -637,6 +637,7 @@ namespace RoomAgent
                             { "name", p.Name },
                             { "isDefault", p.IsDefault },
                             { "available", _controller.IsProfileMonitorAvailable(p) },
+                            { "closesGame", _controller.GameClosedBySwitch(p) },
                             { "consoleEnvironmentMode", _config.GetRoomConsoleEnvironmentMode(p.Id) }
                         });
                     }

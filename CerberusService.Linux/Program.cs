@@ -31,6 +31,7 @@ namespace RoomAgent
             if (gamescopeStopping)
             {
                 GameModeIntegration.TurnHdrOffBeforeExit(config);
+                GameModeScreens.Release();
                 return 0;
             }
             return setPassword ? SetPassword(config) : Serve(config);
@@ -90,12 +91,15 @@ namespace RoomAgent
                 logger.Warn("No password is set, so nothing can connect. Run with --set-password.");
             }
 
+            // Left forced off if Game Mode or the service ended without undoing it.
+            if (!GameModeIntegration.IsActive()) GameModeScreens.Release();
+
             using (ManualResetEventSlim stop = new ManualResetEventSlim())
             using (LinuxSystemMonitor monitor = new LinuxSystemMonitor())
             {
                 LinuxSystemActions actions = new LinuxSystemActions(logger, () => config.ShortcutsDirectory, monitor.TryGetGameName);
                 using (RoomController controller = new RoomController(config, actions, new LinuxIdleMonitor(), new LinuxControllerMonitor(),
-                    new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(), new SteamIntegration(), new AppLauncherIntegration() }), logger))
+                    new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(monitor.TryGetGameName), new SteamIntegration(), new AppLauncherIntegration() }), logger))
                 using (HttpServer server = new HttpServer(config, controller, logger, monitor))
                 {
                     Action<PosixSignalContext> handle = signal => { signal.Cancel = true; stop.Set(); };

@@ -111,7 +111,7 @@ namespace RoomAgent
                             });
                         }
                     }
-                    output.Name = ReadMonitorName(output.Connector) ?? output.Connector;
+                    output.Name = MonitorName(output.Connector) ?? output.Connector;
                     outputs.Add(output);
                 }
                 return outputs;
@@ -124,7 +124,7 @@ namespace RoomAgent
         }
 
         // The monitor's own name, from the descriptor tagged 0xFC in its EDID.
-        private static string ReadMonitorName(string connector)
+        public static string MonitorName(string connector)
         {
             try
             {
@@ -150,7 +150,7 @@ namespace RoomAgent
         {
             if (connector.StartsWith("eDP", StringComparison.Ordinal) || connector.StartsWith("LVDS", StringComparison.Ordinal) ||
                 connector.StartsWith("DSI", StringComparison.Ordinal)) return "Internal screen";
-            string model = ReadMonitorName(connector);
+            string model = MonitorName(connector);
             if (model == null) return null;
             try
             {
@@ -193,7 +193,7 @@ namespace RoomAgent
             foreach (string dir in Directory.GetDirectories("/sys/class/drm", "card*-*"))
             {
                 string connector = dir.Substring(dir.IndexOf('-', dir.LastIndexOf('/')) + 1);
-                if (DisplayCatalog.Contains(ReadMonitorName(connector), name)) return connector;
+                if (DisplayCatalog.Contains(MonitorName(connector), name)) return connector;
             }
             return null;
         }
