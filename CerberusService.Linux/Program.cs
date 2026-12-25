@@ -113,7 +113,9 @@ namespace RoomAgent
                         server.Start();
                         Task startup = ApplyStartupProfile(controller, logger, stop.WaitHandle);
                         Task controllers = WatchControllers(config, controller, logger, stop.WaitHandle);
+                        Task gameMode = WatchGameModeExit(config, controller, logger, stop.WaitHandle);
                         stop.Wait();
+                        gameMode.Wait(TimeSpan.FromSeconds(5));
                         controllers.Wait(TimeSpan.FromSeconds(5));
                         startup.Wait(TimeSpan.FromSeconds(5));
                     }
@@ -155,6 +157,37 @@ namespace RoomAgent
             {
                 return false;
             }
+        }
+
+        // Game Mode can be left from Steam's own menu, which nothing tells the service.
+        private static Task WatchGameModeExit(AgentConfig config, RoomController controller, ILogger logger, WaitHandle stop)
+        {
+            return Task.Run(async () =>
+            {
+                int seconds = 0;
+                while (!stop.WaitOne(1000))
+                {
+                    try
+                    {
+                        // The desktop has to be up, which it is not while the PC shuts down from Game
+                        // Mode, and for a while, since Plasma restores its own display layout as it starts.
+                        bool left = !controller.IsSwitching &&
+                            GameModeIntegration.Wants(controller.ActiveProfile) &&
+                            !GameModeIntegration.Wants(config.GetDefaultProfile()) &&
+                            !GameModeIntegration.IsActive() &&
+                            LinuxDisplays.Query() != null;
+                        seconds = left ? seconds + 1 : 0;
+                        if (seconds < 5) continue;
+                        seconds = 0;
+                        logger.Info("Game Mode was left outside Cerberus.");
+                        await controller.LeaveEndedSessionAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.Error("Game Mode watch error", ex);
+                    }
+                }
+            });
         }
 
         private static Task WatchControllers(AgentConfig config, RoomController controller, ILogger logger, WaitHandle stop)

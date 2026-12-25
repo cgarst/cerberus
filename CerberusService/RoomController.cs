@@ -165,6 +165,12 @@ namespace RoomAgent
             get { lock (_pendingLock) { return _pendingReason; } }
         }
 
+        // A switch is running, or is waiting for its display.
+        public bool IsSwitching
+        {
+            get { return _gate.CurrentCount == 0 || PendingProfileId != null; }
+        }
+
         public EnvironmentConfig ActiveProfile
         {
             get { return _config.GetProfile(_activeProfileId) ?? _config.GetDefaultProfile(); }
@@ -1279,6 +1285,14 @@ namespace RoomAgent
             {
                 handler(this, EventArgs.Empty);
             }
+        }
+
+        // For a session left from inside it, such as with Steam's "Switch to Desktop": the PC is
+        // on the desktop already, so this takes up the default profile.
+        public Task LeaveEndedSessionAsync()
+        {
+            if (IsSwitching || IsDefaultProfile(_activeProfileId)) return Task.CompletedTask;
+            return SwitchToDefaultProfileAsync("session-ended");
         }
 
         private Task SwitchToDefaultProfileAsync(string reason, string consoleEnvironmentModeOverride = null)
