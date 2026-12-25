@@ -31,6 +31,18 @@ namespace RoomAgent
             return IntegrationConfigHelper.GetProfileBool(profile, "gameMode", "enabled", false);
         }
 
+        // The Game Mode profile for the screen that Game Mode is on, or null.
+        public static EnvironmentConfig ShownProfile(IEnumerable<EnvironmentConfig> profiles)
+        {
+            foreach (EnvironmentConfig profile in profiles)
+            {
+                if (!Wants(profile) || string.IsNullOrWhiteSpace(profile.Monitor)) continue;
+                string connector = LinuxDisplays.ScanConnectors(profile.Monitor);
+                if (connector != null && GameModeScreens.IsShowing(connector)) return profile;
+            }
+            return null;
+        }
+
         public static bool IsActive()
         {
             return !string.IsNullOrWhiteSpace(Command.Read("systemctl", "--user", "list-units",

@@ -113,7 +113,7 @@ namespace RoomAgent
                         server.Start();
                         Task startup = ApplyStartupProfile(controller, logger, stop.WaitHandle);
                         Task controllers = WatchControllers(config, controller, logger, stop.WaitHandle);
-                        Task gameMode = WatchGameModeExit(config, controller, logger, stop.WaitHandle);
+                        Task gameMode = WatchGameMode(config, controller, logger, startup, stop.WaitHandle);
                         stop.Wait();
                         gameMode.Wait(TimeSpan.FromSeconds(5));
                         controllers.Wait(TimeSpan.FromSeconds(5));
@@ -159,28 +159,40 @@ namespace RoomAgent
             }
         }
 
-        // Game Mode can be left from Steam's own menu, which nothing tells the service.
-        private static Task WatchGameModeExit(AgentConfig config, RoomController controller, ILogger logger, WaitHandle stop)
+        // Game Mode can be entered and left without Cerberus, which nothing tells the service.
+        private static Task WatchGameMode(AgentConfig config, RoomController controller, ILogger logger, Task startup, WaitHandle stop)
         {
             return Task.Run(async () =>
             {
-                int seconds = 0;
+                // Until then, the active profile may not be the one the PC is to start in.
+                await startup.ConfigureAwait(false);
+                int entered = 0;
+                int left = 0;
                 while (!stop.WaitOne(1000))
                 {
                     try
                     {
-                        // The desktop has to be up, which it is not while the PC shuts down from Game
-                        // Mode, and for a while, since Plasma restores its own display layout as it starts.
-                        bool left = !controller.IsSwitching &&
-                            GameModeIntegration.Wants(controller.ActiveProfile) &&
-                            !GameModeIntegration.Wants(config.GetDefaultProfile()) &&
-                            !GameModeIntegration.IsActive() &&
-                            LinuxDisplays.Query() != null;
-                        seconds = left ? seconds + 1 : 0;
-                        if (seconds < 5) continue;
-                        seconds = 0;
-                        logger.Info("Game Mode was left outside Cerberus.");
-                        await controller.LeaveEndedSessionAsync().ConfigureAwait(false);
+                        bool active = GameModeIntegration.IsActive();
+                        bool expected = GameModeIntegration.Wants(controller.ActiveProfile);
+                        bool idle = !controller.IsSwitching;
+                        entered = idle && active && !expected ? entered + 1 : 0;
+                        // The desktop has to be up, which it is not while the PC shuts down from Game Mode.
+                        left = idle && !active && expected && !GameModeIntegration.Wants(config.GetDefaultProfile()) &&
+                            LinuxDisplays.Query() != null ? left + 1 : 0;
+                        // Both wait a while: gamescope takes a moment to pick its screen, and Plasma
+                        // restores its own display layout as it starts.
+                        if (entered >= 5)
+                        {
+                            entered = 0;
+                            EnvironmentConfig shown = GameModeIntegration.ShownProfile(controller.GetProfiles());
+                            if (shown != null) await controller.JoinStartedSessionAsync(shown).ConfigureAwait(false);
+                        }
+                        if (left >= 5)
+                        {
+                            left = 0;
+                            logger.Info("Game Mode was left outside Cerberus.");
+                            await controller.LeaveEndedSessionAsync().ConfigureAwait(false);
+                        }
                     }
                     catch (Exception ex)
                     {

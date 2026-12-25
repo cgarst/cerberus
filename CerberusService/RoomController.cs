@@ -1295,6 +1295,28 @@ namespace RoomAgent
             return SwitchToDefaultProfileAsync("session-ended");
         }
 
+        // For a session entered without Cerberus, such as with the desktop's Game Mode shortcut: the
+        // PC is in it already, so this only takes up the profile and its sound.
+        public async Task JoinStartedSessionAsync(EnvironmentConfig profile)
+        {
+            if (IsSwitching) return;
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                SetActiveProfile(profile.Id);
+                if (!string.IsNullOrWhiteSpace(profile.Audio))
+                {
+                    _actions.TrySetDefaultAudioPlaybackDevice(profile.Audio, out _);
+                }
+                _idleMonitor.Reset();
+                _logger.Info("Now in " + profile.Name + " profile.");
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
         private Task SwitchToDefaultProfileAsync(string reason, string consoleEnvironmentModeOverride = null)
         {
             EnvironmentConfig def = _config.GetDefaultProfile();
