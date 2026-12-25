@@ -1013,32 +1013,47 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
               await waitFor((h) => !h.signedOut, signedOutMessage);
               if (cancelled()) return;
             }
-            const target = wakeTargetRef.current;
-            if (target) {
-              // A PC that slept can still have a game running.
-              const client = new RoomAgentClient(getConfig());
-              const chosen = await confirmSwitch(await client.fetchHealth(), target);
-              if (cancelled()) return;
-              if (!chosen) {
-                wakeActiveRef.current = false;
-                setWakeInProgress(false);
-                pendingGameRef.current = null;
-                setWakeGameName(null);
-                await refreshStatus();
-                return;
+            // The target can be changed on screen until the wake is over, so look again
+            // once the PC is ready.
+            let applied: string | null = null;
+            let ready: HealthResponse | null = null;
+            for (;;) {
+              const target = wakeTargetRef.current;
+              if (target && target !== applied) {
+                // A PC that slept can still have a game running.
+                const client = new RoomAgentClient(getConfig());
+                const chosen = await confirmSwitch(await client.fetchHealth(), target);
+                if (cancelled()) return;
+                if (!chosen) {
+                  wakeActiveRef.current = false;
+                  setWakeInProgress(false);
+                  pendingGameRef.current = null;
+                  setWakeGameName(null);
+                  await refreshStatus();
+                  return;
+                }
+                try {
+                  await client.switchMode(chosen);
+                } catch (err) {
+                  // A switch into Game Mode can outlast the request. Go on and wait for the PC.
+                  if (!(err instanceof RoomAgentClientError && err.isConnectivityError)) throw err;
+                }
+                applied = target;
               }
-              await client.switchMode(chosen);
-            }
-            if (cancelled()) return;
-            if (pendingGameRef.current) {
+              if (cancelled()) return;
+              if (!pendingGameRef.current) break;
               // Starting before the display is there would put the game on the wrong screen.
-              const ready = await waitFor(
+              ready = await waitFor(
                 (h) => !h.signedOut && !h.pendingProfileId,
                 'The display never became available, so the game was not started.'
               );
+              if (cancelled() || !ready) return;
+              if (wakeTargetRef.current === applied) break;
+            }
+            if (pendingGameRef.current && ready) {
               // Read again: another game may have been picked while waiting.
               const queued = pendingGameRef.current;
-              if (cancelled() || !ready || !queued) return;
+              if (!queued) return;
               for (let attempt = 1; ; attempt++) {
                 try {
                   await new RoomAgentClient(getConfig()).launchGame(queued.id);

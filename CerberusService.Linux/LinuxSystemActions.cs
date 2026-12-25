@@ -15,6 +15,7 @@ namespace RoomAgent
         private readonly GameModeWindows _games;
         private readonly UinputSender _keyboard;
         private readonly LinuxGameFreezer _freezer;
+        private readonly SteamLauncher _launcher;
 
         private readonly Func<string> _shortcutsFolder;
 
@@ -27,6 +28,7 @@ namespace RoomAgent
             _windows = new KWinWindows(logger);
             _freezer = new LinuxGameFreezer(Path.Combine(HostPlatform.DataDirectory, "frozen-game.json"), logger,
                 _windows.Minimize, id => _windows.Restore(id));
+            _launcher = new SteamLauncher(logger, Open);
         }
 
         // Returns false if the command is missing, fails or takes too long.
@@ -59,7 +61,13 @@ namespace RoomAgent
             Start(steamLink && GameModeIntegration.IsActive() ? "steam" : "xdg-open", target);
         }
 
-        public void LaunchApp(string target) { Open(target); }
+        public void LaunchApp(string target)
+        {
+            // A game asked for just after a wake or a profile switch waits for Steam.
+            if (target.StartsWith("steam://rungameid/", StringComparison.OrdinalIgnoreCase)) _launcher.Launch(target);
+            else Open(target);
+        }
+
         public void OpenSteamBigPicture() { Open("steam://open/bigpicture"); }
 
         public void CloseSteamBigPicture(string closeMode)
