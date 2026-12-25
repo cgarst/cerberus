@@ -172,7 +172,7 @@ function Waking() {
           haptic()
           switchWakeTarget(other.id)
         }}>
-          <Text font="caption" fontWeight="bold" frame={{ maxWidth: "infinity" }}>
+          <Text font="subheadline" fontWeight="bold" frame={{ maxWidth: "infinity", minHeight: 40 }}>
             SWITCH TARGET TO {other.name.toUpperCase()}
           </Text>
         </Button>
@@ -181,7 +181,7 @@ function Waking() {
         haptic("warning")
         cancelWake()
       }}>
-        <Text font="caption" fontWeight="bold" frame={{ maxWidth: "infinity" }}>Cancel Wake</Text>
+        <Text font="subheadline" fontWeight="bold" frame={{ maxWidth: "infinity", minHeight: 40 }}>Cancel Wake</Text>
       </Button>
     </Card>
   )
@@ -518,10 +518,6 @@ function Power() {
     <VStack alignment="leading" spacing={8}>
       <Header text="POWER" />
       <HStack spacing={8}>
-        <Tile title="SHUT DOWN" icon="power" feel="warning" color={Colors.red} disabled={session.busy}
-          action={() => confirm("Shut down PC?",
-            "If another profile is active, CerberusService will revert to the default profile before shutting down.",
-            "Shut Down", "/api/shutdown")} />
         {/* A service too old to report Windows Update support can't restart. */}
         {session.health?.windowsUpdateSupported != null ? (
           <Tile title="RESTART" icon="arrow.clockwise" feel="warning" color={Colors.orange} disabled={session.busy}
@@ -529,6 +525,10 @@ function Power() {
               "Unsaved work may stop the restart. Cerberus comes back only after you are signed in.",
               "Restart", "/api/restart")} />
         ) : null}
+        <Tile title="SHUT DOWN" icon="power" feel="warning" color={Colors.red} disabled={session.busy}
+          action={() => confirm("Shut down PC?",
+            "If another profile is active, CerberusService will revert to the default profile before shutting down.",
+            "Shut Down", "/api/shutdown")} />
       </HStack>
     </VStack>
   )

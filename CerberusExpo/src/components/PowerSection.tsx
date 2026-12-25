@@ -64,16 +64,6 @@ export function PowerSection({
     <View style={styles.section}>
       <Text style={styles.sectionHeader}>POWER</Text>
       <View style={styles.row}>
-        <SteamPressable
-          onPress={() => requestConfirm('shutdown')}
-          disabled={busy}
-          rippleColor={Colors.redBg}
-          style={[styles.shutdownBtn, busy && styles.disabled]}
-        >
-          <Ionicons name="power" size={15} color={Colors.red} />
-          <Text style={styles.shutdownText}>SHUT DOWN</Text>
-        </SteamPressable>
-
         {onRestart && (
           <SteamPressable
             onPress={() => requestConfirm('restart')}
@@ -85,6 +75,16 @@ export function PowerSection({
             <Text style={styles.restartText}>RESTART</Text>
           </SteamPressable>
         )}
+
+        <SteamPressable
+          onPress={() => requestConfirm('shutdown')}
+          disabled={busy}
+          rippleColor={Colors.redBg}
+          style={[styles.shutdownBtn, busy && styles.disabled]}
+        >
+          <Ionicons name="power" size={15} color={Colors.red} />
+          <Text style={styles.shutdownText}>SHUT DOWN</Text>
+        </SteamPressable>
       </View>
 
       <Modal
