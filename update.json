@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T20:36:20.927Z",
+  "generatedAt": "2026-12-26T00:09:44.586Z",
   "channels": {
     "alpha": {
-      "version": "1.0.0-alpha.20261224202337-cfc8c78",
-      "url": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261224202337-cfc8c78/CerberusServiceSetup-1.0.0-alpha.20261224202337-cfc8c78-win-x64.exe",
-      "sha256": "79207d74430402a6a737bbbc4ebad8d06e887097586d77580c197cac3fc5042f",
-      "size": 73847305,
-      "publishedAt": "2026-12-24T20:36:03Z",
-      "releaseUrl": "https://github.com/cgarst/cerberus/releases/tag/v1.0.0-alpha.20261224202337-cfc8c78",
-      "notes": "Automated alpha build of `cfc8c780db0a2c6d88f277a1b01aa239f755da70`.\n\n- Version: `1.0.0-alpha.20261224202337-cfc8c78`\n- Channel: `alpha`"
+      "version": "1.0.0-alpha.20261225235724-89eb275",
+      "url": "https://github.com/cgarst/cerberus/releases/download/v1.0.0-alpha.20261225235724-89eb275/CerberusServiceSetup-1.0.0-alpha.20261225235724-89eb275-win-x64.exe",
+      "sha256": "341d61047715393af302bb140ee482b10f654321c31d4506b04d1f27d0c55678",
+      "size": 73844861,
+      "publishedAt": "2026-12-26T00:09:28Z",
+      "releaseUrl": "https://github.com/cgarst/cerberus/releases/tag/v1.0.0-alpha.20261225235724-89eb275",
+      "notes": "Automated alpha build of `89eb275e46a44332fc8ba0639d1cf700af78bc3e`.\n\n- Version: `1.0.0-alpha.20261225235724-89eb275`\n- Channel: `alpha`"
     },
     "stable": {
       "version": "1.0.0",
