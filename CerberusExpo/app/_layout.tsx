@@ -1,5 +1,5 @@
 import React from 'react';
-import { Appearance, Platform } from 'react-native';
+import { Appearance, Platform, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -25,7 +25,21 @@ const clearHeader = ios
 // SwiftUI forms draw their own background.
 const form = { contentStyle: { backgroundColor: '#000000' }, headerStyle: { backgroundColor: ios ? 'transparent' : '#000000' } };
 
+// Android has no device idiom; 600dp on the short side is its line for a tablet.
+const TABLET = 600;
+
+// Phones stay portrait; tablets follow the way they are held.
+function useScreenOrientation() {
+  const { width, height } = useWindowDimensions();
+  if (Platform.OS === 'web') return undefined;
+  if (Platform.OS === 'ios') return Platform.isPad ? 'all' : 'portrait_up';
+  // 'default' leaves an Android tablet's rotation lock in charge.
+  return Math.min(width, height) >= TABLET ? 'default' : 'portrait_up';
+}
+
 export default function RootLayout() {
+  const orientation = useScreenOrientation();
+
   return (
     <SafeAreaProvider>
       <PCRemoteProvider>
@@ -40,8 +54,8 @@ export default function RootLayout() {
             headerTitleAlign: 'center',
             headerTitleStyle: { fontWeight: '600', fontSize: 17 },
             headerShadowVisible: false,
-            // Every screen is portrait except the full screen keyboard.
-            orientation: Platform.OS === 'web' ? undefined : 'portrait_up',
+            // The full screen keyboard overrides this with landscape.
+            orientation,
             contentStyle: { backgroundColor: Colors.bg },
           }}
         >
