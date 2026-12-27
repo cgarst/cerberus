@@ -114,7 +114,7 @@ namespace RoomAgent
                             actions.VerifyOutputDevices(profile, true, out _),
                             HostPlatform.BootId(), HostPlatform.BootedByRestart);
                         server.Start();
-                        Task startup = ApplyStartupProfile(controller, logger, stop.WaitHandle);
+                        Task startup = ApplyStartupProfile(config, controller, logger, stop.WaitHandle);
                         Task controllers = WatchControllers(config, controller, desktopGame, logger, stop.WaitHandle);
                         Task gameMode = WatchGameMode(config, controller, logger, startup, stop.WaitHandle);
                         stop.Wait();
@@ -127,7 +127,7 @@ namespace RoomAgent
             return 0;
         }
 
-        private static Task ApplyStartupProfile(RoomController controller, ILogger logger, WaitHandle stop)
+        private static Task ApplyStartupProfile(AgentConfig config, RoomController controller, ILogger logger, WaitHandle stop)
         {
             return Task.Run(async () =>
             {
@@ -141,6 +141,9 @@ namespace RoomAgent
                     // Plasma restores its own display layout as it starts; change it after that.
                     if (stop.WaitOne(5000)) return;
                     await controller.ReconcileStartupStateAsync().ConfigureAwait(false);
+                    // A desktop that is already as the profile wants it is not switched to it.
+                    EnvironmentConfig active = controller.ActiveProfile;
+                    if (!GameModeIntegration.Wants(active)) GameModeIntegration.PreferScreen(active, config);
                 }
                 catch (Exception ex)
                 {

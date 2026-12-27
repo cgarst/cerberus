@@ -324,7 +324,7 @@ namespace RoomAgent
         {
             if (!Wants(activeProfile))
             {
-                File.Delete(SettingsPath);
+                PreferScreen(activeProfile, context.Config);
                 return;
             }
             // EnterSession has already started Game Mode for a switch; this covers the other
@@ -335,7 +335,28 @@ namespace RoomAgent
 
         public void OnProfileSwitchFailed(EnvironmentConfig targetProfile, EnvironmentConfig fallbackProfile, IntegrationContext context)
         {
-            if (!Wants(fallbackProfile)) File.Delete(SettingsPath);
+            if (!Wants(fallbackProfile)) PreferScreen(fallbackProfile, context.Config);
+        }
+
+        // For Game Mode entered without Cerberus, as with the desktop's shortcut: gamescope would
+        // take whichever screen it finds first, so this names the screen of the profile in use.
+        public static void PreferScreen(EnvironmentConfig profile, AgentConfig config)
+        {
+            string connector = null;
+            // Left alone where no profile uses Game Mode.
+            if (!string.IsNullOrWhiteSpace(profile.Monitor) && config.Profiles.Exists(Wants))
+            {
+                connector = LinuxDisplays.FindConnector(profile.Monitor);
+            }
+            if (connector == null)
+            {
+                File.Delete(SettingsPath);
+                return;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
+            // The size is left empty for the reason given in Settings.
+            File.WriteAllText(SettingsPath, "# Written by Cerberus: the screen Game Mode starts on.\n" +
+                "OUTPUT_CONNECTOR=" + connector + ",*,eDP-1\nSCREEN_WIDTH=\nSCREEN_HEIGHT=\n");
         }
 
         private static void ReturnToDesktop(ILogger logger)
