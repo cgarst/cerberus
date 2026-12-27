@@ -20,6 +20,8 @@ export interface ConfigBackup {
   broadcastSeconds?: number;
   /** Absent in backups made before the setting. */
   launchScreen?: LaunchScreen;
+  /** Absent in backups made before the setting. */
+  showPower?: boolean;
 }
 
 /**
@@ -34,6 +36,7 @@ export function serializeBackup(settings: LoadedSettings): string {
       keepDisplayOn: settings.keepDisplayOn,
       broadcastSeconds: settings.broadcastSeconds,
       launchScreen: settings.launchScreen,
+      showPower: settings.showPower,
       activeServer: Math.max(
         0,
         settings.servers.findIndex((s) => s.id === settings.activeServerId)
@@ -47,6 +50,7 @@ export function serializeBackup(settings: LoadedSettings): string {
         wakeTimeoutSeconds: s.wakeTimeoutSeconds,
         knownProfiles: s.knownProfiles,
         pcName: s.pcName,
+        wakeProfileId: s.wakeProfileId,
       })),
     },
     null,
@@ -88,6 +92,7 @@ export function parseBackup(json: string): ConfigBackup {
     servers,
     activeServerId: (servers[data.activeServer] ?? servers[0]).id,
     keepDisplayOn: data.keepDisplayOn === true,
+    showPower: typeof data.showPower === 'boolean' ? data.showPower : undefined,
     broadcastSeconds: isBroadcastSeconds(data.broadcastSeconds)
       ? data.broadcastSeconds
       : undefined,

@@ -8,6 +8,7 @@ const KEEP_DISPLAY_ON_KEY = 'keep_display_on';
 const BROADCAST_SECONDS_KEY = 'broadcast_seconds';
 const DEFAULT_BROADCAST_SECONDS = 10;
 const LAUNCH_SCREEN_KEY = 'launch_screen';
+const SHOW_POWER_KEY = 'show_power';
 
 /** Single-server keys written by earlier versions, migrated on first load. */
 const LEGACY_KEYS = {
@@ -30,6 +31,8 @@ export interface ServerProfile extends PCConnectionConfig {
   knownProfiles: ProfileSummary[];
   /** The Windows computer name the PC last reported. */
   pcName: string;
+  /** The profile picked to wake into. Empty until one is picked. */
+  wakeProfileId: string;
 }
 
 export interface ServerStore {
@@ -43,6 +46,8 @@ export interface PersistedSettings extends PCConnectionConfig {
   /** How long a broadcast stays on screen. */
   broadcastSeconds: number;
   launchScreen: LaunchScreen;
+  /** Restart and Shut Down on the home screen. */
+  showPower: boolean;
 }
 
 export interface LoadedSettings extends ServerStore {
@@ -51,6 +56,8 @@ export interface LoadedSettings extends ServerStore {
   /** How long a broadcast stays on screen. */
   broadcastSeconds: number;
   launchScreen: LaunchScreen;
+  /** Restart and Shut Down on the home screen. */
+  showPower: boolean;
 }
 
 export function getServerLabel(server: ServerProfile): string {
@@ -84,6 +91,7 @@ export function createServer(id?: string): ServerProfile {
     wakeTimeoutSeconds: 90,
     knownProfiles: [],
     pcName: '',
+    wakeProfileId: '',
   };
 }
 
@@ -172,6 +180,7 @@ export function getDefaultSettings(): LoadedSettings {
     keepDisplayOn: false,
     broadcastSeconds: DEFAULT_BROADCAST_SECONDS,
     launchScreen: 'last-pc',
+    showPower: true,
   };
 }
 
@@ -204,6 +213,7 @@ export function parseServer(raw: unknown, fallback: ServerProfile): ServerProfil
         )
       : fallback.knownProfiles,
     pcName: text(value.pcName, fallback.pcName),
+    wakeProfileId: text(value.wakeProfileId, fallback.wakeProfileId),
   };
 }
 
@@ -256,12 +266,14 @@ export async function loadSettings(): Promise<LoadedSettings> {
       savedKeepDisplayOn,
       savedBroadcastSeconds,
       savedLaunchScreen,
+      savedShowPower,
     ] = await Promise.all([
       AsyncStorage.getItem(SERVERS_KEY),
       AsyncStorage.getItem(DEMO_MODE_KEY),
       AsyncStorage.getItem(KEEP_DISPLAY_ON_KEY),
       AsyncStorage.getItem(BROADCAST_SECONDS_KEY),
       AsyncStorage.getItem(LAUNCH_SCREEN_KEY),
+      AsyncStorage.getItem(SHOW_POWER_KEY),
     ]);
     const store =
       (savedServers ? parseServerStore(savedServers) : null) ??
@@ -273,6 +285,7 @@ export async function loadSettings(): Promise<LoadedSettings> {
       keepDisplayOn: savedKeepDisplayOn === 'true',
       broadcastSeconds: parseBroadcastSeconds(savedBroadcastSeconds),
       launchScreen: parseLaunchScreen(savedLaunchScreen),
+      showPower: savedShowPower !== 'false',
     };
   } catch {
     return getDefaultSettings();
@@ -323,4 +336,24 @@ export async function saveDemoMode(value: boolean): Promise<void> {
   } catch {
     // Ignore storage write errors
   }
+}
+
+export async function saveShowPower(value: boolean): Promise<void> {
+  try {
+    await AsyncStorage.setItem(SHOW_POWER_KEY, String(value));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+/** What waking switches to: the picked profile, or the first non-default one. */
+export function pickedWakeProfile(
+  server: ServerProfile,
+  profiles: ProfileSummary[]
+): ProfileSummary | undefined {
+  const picked = server.wakeProfileId.toLowerCase();
+  return (
+    profiles.find((p) => p.id.toLowerCase() === picked) ??
+    profiles.find((p) => !p.isDefault)
+  );
 }

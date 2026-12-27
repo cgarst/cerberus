@@ -1,17 +1,6 @@
 import React, { useState } from 'react';
-import {
-  Alert,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Redirect, Stack, useNavigation, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
+import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Redirect, useNavigation, useRouter } from 'expo-router';
 import { getServerLabel, ServerProfile } from '../src/state/storage';
 import {
   canRun,
@@ -21,30 +10,33 @@ import {
 } from '../src/state/useGroupPCs';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { Colors, Radii } from '../src/theme';
+import { HeaderButtons } from '../src/ui/headerButtons';
+import { Btn, Card, Field, Header, Icon, Row, Screen, T, Tile } from '../src/ui/kit';
 import { triggerHaptic } from '../src/utils/haptics';
 
 interface ActionSpec {
   id: GroupAction;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  /** An SF Symbol name. */
+  icon: string;
   color: string;
   /** Asked before running; omitted for harmless actions. */
   confirm?: { title: string; body: string };
 }
 
 const POWER_ACTIONS: ActionSpec[] = [
-  { id: 'wake', label: 'WAKE', icon: 'power', color: Colors.steamGreenBright },
+  { id: 'wake', label: 'Wake', icon: 'power', color: Colors.steamGreenBright },
   {
     id: 'lock',
-    label: 'LOCK',
-    icon: 'lock-closed',
+    label: 'Lock',
+    icon: 'lock.fill',
     color: Colors.text,
     confirm: { title: 'Lock', body: 'Unlocking has to be done at the PC.' },
   },
   {
     id: 'sleep',
-    label: 'SLEEP',
-    icon: 'moon',
+    label: 'Sleep',
+    icon: 'moon.fill',
     color: Colors.orange,
     confirm: {
       title: 'Sleep',
@@ -53,7 +45,7 @@ const POWER_ACTIONS: ActionSpec[] = [
   },
   {
     id: 'shutdown',
-    label: 'SHUT DOWN',
+    label: 'Shut Down',
     icon: 'power',
     color: Colors.red,
     confirm: {
@@ -64,11 +56,11 @@ const POWER_ACTIONS: ActionSpec[] = [
 ];
 
 const UPDATE_ACTIONS: ActionSpec[] = [
-  { id: 'checkUpdates', label: 'CHECK', icon: 'search', color: Colors.text },
+  { id: 'checkUpdates', label: 'Check', icon: 'magnifyingglass', color: Colors.text },
   {
     id: 'installUpdates',
-    label: 'INSTALL',
-    icon: 'download-outline',
+    label: 'Install',
+    icon: 'arrow.down.circle',
     color: Colors.steamBlue,
     confirm: {
       title: 'Install updates on',
@@ -77,8 +69,8 @@ const UPDATE_ACTIONS: ActionSpec[] = [
   },
   {
     id: 'restart',
-    label: 'RESTART',
-    icon: 'refresh',
+    label: 'Restart',
+    icon: 'arrow.clockwise',
     color: Colors.orange,
     confirm: {
       title: 'Restart',
@@ -137,7 +129,6 @@ export default function GroupRoute() {
 }
 
 function GroupScreen() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const navigation = useNavigation();
   // False when the app opened here, and home isn't underneath.
@@ -196,264 +187,130 @@ function GroupScreen() {
   };
 
   const buttons = (actions: ActionSpec[]) => (
-    <View style={styles.actions}>
+    <Row>
       {actions.map((action) => {
-        const eligible = selected.filter((s) =>
-          canRun(action.id, s, getStatus(s.id))
-        );
-        const disabled = eligible.length === 0;
+        const eligible = selected.filter((s) => canRun(action.id, s, getStatus(s.id)));
         return (
-          <SteamPressable
+          <Tile
             key={action.id}
+            title={eligible.length ? `${action.label} (${eligible.length})` : action.label}
+            icon={action.icon}
+            color={action.color}
+            textColor={action.color}
+            tint={action.color}
+            disabled={!eligible.length}
             onPress={() => request(action, eligible)}
-            disabled={disabled}
-            accessibilityRole="button"
-            style={[styles.button, disabled && styles.disabled]}
-          >
-            <Ionicons name={action.icon} size={14} color={action.color} />
-            <Text style={[styles.buttonText, { color: action.color }]}>
-              {disabled ? action.label : `${action.label} (${eligible.length})`}
-            </Text>
-          </SteamPressable>
+          />
         );
       })}
-    </View>
+    </Row>
   );
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-      contentContainerStyle={[
-        styles.content,
-        {
-          paddingBottom: 14 + insets.bottom,
-          paddingLeft: 14 + insets.left,
-          paddingRight: 14 + insets.right,
-        },
-      ]}
-    >
+    <>
       {/* As the first screen, this needs its own way into Settings. */}
-      {Platform.OS === 'ios' && !hasHomeBelow ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            icon="gearshape"
-            accessibilityLabel="Settings"
-            onPress={openSettings}
-          />
-        </Stack.Toolbar>
-      ) : null}
-      {Platform.OS === 'android' && !hasHomeBelow ? (
-        <Stack.Screen
-          options={{
-            headerRight: () => (
-              <SteamPressable
-                onPress={openSettings}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Add or edit PCs"
-              >
-                <Ionicons name="settings-outline" size={22} color={Colors.textBright} />
-              </SteamPressable>
-            ),
-          }}
-        />
-      ) : null}
-      <SteamSurface featured>
-        <View style={styles.card}>
-          <View style={styles.header}>
-            <Text style={styles.title}>
+      <HeaderButtons items={[{ label: 'Settings', icon: 'gearshape', onPress: openSettings }]} />
+      <Screen gap={12}>
+        <Card>
+          <Row style={styles.between}>
+            <T s="headline">
               {selected.length} of {servers.length} selected
-            </Text>
-            <SteamPressable
-              onPress={() => {
-                triggerHaptic('light');
-                setExcluded(allSelected ? servers.map((s) => s.id) : []);
-              }}
-              hitSlop={10}
-              accessibilityRole="button"
-            >
-              <Text style={styles.link}>
-                {allSelected ? 'Select none' : 'Select all'}
-              </Text>
-            </SteamPressable>
-          </View>
+            </T>
+            <Btn variant="plain" onPress={() => setExcluded(allSelected ? servers.map((s) => s.id) : [])}>
+              <T color={Colors.steamBlue}>{allSelected ? 'Select none' : 'Select all'}</T>
+            </Btn>
+          </Row>
           {buttons(POWER_ACTIONS)}
-          <Text style={styles.sectionHeader}>WINDOWS UPDATE</Text>
+          <Header text="WINDOWS UPDATE" />
           {buttons(UPDATE_ACTIONS)}
-          <Text style={styles.sectionHeader}>BROADCAST</Text>
-          <TextInput
+          <Header text="BROADCAST" />
+          <Field
             value={message}
             onChangeText={setMessage}
             onSubmitEditing={sendBroadcast}
             placeholder="Message to show full screen"
-            placeholderTextColor={Colors.textMuted}
             maxLength={200}
             returnKeyType="send"
-            keyboardAppearance="dark"
             accessibilityLabel="Broadcast message"
-            style={styles.input}
           />
-          <View style={styles.actions}>
-            <SteamPressable
-              onPress={sendBroadcast}
-              disabled={!canBroadcast}
-              accessibilityRole="button"
-              style={[styles.button, !canBroadcast && styles.disabled]}
-            >
-              <Ionicons name="megaphone" size={14} color={Colors.steamBlue} />
-              <Text style={[styles.buttonText, { color: Colors.steamBlue }]}>
-                {canBroadcast ? `SEND (${receivers.length})` : 'SEND'}
-              </Text>
-            </SteamPressable>
-          </View>
-          <Text style={styles.detail}>
+          <Btn feel="medium" tint={Colors.steamBlue} disabled={!canBroadcast} onPress={sendBroadcast}>
+            <Icon name="megaphone.fill" color={Colors.steamBlue} size={15} />
+            <T s="caption" bold color={Colors.steamBlue}>
+              {canBroadcast ? `Send (${receivers.length})` : 'Send'}
+            </T>
+          </Btn>
+          <T s="caption" color={Colors.textSecondary}>
             Shows for {broadcastSeconds} seconds. Change this in Settings.
-          </Text>
-        </View>
-      </SteamSurface>
+          </T>
+        </Card>
 
-      <SteamSurface>
-        {servers.map((server, index) => {
+        {servers.map((server) => {
           const pc = getStatus(server.id);
           const checked = !excluded.includes(server.id);
           const state = describe(server, pc);
           const update = describeUpdate(pc);
           return (
-            <View
-              key={server.id}
-              style={[styles.row, index > 0 && styles.divider]}
-            >
-              <SteamPressable
-                onPress={() => {
-                  triggerHaptic('light');
-                  setExcluded((prev) =>
-                    checked
-                      ? [...prev, server.id]
-                      : prev.filter((id) => id !== server.id)
-                  );
-                }}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                style={styles.identity}
-              >
-                <Ionicons
-                  name={checked ? 'checkbox' : 'square-outline'}
-                  size={20}
-                  color={checked ? Colors.steamBlue : Colors.textSecondary}
-                />
-                <View style={styles.flexOne}>
-                  <Text style={styles.title} numberOfLines={1}>
-                    {getServerLabel(server)}
-                  </Text>
-                  <Text
-                    style={[styles.detail, { color: state.color }]}
-                    numberOfLines={1}
-                  >
-                    {state.text}
-                  </Text>
-                  {update ? <Text style={styles.detail}>{update}</Text> : null}
-                  {pc.connection === 'online' &&
-                  pc.health &&
-                  !pc.health.signedOut &&
-                  !pc.health.broadcastSupported ? (
-                    <Text style={styles.detail}>
-                      Update Cerberus on this PC to receive broadcasts.
-                    </Text>
-                  ) : null}
-                  {pc.notice ? (
-                    <Text style={styles.detail}>{pc.notice}</Text>
-                  ) : null}
-                  {pc.error ? (
-                    <Text style={styles.error}>{pc.error}</Text>
-                  ) : null}
-                </View>
-              </SteamPressable>
-              <SteamPressable
-                onPress={() => {
-                  triggerHaptic('light');
-                  selectServer(server.id);
-                  if (hasHomeBelow) router.dismissTo('/');
-                  else router.push('/');
-                }}
-                hitSlop={10}
-                accessibilityRole="button"
-              >
-                <Text style={styles.link}>Open</Text>
-              </SteamPressable>
-            </View>
+            <Card key={server.id}>
+              <Row gap={10}>
+                <Btn
+                  variant="plain"
+                  label={`Select ${getServerLabel(server)}`}
+                  style={styles.flex}
+                  onPress={() =>
+                    setExcluded((prev) =>
+                      checked ? [...prev, server.id] : prev.filter((id) => id !== server.id)
+                    )
+                  }
+                >
+                  <Row gap={10}>
+                    <Icon
+                      name={checked ? 'checkmark.square.fill' : 'square'}
+                      size={20}
+                      color={checked ? Colors.steamBlue : Colors.textSecondary}
+                    />
+                    <View style={styles.identity}>
+                      <T s="headline" numberOfLines={1}>
+                        {getServerLabel(server)}
+                      </T>
+                      <Detail text={state.text} color={state.color} />
+                      {update ? <Detail text={update} /> : null}
+                      {pc.health && !pc.health.signedOut && !pc.health.broadcastSupported ? (
+                        <Detail text="Update Cerberus on this PC to receive broadcasts." />
+                      ) : null}
+                      {pc.notice ? <Detail text={pc.notice} /> : null}
+                      {pc.error ? <Detail text={pc.error} color={Colors.red} /> : null}
+                    </View>
+                  </Row>
+                </Btn>
+                <Btn
+                  variant="plain"
+                  onPress={() => {
+                    selectServer(server.id);
+                    if (hasHomeBelow) router.dismissTo('/');
+                    else router.push('/');
+                  }}
+                >
+                  <T color={Colors.steamBlue}>Open</T>
+                </Btn>
+              </Row>
+            </Card>
           );
         })}
-      </SteamSurface>
-    </ScrollView>
+      </Screen>
+    </>
+  );
+}
+
+function Detail({ text, color = Colors.textSecondary }: { text: string; color?: string }) {
+  return (
+    <T s="caption" color={color}>
+      {text}
+    </T>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: 10,
-    paddingTop: 14,
-    width: '100%',
-    maxWidth: 720,
-    alignSelf: 'center',
-  },
-  card: { padding: 14, gap: 10 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-  },
-  divider: { borderTopWidth: 1, borderTopColor: Colors.border },
-  identity: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  flexOne: { flex: 1 },
-  title: { fontSize: 15, fontWeight: '700', color: Colors.textBright },
-  detail: { fontSize: 12, color: Colors.textSecondary },
-  error: { fontSize: 12, color: Colors.red },
-  link: { fontSize: 13, fontWeight: '600', color: Colors.steamBlue },
-  sectionHeader: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0.9,
-  },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  input: {
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.bgDeep,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    color: Colors.text,
-    fontSize: 14,
-  },
-  button: {
-    flexGrow: 1,
-    flexBasis: 'auto',
-    paddingHorizontal: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingVertical: 10,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-  },
-  buttonText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6 },
-  disabled: { opacity: 0.4 },
+  between: { justifyContent: 'space-between' },
+  flex: { flex: 1 },
+  identity: { flex: 1, gap: 2, borderRadius: Radii.xs },
 });

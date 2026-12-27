@@ -1,162 +1,87 @@
-import React, { useMemo, useState } from 'react';
-import {
-  LayoutChangeEvent,
-  StyleProp,
-  StyleSheet,
-  Text,
-  View,
-  ViewStyle,
-} from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
-import { Colors, Radii } from '../theme';
+import { Colors } from '../theme';
+import { T } from '../ui/kit';
 
-interface SparklineChartProps {
-  values: (number | null)[];
-  maxValue: number;
-  strokeColor: string;
-  referenceValue?: number | null;
-  scaleLabel?: string | null;
-  style?: StyleProp<ViewStyle>;
-}
+const HEIGHT = 62;
 
+/** A filled line chart. A missing sample breaks the line. */
 export function SparklineChart({
   values,
-  maxValue,
-  strokeColor,
-  referenceValue,
-  scaleLabel,
-  style,
-}: SparklineChartProps) {
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const padY = 5;
+  ceiling,
+  color,
+  reference,
+  scale,
+}: {
+  values: (number | null)[];
+  ceiling: number;
+  color: string;
+  /** Drawn dashed across the chart. */
+  reference?: number;
+  scale?: string | null;
+}) {
+  const [width, setWidth] = useState(0);
+  const y = (v: number) => 5 + (HEIGHT - 10) * (1 - Math.max(0, Math.min(ceiling, v)) / ceiling);
+  const x = (i: number) => (values.length === 1 ? width : (i / (values.length - 1)) * width);
 
-  const onLayout = (e: LayoutChangeEvent) => {
-    const { width: w, height: h } = e.nativeEvent.layout;
-    if (w > 0 && h > 0 && (w !== size.width || h !== size.height)) {
-      setSize({ width: w, height: h });
-    }
-  };
-
-  const { linePath, areaPath, refY } = useMemo(() => {
-    const { width, height } = size;
-    if (width <= 0 || height <= 0 || values.length === 0 || maxValue <= 0) {
-      return { linePath: '', areaPath: '', refY: null as number | null };
-    }
-
-    const n = values.length;
-    const plotH = Math.max(1, height - padY * 2);
-
-    const lineCmds: string[] = [];
-    const areaCmds: string[] = [];
-    let segment: { x: number; y: number }[] = [];
-    let inSegment = false;
-
-    const flushArea = () => {
-      if (segment.length >= 2 && n > 1) {
-        const first = segment[0];
-        const last = segment[segment.length - 1];
-        areaCmds.push(`M ${first.x.toFixed(2)} ${first.y.toFixed(2)}`);
-        for (let j = 1; j < segment.length; j++) {
-          areaCmds.push(`L ${segment[j].x.toFixed(2)} ${segment[j].y.toFixed(2)}`);
-        }
-        areaCmds.push(`L ${last.x.toFixed(2)} ${height}`);
-        areaCmds.push(`L ${first.x.toFixed(2)} ${height} Z`);
-      }
-      segment = [];
-    };
-
-    for (let i = 0; i < n; i++) {
-      const v = values[i];
-      if (v === null || v === undefined || !Number.isFinite(v)) {
-        inSegment = false;
-        flushArea();
-        continue;
-      }
-      const x = n === 1 ? width : (i / (n - 1)) * width;
-      const clamped = Math.max(0, Math.min(maxValue, v));
-      const y = padY + plotH * (1 - clamped / maxValue);
-
-      if (!inSegment) {
-        lineCmds.push(`M ${x.toFixed(2)} ${y.toFixed(2)}`);
-        inSegment = true;
-      } else {
-        lineCmds.push(`L ${x.toFixed(2)} ${y.toFixed(2)}`);
-      }
-      segment.push({ x, y });
-    }
-    flushArea();
-
-    let computedRefY: number | null = null;
-    if (
-      referenceValue !== null &&
-      referenceValue !== undefined &&
-      referenceValue < maxValue
-    ) {
-      computedRefY = padY + plotH * (1 - referenceValue / maxValue);
-    }
-
-    return {
-      linePath: lineCmds.join(' '),
-      areaPath: areaCmds.join(' '),
-      refY: computedRefY,
-    };
-  }, [size, values, maxValue, referenceValue]);
+  // Each unbroken run of samples is its own line and area.
+  const runs: { x: number; y: number }[][] = [[]];
+  values.forEach((v, i) => {
+    if (v == null || !Number.isFinite(v)) runs.push([]);
+    else runs[runs.length - 1].push({ x: x(i), y: y(v) });
+  });
 
   return (
-    <View style={[styles.container, style]} onLayout={onLayout}>
-      {size.width > 0 && size.height > 0 && (
-        <Svg
-          width={size.width}
-          height={size.height}
-          style={StyleSheet.absoluteFill}
-        >
-          {refY !== null && (
+    <View style={styles.well} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 ? (
+        <Svg width={width} height={HEIGHT}>
+          {reference != null && reference < ceiling ? (
             <Line
               x1={0}
-              y1={refY}
-              x2={size.width}
-              y2={refY}
+              x2={width}
+              y1={y(reference)}
+              y2={y(reference)}
               stroke="rgba(255, 255, 255, 0.2)"
               strokeWidth={1}
-              strokeDasharray="3,3"
+              strokeDasharray="3 3"
             />
-          )}
-          {areaPath.length > 0 && (
-            <Path d={areaPath} fill={strokeColor} fillOpacity={0.2} />
-          )}
-          {linePath.length > 0 && (
-            <Path
-              d={linePath}
-              stroke={strokeColor}
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-          )}
+          ) : null}
+          {runs.map((run, i) => {
+            if (!run.length) return null;
+            const line = run.map((p, n) => `${n ? 'L' : 'M'}${p.x} ${p.y}`).join(' ');
+            return (
+              <React.Fragment key={i}>
+                {run.length > 1 ? (
+                  <Path
+                    d={`${line} L${run[run.length - 1].x} ${HEIGHT} L${run[0].x} ${HEIGHT} Z`}
+                    fill={color}
+                    fillOpacity={0.2}
+                  />
+                ) : null}
+                <Path
+                  d={line}
+                  stroke={color}
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+              </React.Fragment>
+            );
+          })}
         </Svg>
-      )}
-      {scaleLabel ? <Text style={styles.scaleLabel}>{scaleLabel}</Text> : null}
+      ) : null}
+      {scale ? (
+        <T s="caption2" color={Colors.textSecondary} style={styles.scale}>
+          {scale}
+        </T>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    minHeight: 62,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.bgDeep,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  scaleLabel: {
-    position: 'absolute',
-    top: 3,
-    right: 6,
-    fontSize: 10,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
+  well: { height: HEIGHT, borderRadius: 4, overflow: 'hidden', backgroundColor: Colors.bgDeep },
+  scale: { position: 'absolute', top: 3, right: 6 },
 });

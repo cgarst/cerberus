@@ -1,19 +1,29 @@
 import React from 'react';
-import { Appearance, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Appearance, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PCRemoteProvider } from '../src/state/usePCRemote';
-import { AuthPromptModal } from '../src/components/AuthPromptModal';
 import { Colors } from '../src/theme';
 import { ensureLocalNetworkAccess } from '../modules/local-network';
 
-if (Platform.OS === 'ios') {
+const ios = Platform.OS === 'ios';
+
+if (ios) {
   Appearance.setColorScheme('dark');
 }
 
 // Ask at launch, before the user has entered a PC to reach.
 void ensureLocalNetworkAccess();
+
+// On iOS the bar is the system's: clear, with its own Liquid Glass buttons over
+// whatever scrolls beneath. Elsewhere it is the color of the screen.
+const clearHeader = ios
+  ? ({ headerTransparent: true, headerStyle: { backgroundColor: 'transparent' } } as const)
+  : null;
+
+// SwiftUI forms draw their own background.
+const form = { contentStyle: { backgroundColor: '#000000' }, headerStyle: { backgroundColor: ios ? 'transparent' : '#000000' } };
 
 export default function RootLayout() {
   return (
@@ -22,60 +32,36 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <Stack
           screenOptions={{
-            headerStyle: {
-              backgroundColor:
-                Platform.OS === 'ios' ? 'rgba(23, 26, 33, 0.85)' : Colors.chrome,
-            },
-            headerBlurEffect:
-              Platform.OS === 'ios' ? 'systemChromeMaterialDark' : undefined,
-            headerUserInterfaceStyle:
-              Platform.OS === 'ios' ? 'dark' : undefined,
-            headerBackButtonDisplayMode:
-              Platform.OS === 'ios' ? 'minimal' : undefined,
+            headerStyle: { backgroundColor: Colors.bg },
+            ...clearHeader,
+            headerUserInterfaceStyle: ios ? 'dark' : undefined,
+            headerBackButtonDisplayMode: 'minimal',
             headerTintColor: Colors.textBright,
-            headerTitleStyle: {
-              fontWeight: '700',
-              fontSize: 16,
-            },
+            headerTitleAlign: 'center',
+            headerTitleStyle: { fontWeight: '600', fontSize: 17 },
             headerShadowVisible: false,
             // Every screen is portrait except the full screen keyboard.
             orientation: Platform.OS === 'web' ? undefined : 'portrait_up',
             contentStyle: { backgroundColor: Colors.bg },
           }}
         >
-          <Stack.Screen
-            name="index"
-            options={{
-              title: Platform.OS === 'ios' ? '' : 'Cerberus',
-              ...(Platform.OS !== 'ios'
-                ? {
-                    headerTitle: () => (
-                      <View style={styles.headerTitleRow}>
-                        <Image
-                          source={require('../assets/icon.png')}
-                          style={styles.headerIcon}
-                          resizeMode="contain"
-                        />
-                        <Text style={styles.headerTitleText}>Cerberus</Text>
-                      </View>
-                    ),
-                  }
-                : null),
-            }}
-          />
-          <Stack.Screen name="games" options={{ title: 'Game Library' }} />
-          <Stack.Screen
-            name="shortcuts"
-            options={{ title: 'Desktop Shortcuts' }}
-          />
-          <Stack.Screen name="windows" options={{ title: 'Open Windows' }} />
+          <Stack.Screen name="index" options={{ title: 'Cerberus', headerTitle: () => null }} />
+          <Stack.Screen name="games" options={{ title: 'Game Launcher' }} />
+          <Stack.Screen name="shortcuts" options={{ title: 'Shortcuts' }} />
+          <Stack.Screen name="windows" options={{ title: 'Windows' }} />
           <Stack.Screen name="updates" options={{ title: 'Windows Update' }} />
           <Stack.Screen name="group" options={{ title: 'Manage PCs' }} />
           <Stack.Screen name="tv" options={{ title: 'TV Remote' }} />
           <Stack.Screen name="setup" options={{ title: 'PC Setup' }} />
           <Stack.Screen
             name="remote"
-            options={{ title: 'Remote Input', gestureEnabled: false }}
+            // Not a scrolling screen, so its content stays below the bar.
+            options={{
+              title: 'Remote Input',
+              gestureEnabled: false,
+              headerTransparent: false,
+              headerStyle: { backgroundColor: Colors.bg },
+            }}
           />
           <Stack.Screen
             name="keyboard"
@@ -86,41 +72,10 @@ export default function RootLayout() {
               gestureEnabled: false,
             }}
           />
-          <Stack.Screen
-            name="settings"
-            options={{
-              title: 'Settings',
-              presentation: 'modal',
-              ...(Platform.OS === 'ios'
-                ? {
-                    headerStyle: { backgroundColor: '#1c1c1e' },
-                    headerBlurEffect: undefined,
-                    contentStyle: { backgroundColor: '#1c1c1e' },
-                  }
-                : null),
-            }}
-          />
+          <Stack.Screen name="settings" options={{ title: 'Settings', ...form }} />
+          <Stack.Screen name="pc" options={{ title: 'PC', ...form }} />
         </Stack>
-        <AuthPromptModal />
       </PCRemoteProvider>
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 5,
-  },
-  headerTitleText: {
-    color: Colors.textBright,
-    fontWeight: '700',
-    fontSize: 16,
-  },
-});

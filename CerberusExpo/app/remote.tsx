@@ -1,24 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   GestureResponderEvent,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { ConnectionStatus } from '../src/components/ConnectionStatus';
-import { SteamPressable, SteamSurface } from '../src/components/SteamSurface';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { usePhysicalKeyboard } from '../src/state/usePhysicalKeyboard';
 import { useRemoteInput } from '../src/state/useRemoteInput';
-import { Colors, Radii } from '../src/theme';
+import { Colors } from '../src/theme';
+import { Btn, Field, Icon, Row, Surface, T, Tile } from '../src/ui/kit';
+import { Segmented } from '../src/ui/Segmented';
 import { triggerHaptic } from '../src/utils/haptics';
 import type { KeyboardCapture } from '../src/utils/physicalKeyboard';
 
@@ -70,9 +68,7 @@ export default function RemoteInputScreen() {
   const insets = useSafeAreaInsets();
   const [sensitivity, setSensitivity] = useState<SensitivityLevel>('med');
   const [dragLock, setDragLock] = useState(false);
-  const [touchActive, setTouchActive] = useState(false);
   const [textDraft, setTextDraft] = useState('');
-  const [typing, setTyping] = useState(false);
   const textInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const sensitivityRef = useRef<SensitivityLevel>(sensitivity);
@@ -174,7 +170,6 @@ export default function RemoteInputScreen() {
       lastY: c.y,
       lastTouchCount: c.count,
     };
-    setTouchActive(true);
   };
 
   const handleTrackpadMove = (evt: GestureResponderEvent) => {
@@ -210,8 +205,6 @@ export default function RemoteInputScreen() {
   };
 
   const handleTrackpadRelease = () => {
-    setTouchActive(false);
-
     const meta = gestureMetaRef.current;
     const elapsed = Date.now() - meta.startTime;
     if (elapsed < 280 && meta.totalMoveDist < 10) {
@@ -231,18 +224,7 @@ export default function RemoteInputScreen() {
     }
   };
 
-  const handleTrackpadTerminate = () => {
-    setTouchActive(false);
-  };
-
-  const selectSensitivity = (level: SensitivityLevel) => {
-    if (level === sensitivity) return;
-    triggerHaptic('light');
-    setSensitivity(level);
-  };
-
   const handleToggleDragLock = () => {
-    triggerHaptic('light');
     const next = !dragLock;
     setDragLock(next);
     if (!vm.isDemoMode) {
@@ -285,7 +267,7 @@ export default function RemoteInputScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.keyboardAvoid}
+      style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
     >
@@ -293,364 +275,116 @@ export default function RemoteInputScreen() {
         style={[
           styles.root,
           {
-            paddingBottom: 16 + insets.bottom,
+            paddingBottom: 14 + insets.bottom,
             paddingLeft: 14 + insets.left,
             paddingRight: 14 + insets.right,
           },
         ]}
       >
-      <Stack.Screen options={{ title: 'Remote Input', gestureEnabled: false }} />
+        <Stack.Screen options={{ title: 'Remote Input', gestureEnabled: false }} />
 
-      {/* Status bar */}
-      <View style={styles.statusRow}>
-        <ConnectionStatus state={connState} />
-        <View style={styles.speedSelect} accessibilityRole="radiogroup">
-          {SENSITIVITY_ORDER.map((level) => {
-            const selected = level === sensitivity;
-            return (
-              <SteamPressable
-                key={level}
-                onPress={() => selectSensitivity(level)}
-                style={[styles.speedOption, selected && styles.speedOptionActive]}
-                hitSlop={{ top: 8, bottom: 8 }}
-                accessibilityRole="radio"
-                accessibilityLabel={`Trackpad speed: ${SENSITIVITY_LABELS[level]}`}
-                accessibilityState={{ checked: selected }}
-              >
-                <Text style={[styles.speedText, selected && styles.speedTextActive]}>
-                  {SENSITIVITY_LABELS[level]}
-                </Text>
-              </SteamPressable>
-            );
-          })}
-        </View>
-      </View>
+        <Row style={styles.between}>
+          <ConnectionStatus state={connState} />
+          <View style={styles.speed}>
+            <Segmented
+              label="Trackpad speed"
+              options={SENSITIVITY_ORDER.map((id) => ({ id, label: SENSITIVITY_LABELS[id] }))}
+              value={sensitivity}
+              onChange={(id) => setSensitivity(id as SensitivityLevel)}
+            />
+          </View>
+        </Row>
 
-      {/* Trackpad surface */}
-      <View
-        style={[styles.trackpad, touchActive && styles.trackpadActive]}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={handleTrackpadGrant}
-        onResponderMove={handleTrackpadMove}
-        onResponderRelease={handleTrackpadRelease}
-        onResponderTerminate={handleTrackpadTerminate}
-      >
-        <Ionicons
-          name="hand-left-outline"
-          size={28}
-          color={touchActive ? Colors.steamBlue : Colors.textMuted}
-        />
-        <Text style={styles.trackpadTitle}>Trackpad</Text>
-        <Text style={styles.trackpadHint}>
-          1-finger drag: Move  •  1-tap: Left Click
-        </Text>
-        <Text style={styles.trackpadHint}>
-          2-finger drag: Scroll  •  2-tap: Right Click
-        </Text>
-      </View>
-
-      {/* Mouse buttons */}
-      <View style={styles.mouseButtonsRow}>
-        <SteamPressable
-          style={styles.mouseBtn}
-          onPress={() => {
-            triggerHaptic('light');
-            if (!vm.isDemoMode) {
-              clientRef.current?.sendButton('left', 'click');
-            }
-          }}
-        >
-          <Text style={styles.mouseBtnText}>Left Click</Text>
-        </SteamPressable>
-
-        <SteamPressable
-          style={[
-            styles.mouseBtn,
-            styles.dragLockBtn,
-            dragLock && styles.dragLockBtnActive,
-          ]}
-          onPress={handleToggleDragLock}
-        >
-          <Ionicons
-            name={dragLock ? 'lock-closed' : 'lock-open-outline'}
-            size={14}
-            color={dragLock ? Colors.textBright : Colors.textSecondary}
-          />
-          <Text
-            style={[
-              styles.mouseBtnText,
-              dragLock && styles.dragLockTextActive,
-            ]}
+        <Surface radius={22} style={styles.flex}>
+          <View
+            style={styles.trackpad}
+            onStartShouldSetResponder={() => true}
+            onMoveShouldSetResponder={() => true}
+            onResponderTerminationRequest={() => false}
+            onResponderGrant={handleTrackpadGrant}
+            onResponderMove={handleTrackpadMove}
+            onResponderRelease={handleTrackpadRelease}
           >
-            Drag Lock
-          </Text>
-        </SteamPressable>
+            {/* Touches on the hint would otherwise be measured from it. */}
+            <View pointerEvents="none" style={styles.hint}>
+              <Icon name="hand.draw" size={28} color={Colors.textMuted} />
+              <T s="caption" color={Colors.textSecondary}>
+                1-finger drag: Move  •  1-tap: Left Click
+              </T>
+              <T s="caption" color={Colors.textSecondary}>
+                2-finger drag: Scroll  •  2-tap: Right Click
+              </T>
+            </View>
+          </View>
+        </Surface>
 
-        <SteamPressable
-          style={styles.mouseBtn}
-          onPress={() => {
-            triggerHaptic('light');
-            if (!vm.isDemoMode) {
-              clientRef.current?.sendButton('right', 'click');
-            }
-          }}
-        >
-          <Text style={styles.mouseBtnText}>Right Click</Text>
-        </SteamPressable>
-      </View>
-
-      {/* Quick keys */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.quickKeysScroll}
-        contentContainerStyle={styles.quickKeysContent}
-      >
-        {QUICK_KEYS.map((k) => (
-          <SteamPressable
-            key={k.id}
-            style={styles.quickKeyChip}
-            onPress={() => handleQuickKey(k)}
-          >
-            <Text style={styles.quickKeyText}>{k.label}</Text>
-          </SteamPressable>
-        ))}
-      </ScrollView>
-
-      {/* Live keyboard input */}
-      <SteamSurface style={styles.keyboardBar}>
-        <Ionicons
-          name="keypad-outline"
-          size={18}
-          color={Colors.textSecondary}
-        />
-        <TextInput
-          ref={textInputRef}
-          onFocus={() => setTyping(true)}
-          onBlur={() => setTyping(false)}
-          style={styles.textInput}
-          value={textDraft}
-          onChangeText={handleTextChange}
-          onKeyPress={(e) => handleKeyPress(e.nativeEvent.key)}
-          placeholder="Type on PC..."
-          placeholderTextColor={Colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="send"
-          onSubmitEditing={() => {
-            if (!vm.isDemoMode) {
-              clientRef.current?.sendKey(0x0d, 'press');
-            }
-          }}
-        />
-        <SteamPressable
-          style={styles.enterBtn}
-          onPress={() => {
-            triggerHaptic('light');
-            if (!vm.isDemoMode) {
-              clientRef.current?.sendKey(0x0d, 'press');
-            }
-          }}
-        >
-          <Text style={styles.enterBtnText}>Enter</Text>
-        </SteamPressable>
-        {/* iOS has no system control that closes the keyboard. */}
-        {typing ? (
-          <SteamPressable
-            style={styles.barIconBtn}
+        <Row>
+          <Tile
+            title="Left Click"
+            icon="cursorarrow.click"
             onPress={() => {
-              triggerHaptic('light');
-              textInputRef.current?.blur();
+              if (!vm.isDemoMode) clientRef.current?.sendButton('left', 'click');
             }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Hide keyboard"
-          >
-            <MaterialCommunityIcons name="keyboard-close" size={20} color={Colors.text} />
-          </SteamPressable>
-        ) : null}
-        <SteamPressable
-          style={styles.barIconBtn}
-          onPress={() => {
-            triggerHaptic('light');
-            Keyboard.dismiss();
-            router.push('/keyboard');
-          }}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Full screen keyboard"
+          />
+          <Tile
+            title="Drag Lock"
+            icon={dragLock ? 'lock.fill' : 'lock.open'}
+            color={dragLock ? Colors.orange : undefined}
+            onPress={handleToggleDragLock}
+          />
+          <Tile
+            title="Right Click"
+            icon="cursorarrow.click.2"
+            onPress={() => {
+              if (!vm.isDemoMode) clientRef.current?.sendButton('right', 'click');
+            }}
+          />
+        </Row>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.fixed}
+          contentContainerStyle={styles.quickKeys}
         >
-          <Ionicons name="expand-outline" size={18} color={Colors.text} />
-        </SteamPressable>
-      </SteamSurface>
+          {QUICK_KEYS.map((k) => (
+            <Btn key={k.id} onPress={() => handleQuickKey(k)}>
+              <T s="footnote">{k.label}</T>
+            </Btn>
+          ))}
+        </ScrollView>
+
+        <Row>
+          <Field
+            ref={textInputRef}
+            value={textDraft}
+            onChangeText={handleTextChange}
+            onKeyPress={(e) => handleKeyPress(e.nativeEvent.key)}
+            onSubmitEditing={() => handleKeyPress('Enter')}
+            submitBehavior="submit"
+            placeholder="Type on PC..."
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={styles.flex}
+          />
+          <Btn label="Keyboard" onPress={() => router.push('/keyboard')}>
+            <Icon name="keyboard" color="#0a84ff" />
+          </Btn>
+        </Row>
       </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  keyboardAvoid: {
-    flex: 1,
-    backgroundColor: Colors.bg,
-  },
-  root: {
-    flex: 1,
-    backgroundColor: Colors.bg,
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 16,
-    gap: 10,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  speedSelect: {
-    flexDirection: 'row',
-    padding: 2,
-    gap: 2,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.chrome,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-  },
-  speedOption: {
-    minWidth: 52,
-    paddingHorizontal: 10,
-    paddingTop: 6,
-    paddingBottom: 4,
-    alignItems: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-  },
-  speedOptionActive: {
-    backgroundColor: Colors.surfaceElevated,
-    borderBottomColor: Colors.steamBlue,
-  },
-  speedText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  speedTextActive: {
-    color: Colors.textBright,
-  },
-  trackpad: {
-    flex: 1,
-    minHeight: 80,
-    backgroundColor: Colors.surface,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    padding: 16,
-  },
-  trackpadActive: {
-    borderColor: Colors.steamBlue,
-    backgroundColor: Colors.surfaceElevated,
-  },
-  trackpadTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-    marginTop: 4,
-  },
-  trackpadHint: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-  },
-  mouseButtonsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  mouseBtn: {
-    flex: 1,
-    height: 44,
-    backgroundColor: Colors.surfaceElevated,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-  },
-  dragLockBtn: {
-    flex: 0.9,
-  },
-  dragLockBtnActive: {
-    backgroundColor: Colors.steamBlueDeep,
-    borderColor: Colors.steamBlueBright,
-  },
-  mouseBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  dragLockTextActive: {
-    color: Colors.textBright,
-  },
-  quickKeysScroll: {
-    maxHeight: 40,
-    flexGrow: 0,
-  },
-  quickKeysContent: {
-    gap: 8,
-    alignItems: 'center',
-  },
-  quickKeyChip: {
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: Radii.md,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickKeyText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  keyboardBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    backgroundColor: Colors.surface,
-  },
-  textInput: {
-    flex: 1,
-    color: Colors.textBright,
-    fontSize: 14,
-    paddingVertical: 6,
-  },
-  enterBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.steamBlueDeep,
-    borderWidth: 1,
-    borderColor: Colors.steamBlueButtonBorder,
-  },
-  barIconBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-  },
-  enterBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textBright,
-  },
+  screen: { flex: 1, backgroundColor: Colors.bg },
+  root: { flex: 1, gap: 10, paddingTop: 14, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  between: { justifyContent: 'space-between' },
+  speed: { width: 180 },
+  flex: { flex: 1 },
+  fixed: { flexGrow: 0 },
+  trackpad: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  hint: { alignItems: 'center', gap: 6 },
+  quickKeys: { gap: 6 },
 });

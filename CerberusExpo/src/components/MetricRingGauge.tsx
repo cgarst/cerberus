@@ -1,135 +1,67 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Colors } from '../theme';
+import { T } from '../ui/kit';
 
-interface MetricRingGaugeProps {
-  title: string;
-  modelName: string;
-  percent?: number | null;
-  subtitle: string;
-}
+const SIZE = 58;
+const STROKE = 6;
+// The stroke is centred on the circle's edge, as SwiftUI draws it.
+const RADIUS = SIZE / 2;
+const AROUND = 2 * Math.PI * RADIUS;
+const BOX = SIZE + STROKE;
 
 export function MetricRingGauge({
   title,
-  modelName,
+  name,
   percent,
-  subtitle,
-}: MetricRingGaugeProps) {
-  const clamped =
-    percent !== null && percent !== undefined && Number.isFinite(percent)
-      ? Math.max(0, Math.min(100, percent))
-      : 0;
-
-  const ringColor =
-    clamped >= 90
-      ? Colors.red
-      : clamped >= 75
-      ? Colors.orange
-      : Colors.steamBlue;
-
-  const size = 62;
-  const strokeWidth = 5;
-  const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference * (1 - clamped / 100);
-
-  const percentText =
-    percent !== null && percent !== undefined && Number.isFinite(percent)
-      ? `${Math.round(percent)}%`
-      : '—';
-
+  detail,
+}: {
+  title: string;
+  name?: string | null;
+  percent?: number | null;
+  detail: string;
+}) {
+  const value = Math.max(0, Math.min(100, percent ?? 0));
+  const tone = value >= 90 ? Colors.red : value >= 70 ? Colors.orange : Colors.steamBlue;
   return (
-    <View style={styles.container}>
-      <Text
-        style={styles.modelName}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.75}
-        ellipsizeMode="tail"
-      >
-        {modelName || ' '}
-      </Text>
-
-      <View style={styles.ringWrapper}>
-        <Svg width={size} height={size}>
-          <Circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            stroke="rgba(255, 255, 255, 0.1)"
-            strokeWidth={strokeWidth}
-            fill="none"
-          />
-          {clamped > 0 && (
+    <View style={styles.gauge}>
+      <View style={styles.ring}>
+        <Svg width={BOX} height={BOX} style={styles.svg}>
+          <Circle cx={BOX / 2} cy={BOX / 2} r={RADIUS} stroke="rgba(255, 255, 255, 0.12)" strokeWidth={STROKE} fill="none" />
+          {value > 0 ? (
             <Circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              stroke={ringColor}
-              strokeWidth={strokeWidth}
-              strokeDasharray={`${circumference} ${circumference}`}
-              strokeDashoffset={strokeDashoffset}
+              cx={BOX / 2}
+              cy={BOX / 2}
+              r={RADIUS}
+              stroke={tone}
+              strokeWidth={STROKE}
               strokeLinecap="round"
+              strokeDasharray={`${(AROUND * value) / 100} ${AROUND}`}
               fill="none"
-              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+              transform={`rotate(-90 ${BOX / 2} ${BOX / 2})`}
             />
-          )}
+          ) : null}
         </Svg>
-        <View style={styles.percentOverlay}>
-          <Text style={styles.percentText}>{percentText}</Text>
-        </View>
+        <T s="footnote" bold>
+          {percent == null ? '–' : `${Math.round(percent)}%`}
+        </T>
       </View>
-
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.subtitle} numberOfLines={1}>
-        {subtitle || ' '}
-      </Text>
+      <T s="caption" bold>
+        {title}
+      </T>
+      <T s="caption2" color={Colors.textSecondary} numberOfLines={1}>
+        {name ?? ''}
+      </T>
+      <T s="caption2" color={Colors.textSecondary} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {detail}
+      </T>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 5,
-  },
-  modelName: {
-    fontSize: 10,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    height: 16,
-    lineHeight: 16,
-  },
-  ringWrapper: {
-    width: 62,
-    height: 62,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  percentOverlay: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  percentText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textBright,
-  },
-  title: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-    color: Colors.text,
-  },
-  subtitle: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-  },
+  gauge: { flex: 1, alignItems: 'center', gap: 4 },
+  ring: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
+  svg: { position: 'absolute', top: -STROKE / 2, left: -STROKE / 2 },
 });

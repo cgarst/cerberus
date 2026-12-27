@@ -1,96 +1,59 @@
-import React, { useCallback, useLayoutEffect } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ShortcutsPanel } from '../src/components/ShortcutsPanel';
-import { SteamPressable } from '../src/components/SteamSurface';
+import React, { useState } from 'react';
+import { Platform, StyleSheet } from 'react-native';
 import { usePCRemote } from '../src/state/usePCRemote';
+import { useScreenRefresh } from '../src/state/useScreenRefresh';
 import { Colors, Radii } from '../src/theme';
-import { triggerHaptic } from '../src/utils/haptics';
+import { HeaderButtons } from '../src/ui/headerButtons';
+import { Btn, DataIcon, Empty, Field, Icon, Screen, T } from '../src/ui/kit';
 
 export default function ShortcutsScreen() {
   const vm = usePCRemote();
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
-
-  useLayoutEffect(() => {
-    // Native clients refresh by pulling down.
-    if (Platform.OS !== 'web') return;
-    navigation.setOptions({
-      headerRight: () => (
-        <SteamPressable
-          onPress={() => {
-            triggerHaptic('light');
-            void vm.fetchShortcuts();
-          }}
-          disabled={vm.busy || !vm.pcOnline}
-          hitSlop={10}
-          style={[
-            styles.headerBtn,
-            (vm.busy || !vm.pcOnline) && styles.disabled,
-          ]}
-        >
-          <Ionicons name="refresh" size={18} color={Colors.text} />
-        </SteamPressable>
-      ),
-    });
-  }, [navigation, vm]);
-
-  const { pcOnline, fetchShortcuts } = vm;
-  useFocusEffect(
-    useCallback(() => {
-      if (pcOnline) {
-        void fetchShortcuts();
-      }
-    }, [pcOnline, fetchShortcuts])
-  );
-
-  // Leave if the user signs out of Windows while this screen is open.
-  const signedOut = Boolean(vm.health?.signedOut);
-  useFocusEffect(
-    useCallback(() => {
-      if (signedOut) router.dismissTo('/');
-    }, [signedOut, router])
-  );
+  const [search, setSearch] = useState('');
+  useScreenRefresh(vm.fetchShortcuts);
+  const query = search.trim().toLowerCase();
+  const shown = vm.shortcuts.filter((s) => s.name.toLowerCase().includes(query));
 
   return (
-    <View style={styles.screen}>
-      <View
-        style={[
-          styles.inner,
-          {
-            paddingLeft: 14 + insets.left,
-            paddingRight: 14 + insets.right,
-          },
-        ]}
-      >
-        <ShortcutsPanel />
-      </View>
-    </View>
+    <>
+      {Platform.OS === 'web' ? (
+        <HeaderButtons items={[{ label: 'Refresh', icon: 'arrow.clockwise', onPress: () => void vm.fetchShortcuts() }]} />
+      ) : null}
+      <Screen onRefresh={vm.fetchShortcuts} gap={8}>
+        <Field
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Filter by name"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {!vm.pcOnline ? (
+          <Empty text="PC offline" />
+        ) : !shown.length ? (
+          <Empty text={vm.shortcuts.length ? 'No matching shortcuts' : 'No desktop shortcuts found'} />
+        ) : (
+          shown.map((shortcut) => (
+            <Btn
+              key={shortcut.path}
+              radius={Radii.lg}
+              feel="medium"
+              disabled={vm.busy}
+              onPress={() => void vm.launchShortcut(shortcut)}
+              contentStyle={styles.row}
+            >
+              <DataIcon data={shortcut.icon} fallback="play.circle" />
+              <T numberOfLines={1} style={styles.name}>
+                {shortcut.name}
+              </T>
+              <Icon name="play.fill" color={Colors.steamGreenBright} />
+            </Btn>
+          ))
+        )}
+      </Screen>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.bg,
-    alignItems: 'center',
-  },
-  inner: {
-    flex: 1,
-    width: '100%',
-    maxWidth: 560,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-  },
-  headerBtn: {
-    padding: 6,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  disabled: { opacity: 0.45 },
+  row: { minHeight: 46, gap: 10, justifyContent: 'flex-start' },
+  name: { flex: 1 },
 });

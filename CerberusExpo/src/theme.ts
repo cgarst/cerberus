@@ -48,9 +48,25 @@ export const Colors = {
 } as const;
 
 export const Radii = {
-  xs: 3,
-  sm: 4,
-  md: 6,
-  lg: 8,
+  xs: 7,
+  sm: 9,
+  md: 12,
+  lg: 14,
+  card: 18,
   pill: 999,
 } as const;
+
+/** Text styles at the system's default size, as SwiftUI names them. */
+export const Type = {
+  title2: { fontSize: 22, lineHeight: 28 },
+  title3: { fontSize: 20, lineHeight: 25 },
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  body: { fontSize: 17, lineHeight: 22 },
+  subheadline: { fontSize: 15, lineHeight: 20 },
+  footnote: { fontSize: 13, lineHeight: 18 },
+  caption: { fontSize: 12, lineHeight: 16 },
+  caption2: { fontSize: 11, lineHeight: 13 },
+} as const;
+
+/** The system's accent, which untinted controls take. */
+export const Accent = '#0a84ff';

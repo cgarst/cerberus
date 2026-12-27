@@ -1,96 +1,92 @@
-import React, { useCallback, useLayoutEffect } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GameGrid } from '../src/components/GameLibrary';
-import { SteamPressable } from '../src/components/SteamSurface';
+import React, { useEffect, useState } from 'react';
+import { Platform, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
+import { Cover } from '../src/components/GameLibrary';
 import { usePCRemote } from '../src/state/usePCRemote';
-import { Colors, Radii } from '../src/theme';
-import { triggerHaptic } from '../src/utils/haptics';
+import { useScreenRefresh } from '../src/state/useScreenRefresh';
+import { HeaderButtons } from '../src/ui/headerButtons';
+import { Empty, Field, Screen } from '../src/ui/kit';
+import { Segmented } from '../src/ui/Segmented';
+
+const SORT_KEY = 'game_sort';
 
 export default function GamesScreen() {
   const vm = usePCRemote();
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('recent');
+  const [space, setSpace] = useState(0);
+  useScreenRefresh(vm.fetchGames);
 
-  useLayoutEffect(() => {
-    // Native clients refresh by pulling down.
-    if (Platform.OS !== 'web') return;
-    navigation.setOptions({
-      headerRight: () => (
-        <SteamPressable
-          onPress={() => {
-            triggerHaptic('light');
-            void vm.fetchGames();
-          }}
-          disabled={vm.busy || !vm.pcOnline}
-          hitSlop={10}
-          style={[
-            styles.headerBtn,
-            (vm.busy || !vm.pcOnline) && styles.disabled,
-          ]}
-        >
-          <Ionicons name="refresh" size={18} color={Colors.text} />
-        </SteamPressable>
-      ),
-    });
-  }, [navigation, vm]);
+  useEffect(() => {
+    AsyncStorage.getItem(SORT_KEY)
+      .then((saved) => {
+        if (saved === 'name') setSort(saved);
+      })
+      .catch(() => {});
+  }, []);
 
-  const { pcOnline, fetchGames } = vm;
-  useFocusEffect(
-    useCallback(() => {
-      if (pcOnline) {
-        void fetchGames();
-      }
-    }, [pcOnline, fetchGames])
-  );
-
-  // Leave if the user signs out of Windows while this screen is open.
-  const signedOut = Boolean(vm.health?.signedOut);
-  useFocusEffect(
-    useCallback(() => {
-      if (signedOut) router.dismissTo('/');
-    }, [signedOut, router])
-  );
+  const query = search.trim().toLowerCase();
+  const matches = query ? vm.games.filter((g) => g.name.toLowerCase().includes(query)) : vm.games;
+  // The server already lists games most recently played first.
+  const games =
+    sort === 'name'
+      ? [...matches].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+      : matches;
+  const columns = Math.max(3, Math.floor((space + 8) / 128));
+  const width = Math.floor((space - 8 * (columns - 1)) / columns);
 
   return (
-    <View style={styles.screen}>
-      <View
-        style={[
-          styles.inner,
-          {
-            paddingLeft: 14 + insets.left,
-            paddingRight: 14 + insets.right,
-          },
-        ]}
-      >
-        <GameGrid />
-      </View>
-    </View>
+    <>
+      {/* Native clients refresh by pulling down. */}
+      {Platform.OS === 'web' ? (
+        <HeaderButtons items={[{ label: 'Refresh', icon: 'arrow.clockwise', onPress: () => void vm.fetchGames() }]} />
+      ) : null}
+      <Screen onRefresh={vm.fetchGames} gap={10} width={900}>
+        <Field
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Filter by name"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <Segmented
+          label="Sort"
+          options={[
+            { id: 'recent', label: 'Recent' },
+            { id: 'name', label: 'A–Z' },
+          ]}
+          value={sort}
+          onChange={(next) => {
+            setSort(next);
+            AsyncStorage.setItem(SORT_KEY, next).catch(() => {});
+          }}
+        />
+        <View
+          onLayout={(e) => setSpace(e.nativeEvent.layout.width)}
+          style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+        >
+          {space > 0
+            ? games.map((game) => (
+                <Cover
+                  key={game.id}
+                  game={game}
+                  width={width}
+                  onPicked={() => {
+                    // The home screen shows the wake's progress and its cancel button.
+                    if (!vm.pcOnline || vm.wakeInProgress) router.dismissTo('/');
+                  }}
+                />
+              ))
+            : null}
+        </View>
+        {games.length ? null : (
+          <Empty
+            text={vm.games.length ? 'No matching games' : vm.pcOnline ? 'No installed Steam games found' : 'PC offline'}
+          />
+        )}
+      </Screen>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.bg,
-    alignItems: 'center',
-  },
-  inner: {
-    flex: 1,
-    width: '100%',
-    maxWidth: 900,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-  },
-  headerBtn: {
-    padding: 6,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  disabled: { opacity: 0.45 },
-});

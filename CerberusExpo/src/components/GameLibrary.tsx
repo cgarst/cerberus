@@ -1,58 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  FlatList,
-  Image,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { getBaseUrl, SteamGame } from '../api/models';
 import { cachedCoverUri } from '../state/gameCache';
 import { usePCRemote } from '../state/usePCRemote';
 import { Colors, Radii } from '../theme';
-import { triggerHaptic } from '../utils/haptics';
-import { isWakeOnLanSupported } from '../utils/wakeOnLan';
-import { SteamPressable, SteamSurface } from './SteamSurface';
-
-const GAP = 8;
-const INLINE_COUNT = 12;
-const INLINE_WIDTH = 92;
-const SORT_KEY = 'cerberus.gameSort';
-
-// The server already lists games most recently played first.
-const SORTS = [
-  { id: 'recent', label: 'Recent' },
-  { id: 'name', label: 'A–Z' },
-] as const;
-type GameSort = (typeof SORTS)[number]['id'];
-
-/** The chosen order, remembered on this device. */
-function useGameSort() {
-  const [sort, setSort] = useState<GameSort>('recent');
-
-  useEffect(() => {
-    AsyncStorage.getItem(SORT_KEY)
-      .then((saved) => {
-        if (SORTS.some((s) => s.id === saved)) setSort(saved as GameSort);
-      })
-      .catch(() => {});
-  }, []);
-
-  const choose = (next: GameSort) => {
-    setSort(next);
-    AsyncStorage.setItem(SORT_KEY, next).catch(() => {});
-  };
-
-  return [sort, choose] as const;
-}
+import { Btn, Card, Header, Icon, Row, T } from '../ui/kit';
 
 /** Cover art sits behind the PC's sign-in. Web images cannot send headers, so they are fetched first. */
 function useCoverSource(game: SteamGame) {
@@ -106,239 +58,103 @@ function useCoverSource(game: SteamGame) {
   }, [saved, uri, needsFetch, fetched, relative, token]);
 }
 
-function GameTile({
+export function Cover({
   game,
   width,
+  playBadge,
   onPicked,
 }: {
   game: SteamGame;
   width: number;
+  /** For covers whose tap wakes the PC first. */
+  playBadge?: boolean;
   onPicked?: () => void;
 }) {
   const vm = usePCRemote();
   const source = useCoverSource(game);
   const [failedUri, setFailedUri] = useState<string | null>(null);
+  const height = Math.round(width * 1.5);
 
   return (
-    <SteamPressable
+    <Btn
+      variant="plain"
+      feel="medium"
+      disabled={vm.busy}
+      label={`Play ${game.name}`}
       onPress={() => {
-        triggerHaptic('medium');
         void vm.launchGame(game);
         onPicked?.();
       }}
-      disabled={vm.busy}
-      accessibilityLabel={`Play ${game.name}`}
-      style={[styles.tile, { width, height: width * 1.5 }, vm.busy && styles.disabled]}
     >
-      <Text style={styles.tileName} numberOfLines={4}>
-        {game.name}
-      </Text>
-      {source && source.uri !== failedUri ? (
-        <Image
-          source={source}
-          style={StyleSheet.absoluteFill}
-          resizeMode="cover"
-          onError={() => setFailedUri(source.uri)}
-        />
-      ) : null}
-    </SteamPressable>
-  );
-}
-
-/** The most recently played games in one scrolling row, for the home screen. */
-export function GameShelf({ onSeeAll }: { onSeeAll: () => void }) {
-  const vm = usePCRemote();
-  if (vm.games.length === 0) return null;
-
-  return (
-    <SteamSurface style={styles.shelfCard}>
-      <View style={styles.shelfHeader}>
-        <Text style={styles.sectionHeader}>LIBRARY · GAMES ({vm.games.length})</Text>
-        <SteamPressable onPress={onSeeAll} hitSlop={8}>
-          <Text style={styles.seeAll}>See all</Text>
-        </SteamPressable>
-      </View>
-      <ScrollView horizontal contentContainerStyle={styles.shelfRow}>
-        {vm.games.slice(0, INLINE_COUNT).map((game) => (
-          <GameTile key={game.id} game={game} width={INLINE_WIDTH} />
-        ))}
-      </ScrollView>
-    </SteamSurface>
-  );
-}
-
-/** Every installed game as a searchable grid of covers. */
-export function GameGrid() {
-  const vm = usePCRemote();
-  const router = useRouter();
-  // The home screen shows the wake's progress and its cancel button.
-  const onPicked = () => {
-    if (!vm.pcOnline || vm.wakeInProgress) router.dismissTo('/');
-  };
-  const insets = useSafeAreaInsets();
-  const [searchText, setSearchText] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
-  const [width, setWidth] = useState(0);
-
-  const [sort, setSort] = useGameSort();
-
-  const filtered = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    const matches = q ? vm.games.filter((g) => g.name.toLowerCase().includes(q)) : vm.games;
-    return sort === 'name'
-      ? [...matches].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-      : matches;
-  }, [searchText, sort, vm.games]);
-
-  const columns = Math.max(3, Math.floor((width + GAP) / (120 + GAP)));
-  const tileWidth = Math.floor((width - GAP * (columns - 1)) / columns);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await vm.fetchGames();
-    setRefreshing(false);
-  };
-
-  return (
-    <View style={styles.panel} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <View style={styles.searchBar}>
-        <Ionicons name="search" size={14} color={Colors.textSecondary} />
-        <TextInput
-          value={searchText}
-          onChangeText={setSearchText}
-          placeholder="Filter by name"
-          placeholderTextColor={Colors.textMuted}
-          style={styles.searchInput}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        {searchText.length > 0 ? (
-          <SteamPressable onPress={() => setSearchText('')} hitSlop={8}>
-            <Ionicons name="close-circle" size={14} color={Colors.textSecondary} />
-          </SteamPressable>
+      <View style={[styles.cover, { width, height }]}>
+        <T s="caption2" center color={Colors.text} numberOfLines={4} style={styles.name}>
+          {game.name}
+        </T>
+        {source && source.uri !== failedUri ? (
+          <Image
+            source={source}
+            style={[styles.art, { width, height }]}
+            resizeMode="cover"
+            onError={() => setFailedUri(source.uri)}
+          />
+        ) : null}
+        {playBadge ? (
+          <View style={styles.badge}>
+            <Icon name="play.fill" size={15} color={Colors.textBright} />
+          </View>
         ) : null}
       </View>
+    </Btn>
+  );
+}
 
-      <View style={styles.sortBar}>
-        {SORTS.map(({ id, label }) => (
-          <SteamPressable
-            key={id}
-            onPress={() => {
-              triggerHaptic('light');
-              setSort(id);
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: sort === id }}
-            style={[styles.sortOption, sort === id && styles.sortOptionActive]}
-          >
-            <Text style={[styles.sortText, sort === id && styles.sortTextActive]}>{label}</Text>
-          </SteamPressable>
+/** Big art to fill an offline home screen, leaving the next cover peeking in. */
+export function GameShelf({ onSeeAll }: { onSeeAll: () => void }) {
+  const vm = usePCRemote();
+  const screen = useWindowDimensions();
+  if (vm.games.length === 0) return null;
+  const width = Math.round(Math.min(screen.width * 0.52, screen.height * 0.24));
+
+  return (
+    <Card>
+      <Row style={styles.header}>
+        <Header text="WAKE & PLAY" />
+        <Btn variant="plain" onPress={onSeeAll}>
+          <T s="caption" color={Colors.steamBlue}>
+            See all
+          </T>
+        </Btn>
+      </Row>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+        {vm.games.slice(0, 12).map((game) => (
+          <Cover key={game.id} game={game} width={width} playBadge />
         ))}
-      </View>
-
-      {width > 0 ? (
-        <FlatList
-          // FlatList cannot change its column count in place.
-          key={columns}
-          numColumns={columns}
-          data={vm.pcOnline || isWakeOnLanSupported ? filtered : []}
-          keyExtractor={(game) => game.id}
-          renderItem={({ item }) => (
-            <GameTile game={item} width={tileWidth} onPicked={onPicked} />
-          )}
-          columnWrapperStyle={styles.gridRow}
-          contentContainerStyle={[styles.gridContent, { paddingBottom: 24 + insets.bottom }]}
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>
-              {vm.games.length > 0 && (vm.pcOnline || isWakeOnLanSupported)
-                ? 'No matching games'
-                : !vm.pcOnline
-                ? 'PC offline'
-                : 'No installed Steam games found'}
-            </Text>
-          }
-          refreshControl={
-            Platform.OS !== 'web' ? (
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                tintColor={Colors.steamBlue}
-              />
-            ) : undefined
-          }
-        />
-      ) : null}
-    </View>
+      </ScrollView>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { flex: 1, gap: 10 },
-  shelfCard: { padding: 14, gap: 10 },
-  shelfHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionHeader: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0.9,
-  },
-  seeAll: { fontSize: 12, fontWeight: '600', color: Colors.steamBlue },
-  shelfRow: { gap: GAP },
-  gridRow: { gap: GAP },
-  gridContent: { gap: GAP },
-  tile: {
-    borderRadius: Radii.xs,
-    backgroundColor: Colors.sidebar,
-    borderWidth: 1,
-    borderColor: Colors.border,
+  header: { justifyContent: 'space-between' },
+  shelf: { gap: 8 },
+  cover: {
+    borderRadius: Radii.md,
     overflow: 'hidden',
+    backgroundColor: '#272e39',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 6,
   },
-  tileName: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.text,
-    textAlign: 'center',
-  },
-  searchBar: {
-    flexDirection: 'row',
+  name: { padding: 6 },
+  art: { position: 'absolute', top: 0, left: 0 },
+  badge: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: Colors.bgDeep,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radii.xs,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    justifyContent: 'center',
+    backgroundColor: Colors.steamGreenBright,
   },
-  sortBar: {
-    flexDirection: 'row',
-    backgroundColor: Colors.chrome,
-    borderRadius: Radii.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: 'hidden',
-  },
-  sortOption: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-  },
-  sortOptionActive: {
-    backgroundColor: Colors.surfaceElevated,
-    borderBottomColor: Colors.steamBlue,
-  },
-  sortText: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
-  sortTextActive: { color: Colors.textBright },
-  searchInput: { flex: 1, fontSize: 13, color: Colors.text },
-  emptyText: { fontSize: 13, color: Colors.textSecondary, paddingVertical: 8 },
-  disabled: { opacity: 0.45 },
 });

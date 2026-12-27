@@ -593,6 +593,7 @@ function SetupForm({ server, onToken }: { server: Server; onToken: (token: strin
   return (
     <View style={styles.scroll}>
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[
           styles.scrollContent,
           { paddingLeft: 14 + insets.left, paddingRight: 14 + insets.right },

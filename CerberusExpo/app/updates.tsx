@@ -118,7 +118,7 @@ export default function WindowsUpdateScreen() {
         { paddingLeft: 14 + insets.left, paddingRight: 14 + insets.right },
       ]}
     >
-      <SteamSurface featured>
+      <SteamSurface>
         <View style={styles.card}>
           <Text style={styles.headline}>{headline}</Text>
           {status?.lastCheckedUtc ? (

@@ -1,96 +1,65 @@
-import React, { useCallback, useLayoutEffect } from 'react';
+import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SteamPressable } from '../src/components/SteamSurface';
-import { WindowsPanel } from '../src/components/WindowsPanel';
+import { OpenWindow } from '../src/api/models';
 import { usePCRemote } from '../src/state/usePCRemote';
-import { Colors, Radii } from '../src/theme';
-import { triggerHaptic } from '../src/utils/haptics';
+import { useScreenRefresh } from '../src/state/useScreenRefresh';
+import { Colors } from '../src/theme';
+import { HeaderButtons } from '../src/ui/headerButtons';
+import { Btn, Card, DataIcon, Empty, Row, Screen, T, Tile } from '../src/ui/kit';
+
+const processLabel = (w: OpenWindow) => (w.process ? `${w.process}.exe` : w.pid != null ? `PID ${w.pid}` : '');
 
 export default function WindowsScreen() {
   const vm = usePCRemote();
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
-
-  useLayoutEffect(() => {
-    // Native clients refresh by pulling down.
-    if (Platform.OS !== 'web') return;
-    navigation.setOptions({
-      headerRight: () => (
-        <SteamPressable
-          onPress={() => {
-            triggerHaptic('light');
-            void vm.fetchWindows();
-          }}
-          disabled={vm.busy || !vm.pcOnline}
-          hitSlop={10}
-          style={[
-            styles.headerBtn,
-            (vm.busy || !vm.pcOnline) && styles.disabled,
-          ]}
-        >
-          <Ionicons name="refresh" size={18} color={Colors.text} />
-        </SteamPressable>
-      ),
-    });
-  }, [navigation, vm]);
-
-  const { pcOnline, fetchWindows } = vm;
-  useFocusEffect(
-    useCallback(() => {
-      if (pcOnline) {
-        void fetchWindows();
-      }
-    }, [pcOnline, fetchWindows])
-  );
-
-  // Leave if the user signs out of Windows while this screen is open.
-  const signedOut = Boolean(vm.health?.signedOut);
-  useFocusEffect(
-    useCallback(() => {
-      if (signedOut) router.dismissTo('/');
-    }, [signedOut, router])
-  );
+  useScreenRefresh(vm.fetchWindows);
 
   return (
-    <View style={styles.screen}>
-      <View
-        style={[
-          styles.inner,
-          {
-            paddingLeft: 14 + insets.left,
-            paddingRight: 14 + insets.right,
-          },
-        ]}
-      >
-        <WindowsPanel />
-      </View>
-    </View>
+    <>
+      {Platform.OS === 'web' ? (
+        <HeaderButtons items={[{ label: 'Refresh', icon: 'arrow.clockwise', onPress: () => void vm.fetchWindows() }]} />
+      ) : null}
+      <Screen onRefresh={vm.fetchWindows} gap={8}>
+        {vm.pcOnline ? (
+          <Row>
+            <Tile title="Task View" icon="square.on.square" disabled={vm.busy} onPress={() => void vm.openTaskView()} />
+            <Tile
+              title="Close All"
+              feel="warning"
+              icon="xmark.circle"
+              color={Colors.red}
+              disabled={vm.busy || !vm.windows.length}
+              onPress={() => void vm.closeAllWindows()}
+            />
+          </Row>
+        ) : null}
+        {!vm.pcOnline ? (
+          <Empty text="PC offline" />
+        ) : !vm.windows.length ? (
+          <Empty text="No open windows" />
+        ) : (
+          vm.windows.map((win) => (
+            <Card key={win.hwnd}>
+              <Row gap={10}>
+                <DataIcon data={win.icon} fallback="macwindow" />
+                <View style={styles.text}>
+                  <T numberOfLines={1}>{win.title || '(untitled)'}</T>
+                  <T s="caption" color={Colors.textSecondary} numberOfLines={1}>
+                    {processLabel(win)}
+                  </T>
+                </View>
+                <Btn variant="plain" disabled={vm.busy} onPress={() => void vm.focusWindow(win)}>
+                  <T color={Colors.steamBlue}>Focus</T>
+                </Btn>
+                <Btn variant="plain" feel="warning" disabled={vm.busy} onPress={() => void vm.closeWindow(win)}>
+                  <T color={Colors.red}>Close</T>
+                </Btn>
+              </Row>
+            </Card>
+          ))
+        )}
+      </Screen>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.bg,
-    alignItems: 'center',
-  },
-  inner: {
-    flex: 1,
-    width: '100%',
-    maxWidth: 560,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-  },
-  headerBtn: {
-    padding: 6,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  disabled: { opacity: 0.45 },
-});
+const styles = StyleSheet.create({ text: { flex: 1 } });

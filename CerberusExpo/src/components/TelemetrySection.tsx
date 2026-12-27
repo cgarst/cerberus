@@ -1,357 +1,92 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SystemMetrics } from '../api/models';
-import { Colors, Radii } from '../theme';
+import { Colors } from '../theme';
+import { Card, Header, Row, T } from '../ui/kit';
 import { MetricRingGauge } from './MetricRingGauge';
 import { SparklineChart } from './SparklineChart';
-import { SteamSurface } from './SteamSurface';
 
-interface TelemetrySectionProps {
-  metrics: SystemMetrics;
-  layout?: 'stacked' | 'desktop';
-  gaugesWidth?: number;
-  alwaysShowGameStats?: boolean;
+const whole = (v?: number | null) => (v == null ? null : `${Math.round(v)}°C`);
+const memory = (used?: number | null, total?: number | null) =>
+  used == null || total == null ? null : `${used.toFixed(1)}/${Math.round(total)}G`;
+const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
+const average = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
+
+function Reading({ label, value }: { label: string; value: string }) {
+  return (
+    <Row style={styles.reading}>
+      <T s="caption" bold color={Colors.textSecondary}>
+        {label}
+      </T>
+      <T s="headline">{value}</T>
+    </Row>
+  );
 }
 
-export function TelemetrySection({
-  metrics,
-  layout = 'stacked',
-  gaugesWidth = 280,
-  alwaysShowGameStats = false,
-}: TelemetrySectionProps) {
-  const gpuSubtitleParts: string[] = [];
-  if (metrics.gpuTempC !== null && metrics.gpuTempC !== undefined) {
-    gpuSubtitleParts.push(`${Math.round(metrics.gpuTempC)}°C`);
-  }
-  if (
-    metrics.gpuVramUsedGb !== null &&
-    metrics.gpuVramUsedGb !== undefined &&
-    metrics.gpuVramTotalGb !== null &&
-    metrics.gpuVramTotalGb !== undefined
-  ) {
-    gpuSubtitleParts.push(
-      `${metrics.gpuVramUsedGb.toFixed(1)}/${Math.round(metrics.gpuVramTotalGb)}G`
-    );
-  }
-  const gpuSubtitle = gpuSubtitleParts.join(' · ');
-
-  const ramSubtitle =
-    metrics.ramUsedGb !== null &&
-    metrics.ramUsedGb !== undefined &&
-    metrics.ramTotalGb !== null &&
-    metrics.ramTotalGb !== undefined
-      ? `${metrics.ramUsedGb.toFixed(1)}/${Math.round(metrics.ramTotalGb)}G`
-      : '';
-
-  const showFrameCard =
-    alwaysShowGameStats ||
-    (metrics.fps !== null && metrics.fps !== undefined) ||
-    (metrics.frametimeMs !== null && metrics.frametimeMs !== undefined);
-
-  const gaugesBlock = (
-    <View
-      style={[
-        styles.columnBlock,
-        layout === 'desktop' && { width: gaugesWidth },
-      ]}
-    >
-      <Text style={styles.sectionHeader}>SYSTEM STATS</Text>
-      <SteamSurface
-        style={[
-          styles.gaugesCard,
-          layout === 'desktop' && styles.gaugesCardDesktop,
-        ]}
-      >
-        <View style={styles.gaugesInner}>
-          <MetricRingGauge
-            title="CPU"
-            modelName={metrics.cpuName ?? ''}
-            percent={metrics.cpuPercent}
-            subtitle={
-              metrics.cpuTempC !== null && metrics.cpuTempC !== undefined
-                ? `${Math.round(metrics.cpuTempC)}°C`
-                : ''
-            }
-          />
-          <MetricRingGauge
-            title="GPU"
-            modelName={metrics.gpuName ?? ''}
-            percent={metrics.gpuPercent}
-            subtitle={gpuSubtitle}
-          />
-          <MetricRingGauge
-            title="RAM"
-            modelName={metrics.ramName ?? ''}
-            percent={metrics.ramPercent}
-            subtitle={ramSubtitle}
-          />
-        </View>
-      </SteamSurface>
-    </View>
-  );
-
-  if (layout === 'desktop') {
-    return (
-      <View style={styles.desktopRow}>
-        {gaugesBlock}
-        {showFrameCard ? (
-          <View style={[styles.columnBlock, styles.flexOne]}>
-            <Text style={styles.sectionHeader}>GAME STATS</Text>
-            <FramePerformanceCard
-              metrics={metrics}
-              sideBySideGraphs
-            />
-          </View>
-        ) : null}
-      </View>
-    );
-  }
+export function TelemetrySection({ metrics }: { metrics: SystemMetrics }) {
+  const fps = (metrics.fpsHistory ?? []).filter((v): v is number => v != null);
+  const times = (metrics.frametimeHistoryMs ?? []).filter((v): v is number => v != null);
+  const maxFps = Math.max(0, ...fps);
+  const peak = Math.max(0, ...times);
+  const frametime = metrics.frametimeMs;
+  const frameColor = peak > 33.3 ? Colors.red : peak > 16.7 ? Colors.orange : Colors.steamGreenBright;
+  const fpsCeiling = Math.max(60, Math.ceil((maxFps * 1.1) / 30) * 30);
+  const timeCeiling = Math.max(20, Math.ceil((peak * 1.15) / 5) * 5);
 
   return (
     <View style={styles.section}>
-      {gaugesBlock}
-      {showFrameCard && (
-        <View style={styles.columnBlock}>
-          <Text style={styles.sectionHeader}>GAME STATS</Text>
-          <FramePerformanceCard
-            metrics={metrics}
+      <Header text="SYSTEM STATS" />
+      <Card>
+        <Row style={styles.gauges}>
+          <MetricRingGauge title="CPU" name={metrics.cpuName} percent={metrics.cpuPercent} detail={join(whole(metrics.cpuTempC))} />
+          <MetricRingGauge
+            title="GPU"
+            name={metrics.gpuName}
+            percent={metrics.gpuPercent}
+            detail={join(whole(metrics.gpuTempC), memory(metrics.gpuVramUsedGb, metrics.gpuVramTotalGb))}
           />
-        </View>
-      )}
-    </View>
-  );
-}
-
-function FramePerformanceCard({
-  metrics,
-  sideBySideGraphs = false,
-}: {
-  metrics: SystemMetrics;
-  sideBySideGraphs?: boolean;
-}) {
-  const fpsHistory = metrics.fpsHistory ?? [];
-  const validFps = fpsHistory.filter(
-    (v): v is number => v !== null && v !== undefined && Number.isFinite(v)
-  );
-  const maxFps = validFps.length > 0 ? Math.max(...validFps) : 0;
-  const fpsCeil = Math.max(60, Math.ceil((maxFps * 1.1) / 30) * 30);
-  const minFps = validFps.length > 0 ? Math.min(...validFps) : 0;
-  const avgFps =
-    validFps.length > 0
-      ? validFps.reduce((a, b) => a + b, 0) / validFps.length
-      : 0;
-
-  const ftHistory = metrics.frametimeHistoryMs ?? [];
-  const validFt = ftHistory.filter(
-    (v): v is number => v !== null && v !== undefined && Number.isFinite(v)
-  );
-  const peakFt = validFt.length > 0 ? Math.max(...validFt) : 0;
-  const ftCeil = Math.max(20, Math.ceil((peakFt * 1.15) / 5) * 5);
-  const avgFt =
-    validFt.length > 0
-      ? validFt.reduce((a, b) => a + b, 0) / validFt.length
-      : 0;
-  const ftColor =
-    peakFt > 33.3
-      ? Colors.red
-      : peakFt > 16.7
-      ? Colors.orange
-      : Colors.steamGreenBright;
-
-  return (
-    <SteamSurface
-      style={[styles.frameCard, sideBySideGraphs && styles.frameCardDesktop]}
-    >
-      <View
-        style={[
-          styles.frameInner,
-          sideBySideGraphs && styles.frameInnerDesktop,
-        ]}
-      >
-        <View style={sideBySideGraphs ? styles.graphsRow : styles.graphsCol}>
-          <FrameMetricBlock
-            label="FRAMERATE"
-            value={
-              metrics.fps !== null && metrics.fps !== undefined
-                ? `${Math.round(metrics.fps)} fps`
-                : '—'
-            }
-            subtitle={
-              validFps.length > 0
-                ? `min ${Math.round(minFps)} · avg ${Math.round(avgFps)}`
-                : undefined
-            }
-            sideBySide={sideBySideGraphs}
-            values={fpsHistory}
-            maxValue={fpsCeil}
-            strokeColor={Colors.steamBlue}
-            referenceValue={null}
-            scaleLabel={validFps.length > 0 ? `${Math.round(fpsCeil)}` : null}
+          <MetricRingGauge
+            title="RAM"
+            name={metrics.ramName}
+            percent={metrics.ramPercent}
+            detail={join(memory(metrics.ramUsedGb, metrics.ramTotalGb))}
           />
-
-          <FrameMetricBlock
-            label="FRAMETIME"
-            value={
-              metrics.frametimeMs !== null && metrics.frametimeMs !== undefined
-                ? `${metrics.frametimeMs.toFixed(1)} ms`
-                : '—'
-            }
-            subtitle={
-              validFt.length > 0
-                ? `avg ${avgFt.toFixed(1)} · peak ${peakFt.toFixed(1)} ms`
-                : undefined
-            }
-            sideBySide={sideBySideGraphs}
-            values={ftHistory}
-            maxValue={ftCeil}
-            strokeColor={ftColor}
-            referenceValue={16.7}
-            scaleLabel={validFt.length > 0 ? `${Math.round(ftCeil)} ms` : null}
-          />
-        </View>
-      </View>
-    </SteamSurface>
-  );
-}
-
-function FrameMetricBlock({
-  label,
-  value,
-  subtitle,
-  sideBySide,
-  values,
-  maxValue,
-  strokeColor,
-  referenceValue,
-  scaleLabel,
-}: {
-  label: string;
-  value: string;
-  subtitle?: string;
-  sideBySide: boolean;
-  values: (number | null)[];
-  maxValue: number;
-  strokeColor: string;
-  referenceValue: number | null;
-  scaleLabel: string | null;
-}) {
-  return (
-    <View style={[styles.metricBlock, sideBySide && styles.flexOne]}>
-      <View style={styles.metricHeader}>
-        <View style={styles.metricRow}>
-          <Text style={styles.metricLabel} numberOfLines={1}>
-            {label}
-          </Text>
-          <Text style={styles.metricValue} numberOfLines={1}>
-            {value}
-          </Text>
-        </View>
-        {subtitle ? (
-          <Text style={styles.metricSub} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      <SparklineChart
-        values={values}
-        maxValue={maxValue}
-        strokeColor={strokeColor}
-        referenceValue={referenceValue}
-        scaleLabel={scaleLabel}
-        style={sideBySide ? styles.sparklineFill : undefined}
-      />
+        </Row>
+      </Card>
+      {metrics.fps != null || frametime != null ? (
+        <>
+          <Header text="GAME STATS" />
+          <Card>
+            <Reading label="FRAMERATE" value={metrics.fps == null ? '–' : `${Math.round(metrics.fps)} fps`} />
+            <T s="caption2" color={Colors.textSecondary}>
+              {fps.length ? `${Math.round(Math.min(...fps))} min · ${Math.round(average(fps))} avg` : ''}
+            </T>
+            <SparklineChart
+              values={metrics.fpsHistory ?? []}
+              color={Colors.steamBlue}
+              ceiling={fpsCeiling}
+              scale={fps.length ? `${fpsCeiling}` : null}
+            />
+            <Reading label="FRAMETIME" value={frametime == null ? '–' : `${frametime.toFixed(1)} ms`} />
+            <T s="caption2" color={Colors.textSecondary}>
+              {times.length ? `${average(times).toFixed(1)} avg · ${peak.toFixed(1)} peak ms` : ''}
+            </T>
+            <SparklineChart
+              values={metrics.frametimeHistoryMs ?? []}
+              color={frameColor}
+              reference={16.7}
+              ceiling={timeCeiling}
+              scale={times.length ? `${timeCeiling} ms` : null}
+            />
+          </Card>
+        </>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  flexOne: { flex: 1, minWidth: 0 },
-  section: {
-    gap: 12,
-  },
-  desktopRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 12,
-  },
-  columnBlock: {
-    gap: 8,
-  },
-  sectionHeader: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    paddingHorizontal: 2,
-    letterSpacing: 0.9,
-  },
-  gaugesCard: {
-    borderRadius: Radii.md,
-  },
-  gaugesCardDesktop: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  gaugesInner: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
-  },
-  frameCard: {
-    borderRadius: Radii.md,
-  },
-  frameCardDesktop: {
-    flex: 1,
-  },
-  frameInner: {
-    padding: 14,
-    gap: 12,
-  },
-  frameInnerDesktop: {
-    flex: 1,
-    gap: 10,
-  },
-  graphsCol: {
-    gap: 12,
-  },
-  graphsRow: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 12,
-  },
-  sparklineFill: {
-    flex: 1,
-  },
-  metricBlock: {
-    gap: 6,
-    minWidth: 0,
-  },
-  metricHeader: {
-    gap: 2,
-    minWidth: 0,
-  },
-  metricRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: 8,
-    minWidth: 0,
-  },
-  metricLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0.6,
-    flexShrink: 1,
-  },
-  metricSub: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-  },
-  metricValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textBright,
-    flexShrink: 0,
-  },
+  section: { gap: 8 },
+  gauges: { alignItems: 'flex-start' },
+  reading: { justifyContent: 'space-between' },
 });

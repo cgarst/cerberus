@@ -49,6 +49,8 @@ import {
   saveKeepDisplayOn,
   saveBroadcastSeconds,
   saveLaunchScreen,
+  saveShowPower,
+  pickedWakeProfile,
   isBroadcastSeconds,
   saveServers,
   ServerProfile,
@@ -92,6 +94,7 @@ interface PCRemoteContextValue {
   keepDisplayOn: boolean;
   broadcastSeconds: number;
   launchScreen: LaunchScreen;
+  showPower: boolean;
   updateSetting: <K extends keyof PersistedSettings>(
     key: K,
     value: PersistedSettings[K]
@@ -105,7 +108,8 @@ interface PCRemoteContextValue {
     value: ServerProfile[K]
   ) => void;
   selectServer: (id: string) => void;
-  addServer: () => void;
+  /** Returns the new server's id. */
+  addServer: () => string;
   removeServer: (id: string) => void;
   /** The configuration as backup file contents, without sign-ins. */
   createBackup: () => string;
@@ -203,6 +207,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       keepDisplayOn: store.keepDisplayOn,
       broadcastSeconds: store.broadcastSeconds,
       launchScreen: store.launchScreen,
+      showPower: store.showPower,
     }),
     [
       activeServer,
@@ -210,6 +215,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       store.keepDisplayOn,
       store.broadcastSeconds,
       store.launchScreen,
+      store.showPower,
     ]
   );
   useKeepDisplayOn(store.keepDisplayOn);
@@ -289,6 +295,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         keepDisplayOn: loaded.keepDisplayOn,
         broadcastSeconds: loaded.broadcastSeconds,
         launchScreen: loaded.launchScreen,
+        showPower: loaded.showPower,
       };
       setStore(loaded);
       setSettingsLoaded(true);
@@ -306,6 +313,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       keepDisplayOn: next.keepDisplayOn,
       broadcastSeconds: next.broadcastSeconds,
       launchScreen: next.launchScreen,
+      showPower: next.showPower,
     };
     setStore(next);
   }, []);
@@ -401,6 +409,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         void saveLaunchScreen(launchScreen);
         return;
       }
+      if (key === 'showPower') {
+        const showPower = value as boolean;
+        commitStore({ ...storeRef.current, showPower });
+        void saveShowPower(showPower);
+        return;
+      }
       updateServer(
         storeRef.current.activeServerId,
         key as ServerField,
@@ -441,6 +455,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         : [...current.servers, server],
       activeServerId: server.id,
     });
+    return server.id;
   }, [activateStore]);
 
   const removeServer = useCallback(
@@ -474,10 +489,12 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       const broadcastSeconds =
         backup.broadcastSeconds ?? current.broadcastSeconds;
       const launchScreen = backup.launchScreen ?? current.launchScreen;
+      const showPower = backup.showPower ?? current.showPower;
       activateStore({
         ...current,
         broadcastSeconds,
         launchScreen,
+        showPower,
         servers: keepSignIns(backup.servers, current.servers),
         activeServerId: backup.activeServerId,
         keepDisplayOn: backup.keepDisplayOn,
@@ -485,6 +502,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
       void saveKeepDisplayOn(backup.keepDisplayOn);
       void saveBroadcastSeconds(broadcastSeconds);
       void saveLaunchScreen(launchScreen);
+      void saveShowPower(showPower);
     },
     [activateStore]
   );
@@ -1397,8 +1415,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         if (session !== sessionRef.current) return;
         setBusy(false);
         if (asleep) {
-          // The same target as the main Wake button: the first non-default profile.
-          const target = findActiveServer(storeRef.current).knownProfiles.find((p) => !p.isDefault);
+          // The same target as the main Wake button.
+          const server = findActiveServer(storeRef.current);
+          const target = pickedWakeProfile(server, server.knownProfiles);
           startWakeAndSwitch(target?.id ?? null, game);
           return;
         }
@@ -1842,6 +1861,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     keepDisplayOn: settings.keepDisplayOn,
     broadcastSeconds: settings.broadcastSeconds,
     launchScreen: settings.launchScreen,
+    showPower: store.showPower,
     updateSetting,
     servers: store.servers,
     activeServerId: store.activeServerId,
