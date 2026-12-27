@@ -779,20 +779,22 @@ function SetupForm({ server, onToken }: { server: Server; onToken: (token: strin
               value={config.Port}
               onChange={(Port) => set({ Port })}
             />
-            {windows ? (
-              <Select
-                label="Controller Trigger Profile"
-                help="Profile activated automatically when an Xbox controller connects."
-                value={trigger}
-                choices={[
-                  { value: NO_TRIGGER, label: 'Disabled' },
-                  ...config.Profiles.map((p) => ({ value: p.Id, label: p.Name })),
-                ]}
-                onChange={(id) =>
-                  set({ ControllerTriggerProfileId: id, XboxReceiverTriggerEnabled: id !== NO_TRIGGER })
-                }
-              />
-            ) : null}
+            <Select
+              label="Controller Trigger Profile"
+              help={
+                windows
+                  ? 'Profile activated automatically when an Xbox controller connects.'
+                  : 'Profile activated automatically when a controller connects, unless a Steam game is running.'
+              }
+              value={trigger}
+              choices={[
+                { value: NO_TRIGGER, label: 'Disabled' },
+                ...config.Profiles.map((p) => ({ value: p.Id, label: p.Name })),
+              ]}
+              onChange={(id) =>
+                set({ ControllerTriggerProfileId: id, XboxReceiverTriggerEnabled: id !== NO_TRIGGER })
+              }
+            />
           </Section>
 
           <Section title={windows ? 'DISPLAY & CONSOLE ENVIRONMENT' : 'DISPLAY'}>
