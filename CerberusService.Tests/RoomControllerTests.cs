@@ -313,6 +313,7 @@ namespace RoomAgent.Tests
             Run("CustomThirdProfileAndDefaultRevert", TestCustomThirdProfileAndDefaultRevert);
             Run("ModularIntegrationCanBeDisabledGlobally", TestModularIntegrationCanBeDisabledGlobally);
             Run("ProfilesConfigSaveAndReloadRoundTrip", TestProfilesConfigSaveAndReloadRoundTrip);
+            Run("DisabledProfileIsNotOfferedOrSwitchedTo", TestDisabledProfile);
             Run("CloakedWindowFilteringForOpenWindows", TestCloakedWindowFilteringForOpenWindows);
             Run("RunIntegrationsOnConsoleEnvironmentSwitch", TestRunIntegrationsOnConsoleEnvironmentSwitch);
             Run("FirstRunConfigMatchesCurrentSetup", TestFirstRunConfigMatchesCurrentSetup);
@@ -2128,6 +2129,34 @@ namespace RoomAgent.Tests
 
                 ctrl.SwitchToProfileAsync("office", true).GetAwaiter().GetResult();
                 Assert(!actions.Calls.Contains("steam:close:exit-bigpicture"), "Expected Steam close to be skipped when steam integration is disabled");
+            }
+        }
+
+        private static void TestDisabledProfile()
+        {
+            AgentConfig config = new AgentConfig();
+            config.XboxReceiverTriggerEnabled = true;
+            config.ControllerTriggerProfileId = "living-room";
+            config.GetProfile("living-room").Disabled = true;
+            config.GetProfile("office").Disabled = true;
+            config.ApplyDefaultsAndNormalize();
+            Assert(!config.GetProfile("office").Disabled, "The default profile is never disabled");
+            Assert(config.GetControllerTriggerProfile() == null, "A disabled profile is not a controller trigger");
+
+            using (RoomController controller = new RoomController(config, new FakeSystemActions(), new FakeIdleMonitor(),
+                new FakeControllerMonitor(), new FakeLogger()))
+            {
+                Assert(controller.GetProfiles().Count == 1, "A disabled profile is not offered");
+                bool refused = false;
+                try
+                {
+                    controller.SwitchToProfileAsync("living-room", true).GetAwaiter().GetResult();
+                }
+                catch (ArgumentException)
+                {
+                    refused = true;
+                }
+                Assert(refused, "A disabled profile cannot be switched to");
             }
         }
 

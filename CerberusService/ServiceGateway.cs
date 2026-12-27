@@ -189,6 +189,7 @@ namespace RoomAgent
             JsonArray profiles = new JsonArray();
             foreach (EnvironmentConfig p in _config.Profiles)
             {
+                if (p.Disabled) continue;
                 profiles.Add(new JsonObject
                 {
                     ["id"] = p.Id,

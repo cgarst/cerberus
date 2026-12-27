@@ -498,6 +498,7 @@ namespace RoomAgent
         {
             string label = string.IsNullOrWhiteSpace(p.Name) ? p.Id : p.Name;
             if (p.IsDefault) label += " [Default]";
+            else if (p.Disabled) label += " [Disabled]";
             if (!string.IsNullOrEmpty(activeId) && string.Equals(p.Id, activeId, StringComparison.OrdinalIgnoreCase))
             {
                 label += " [Active]";
@@ -527,13 +528,15 @@ namespace RoomAgent
                 ProfileHdrCombo.IsEnabled = hasProfile;
                 ProfileConsoleEnvironmentCombo.IsEnabled = hasProfile;
                 ProfileDisplayOffChk.IsEnabled = hasProfile;
+                // The default profile is always enabled.
+                ProfileEnabledChk.IsEnabled = hasProfile && !p.IsDefault;
                 ProfileCloseAppsList.IsEnabled = hasProfile;
                 AddCloseAppBtn.IsEnabled = hasProfile;
                 ProfileLaunchAppsList.IsEnabled = hasProfile;
                 AddLaunchAppBtn.IsEnabled = hasProfile;
                 DeleteProfileBtn.IsEnabled = hasProfile && _workingConfig.Profiles.Count > 1;
                 SetDefaultBtn.IsEnabled = hasProfile;
-                ActivateProfileBtn.IsEnabled = hasProfile;
+                ActivateProfileBtn.IsEnabled = hasProfile && !p.Disabled;
 
                 if (p == null)
                 {
@@ -547,6 +550,7 @@ namespace RoomAgent
                 }
 
                 ProfileNameBox.Text = p.Name ?? "";
+                ProfileEnabledChk.IsChecked = !p.Disabled;
 
                 PopulateDeviceCombo(ProfileMonitorCombo, p.Monitor, _displays.ConvertAll(d => d.FriendlyName));
                 PopulateDeviceCombo(ProfileAudioCombo, p.Audio, _audioDevices.ConvertAll(a => a.Name));
@@ -620,6 +624,13 @@ namespace RoomAgent
             update(p);
             RefreshProfileListLabelsPreservingSelection();
             RefreshControllerTriggerDropdown();
+        }
+
+        private void ProfileEnabledChk_Changed(object sender, RoutedEventArgs e)
+        {
+            CommitCurrentProfileField(p => p.Disabled = ProfileEnabledChk.IsChecked != true);
+            EnvironmentConfig selected = GetSelectedProfile();
+            ActivateProfileBtn.IsEnabled = selected != null && !selected.Disabled;
         }
 
         private void ProfilesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1524,6 +1535,7 @@ namespace RoomAgent
             if (!hasDefault && _workingConfig.Profiles.Count > 0)
             {
                 _workingConfig.Profiles[0].IsDefault = true;
+                _workingConfig.Profiles[0].Disabled = false;
             }
 
             RefreshControllerTriggerDropdown();
@@ -1540,6 +1552,7 @@ namespace RoomAgent
                 _workingConfig.Profiles[i].IsDefault = false;
             }
             selected.IsDefault = true;
+            selected.Disabled = false;
             RenderProfilesList(ProfilesList.SelectedIndex);
         }
 

@@ -129,7 +129,14 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Profile Name" VerticalAlignment="Center" Margin="0,6,12,6" />
-                            <TextBox x:Name="ProfileNameBox" Grid.Row="0" Grid.Column="1" Margin="0,4" TextChanged="ProfileNameBox_TextChanged" />
+                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,4">
+                                <TextBox x:Name="ProfileNameBox" TextChanged="ProfileNameBox_TextChanged" />
+                                <CheckBox x:Name="ProfileEnabledChk"
+                                          Content="Enabled"
+                                          Margin="0,4,0,0"
+                                          Checked="ProfileEnabledChk_Changed"
+                                          Unchecked="ProfileEnabledChk_Changed" />
+                            </StackPanel>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="Target Display" VerticalAlignment="Top" Margin="0,10,12,6" />
                             <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,4">

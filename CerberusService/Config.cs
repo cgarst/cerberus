@@ -13,6 +13,8 @@ namespace RoomAgent
         public string Id { get; set; }
         public string Name { get; set; }
         public bool IsDefault { get; set; }
+        // Kept in the settings, but not offered or switched to. Never the default profile.
+        public bool Disabled { get; set; }
         public string Monitor { get; set; }
         public string Audio { get; set; }
         public int Width { get; set; }
@@ -379,6 +381,8 @@ namespace RoomAgent
                     Profiles[0].IsDefault = true;
                 }
             }
+            EnvironmentConfig defaultProfile = GetDefaultProfile();
+            if (defaultProfile != null) defaultProfile.Disabled = false;
 
             if (!XboxReceiverTriggerEnabled)
             {
@@ -574,7 +578,8 @@ namespace RoomAgent
             {
                 return null;
             }
-            return GetProfile(ControllerTriggerProfileId) ?? GetProfile("living-room");
+            EnvironmentConfig trigger = GetProfile(ControllerTriggerProfileId) ?? GetProfile("living-room");
+            return trigger != null && trigger.Disabled ? null : trigger;
         }
 
         private static readonly string[] SecretKeys = { "AuthPasswordHash", "AuthPasswordSalt", "AuthTokenSecret" };

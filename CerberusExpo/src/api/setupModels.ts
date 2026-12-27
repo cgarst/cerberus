@@ -4,6 +4,8 @@ export interface PcProfile {
   Id: string;
   Name: string;
   IsDefault: boolean;
+  /** Absent from older services. */
+  Disabled?: boolean;
   Monitor: string;
   Audio: string;
   Width: number;

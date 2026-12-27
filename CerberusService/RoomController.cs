@@ -113,7 +113,7 @@ namespace RoomAgent
                 {
                     if (newBoot)
                     {
-                        if (bootedByRestart != null && bootedByRestart())
+                        if (!saved.Disabled && bootedByRestart != null && bootedByRestart())
                         {
                             _logger.Info("The PC restarted in the " + saved.Name + " profile; returning to it.");
                             // Saved again once the switch succeeds.
@@ -181,9 +181,12 @@ namespace RoomAgent
             get { return _activeConsoleEnvironmentMode ?? _config.GetRoomConsoleEnvironmentMode(_activeProfileId); }
         }
 
+        // The profiles to offer. One disabled while in use is listed until it is left.
         public IList<EnvironmentConfig> GetProfiles()
         {
-            return _config.Profiles != null ? _config.Profiles.AsReadOnly() : new List<EnvironmentConfig>().AsReadOnly();
+            List<EnvironmentConfig> all = _config.Profiles ?? new List<EnvironmentConfig>();
+            return all.FindAll(p => p != null &&
+                (!p.Disabled || string.Equals(p.Id, _activeProfileId, StringComparison.OrdinalIgnoreCase))).AsReadOnly();
         }
 
         public IList<IRoomIntegration> GetIntegrations()
@@ -609,6 +612,10 @@ namespace RoomAgent
             if (targetProfile == null)
             {
                 throw new ArgumentException("Unknown profile: " + profileId, "profileId");
+            }
+            if (targetProfile.Disabled)
+            {
+                throw new ArgumentException("The " + targetProfile.Name + " profile is disabled.", "profileId");
             }
 
             CancelWakeGuard();
@@ -1631,7 +1638,7 @@ namespace RoomAgent
                         await Task.Delay(pollMs, token).ConfigureAwait(false);
 
                         EnvironmentConfig latestProfile = _config.GetProfile(targetProfile.Id);
-                        if (latestProfile == null)
+                        if (latestProfile == null || latestProfile.Disabled)
                         {
                             ClearPendingSwitchIfCts(cts);
                             return;

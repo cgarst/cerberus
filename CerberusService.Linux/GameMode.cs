@@ -344,7 +344,7 @@ namespace RoomAgent
         {
             string connector = null;
             // Left alone where no profile uses Game Mode.
-            if (!string.IsNullOrWhiteSpace(profile.Monitor) && config.Profiles.Exists(Wants))
+            if (!string.IsNullOrWhiteSpace(profile.Monitor) && config.Profiles.Exists(p => !p.Disabled && Wants(p)))
             {
                 connector = LinuxDisplays.FindConnector(profile.Monitor);
             }

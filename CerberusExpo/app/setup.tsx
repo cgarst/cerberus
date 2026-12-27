@@ -381,6 +381,14 @@ function ProfileEditor({
   return (
     <>
       <Input label="Profile Name" value={profile.Name} onChange={(Name) => set({ Name })} />
+      {profile.IsDefault ? null : (
+        <Toggle
+          label="Enabled"
+          help="A disabled profile keeps its settings, but cannot be switched to."
+          value={!profile.Disabled}
+          onChange={(on) => set({ Disabled: !on })}
+        />
+      )}
       <Select
         label="Target Display"
         value={profile.Monitor}
@@ -583,7 +591,7 @@ function SetupForm({ server, onToken }: { server: Server; onToken: (token: strin
 
   const removeProfile = (index: number) => {
     const rest = config.Profiles.filter((_, i) => i !== index);
-    if (!rest.some((p) => p.IsDefault)) rest[0] = { ...rest[0], IsDefault: true };
+    if (!rest.some((p) => p.IsDefault)) rest[0] = { ...rest[0], IsDefault: true, Disabled: false };
     setOpenProfile(null);
     setProfiles(rest);
   };
@@ -605,7 +613,13 @@ function SetupForm({ server, onToken }: { server: Server; onToken: (token: strin
             {config.Profiles.map((profile, index) => (
               <View key={profile.Id} style={styles.group}>
                 <Action
-                  label={profile.IsDefault ? `${profile.Name} (default)` : profile.Name}
+                  label={
+                    profile.IsDefault
+                      ? `${profile.Name} (default)`
+                      : profile.Disabled
+                        ? `${profile.Name} (disabled)`
+                        : profile.Name
+                  }
                   icon={openProfile === index ? 'chevron-down' : 'chevron-forward'}
                   onPress={() => setOpenProfile(openProfile === index ? null : index)}
                 />
@@ -620,7 +634,7 @@ function SetupForm({ server, onToken }: { server: Server; onToken: (token: strin
                     <Action
                       label="Activate"
                       icon="play"
-                      disabled={working || dirty}
+                      disabled={working || dirty || profile.Disabled}
                       onPress={() =>
                         void run(`Activating ${profile.Name}…`, async () => {
                           await client.switchMode(profile.Id);
@@ -632,7 +646,15 @@ function SetupForm({ server, onToken }: { server: Server; onToken: (token: strin
                       label="Set Default"
                       icon="star-outline"
                       disabled={profile.IsDefault}
-                      onPress={() => setProfiles(config.Profiles.map((p, i) => ({ ...p, IsDefault: i === index })))}
+                      onPress={() =>
+                        setProfiles(
+                          config.Profiles.map((p, i) => ({
+                            ...p,
+                            IsDefault: i === index,
+                            Disabled: i === index ? false : p.Disabled,
+                          }))
+                        )
+                      }
                     />
                     <Action
                       label="Delete"
@@ -790,7 +812,10 @@ function SetupForm({ server, onToken }: { server: Server; onToken: (token: strin
               value={trigger}
               choices={[
                 { value: NO_TRIGGER, label: 'Disabled' },
-                ...config.Profiles.map((p) => ({ value: p.Id, label: p.Name })),
+                ...config.Profiles.filter((p) => !p.Disabled || p.Id === trigger).map((p) => ({
+                  value: p.Id,
+                  label: p.Disabled ? `${p.Name} (disabled)` : p.Name,
+                })),
               ]}
               onChange={(id) =>
                 set({ ControllerTriggerProfileId: id, XboxReceiverTriggerEnabled: id !== NO_TRIGGER })
