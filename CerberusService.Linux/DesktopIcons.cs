@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -33,10 +34,16 @@ namespace RoomAgent
         public static string ForApp(string app)
         {
             if (string.IsNullOrEmpty(app)) return "";
-            string file = Shares().Select(s => Path.Combine(s, "applications", app + ".desktop")).FirstOrDefault(File.Exists);
             string icon = null;
-            if (file != null) DesktopShortcuts.Entry(file)?.TryGetValue("Icon", out icon);
+            EntryFor(app)?.TryGetValue("Icon", out icon);
             return Named(icon ?? app);
+        }
+
+        // The application's desktop file, or null if it has none.
+        public static IReadOnlyDictionary<string, string> EntryFor(string app)
+        {
+            string file = Shares().Select(s => Path.Combine(s, "applications", app + ".desktop")).FirstOrDefault(File.Exists);
+            return file == null ? null : DesktopShortcuts.Entry(file);
         }
 
         private static string[] Shares()

@@ -12,7 +12,7 @@ namespace RoomAgent
         public void Reset() { }
     }
 
-    // Hardware readings, the running Steam game, frame rate, and the game library with its art.
+    // Hardware readings, the running game, frame rate, and the game library with its art.
     internal sealed class LinuxSystemMonitor : ISystemMonitor
     {
         private readonly SteamHeroResolver _steam = new SteamHeroResolver(storeArt: new SteamStoreArtResolver());
@@ -26,8 +26,11 @@ namespace RoomAgent
         private readonly Timer _timer;
         private volatile SystemMetricsSnapshot _latest;
 
-        public LinuxSystemMonitor()
+        private readonly DesktopGame _desktopGame;
+
+        public LinuxSystemMonitor(DesktopGame desktopGame)
         {
+            _desktopGame = desktopGame;
             MangoHudLog.DeleteOld();
             _latest = Read();
             // Run once per interval, so that readings never overlap.
@@ -52,11 +55,26 @@ namespace RoomAgent
         {
             SystemMetricsSnapshot snapshot = _hardware.Read();
             bool gameRunning = RunningGame.TryFind(out uint appId, out int pid);
-            if (gameRunning && _steam.TryGetGame(appId, out string name, out string heroUrl))
+            if (gameRunning)
             {
-                snapshot.FrameAppName = name;
-                snapshot.FrameAppHeroUrl = heroUrl;
-                snapshot.FrameAppProcessId = pid;
+                if (_steam.TryGetGame(appId, out string name, out string heroUrl))
+                {
+                    snapshot.FrameAppName = name;
+                    snapshot.FrameAppHeroUrl = heroUrl;
+                    snapshot.FrameAppProcessId = pid;
+                }
+            }
+            else
+            {
+                _desktopGame.Refresh();
+                DesktopGame.Game game = _desktopGame.Current;
+                if (game != null)
+                {
+                    gameRunning = true;
+                    snapshot.FrameAppName = game.Name;
+                    snapshot.FrameAppIcon = game.Icon;
+                    snapshot.FrameAppProcessId = game.Pid;
+                }
             }
             if (MangoHudLog.TryRead(gameRunning, out double fps, out double frametime))
             {

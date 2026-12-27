@@ -31,23 +31,31 @@ namespace RoomAgent
             AppDomain.CurrentDomain.ProcessExit += (sender, e) => StopMonitor();
         }
 
-        private sealed class Window
+        internal sealed class Window
         {
             public string id { get; set; }
             public int pid { get; set; }
             public string app { get; set; }
             public string desktopFile { get; set; }
             public string title { get; set; }
+            public bool fullScreen { get; set; }
+            public bool active { get; set; }
         }
 
-        public IList<OpenWindowInfo> List()
+        // The windows that have a place on the taskbar; none if KWin cannot be asked.
+        public List<Window> Windows()
         {
             string answer = Run(@"JSON.stringify(workspace.windowList()
                 .filter(w => w.normalWindow && !w.skipTaskbar)
                 .map(w => ({ id: String(w.internalId), pid: w.pid, app: String(w.resourceClass),
-                             desktopFile: String(w.desktopFileName), title: w.caption })))");
-            if (answer == null) return new List<OpenWindowInfo>();
-            return JsonSerializer.Deserialize<List<Window>>(answer).Select(w => new OpenWindowInfo
+                             desktopFile: String(w.desktopFileName), title: w.caption,
+                             fullScreen: w.fullScreen, active: w === workspace.activeWindow })))");
+            return answer == null ? new List<Window>() : JsonSerializer.Deserialize<List<Window>>(answer);
+        }
+
+        public IList<OpenWindowInfo> List()
+        {
+            return Windows().Select(w => new OpenWindowInfo
             {
                 Hwnd = Number(w.id),
                 Pid = w.pid,

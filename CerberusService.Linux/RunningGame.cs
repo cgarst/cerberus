@@ -19,6 +19,26 @@ namespace RoomAgent
             return appId != 0;
         }
 
+        public static bool IsReaper(int pid)
+        {
+            return ReaperArguments(pid) != null;
+        }
+
+        // Null if the process is not a reaper that Steam started a game with.
+        private static string[] ReaperArguments(int pid)
+        {
+            try
+            {
+                string[] args = File.ReadAllText("/proc/" + pid + "/cmdline").Split('\0');
+                return args.Length >= 3 && Path.GetFileName(args[0]) == "reaper" && args[1] == "SteamLaunch" ? args : null;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // The process ended, or belongs to another user.
+                return null;
+            }
+        }
+
         // Every one of them, oldest first.
         public static List<Instance> FindAll()
         {
@@ -28,8 +48,8 @@ namespace RoomAgent
                 if (!int.TryParse(Path.GetFileName(directory), out int id)) continue;
                 try
                 {
-                    string[] args = File.ReadAllText(Path.Combine(directory, "cmdline")).Split('\0');
-                    if (args.Length < 3 || Path.GetFileName(args[0]) != "reaper" || args[1] != "SteamLaunch") continue;
+                    string[] args = ReaperArguments(id);
+                    if (args == null) continue;
                     string value = args.FirstOrDefault(a => a.StartsWith("AppId=", StringComparison.Ordinal));
                     if (value == null || !uint.TryParse(value.Substring("AppId=".Length), out uint found) || found == 0) continue;
                     // Start time in clock ticks: the 20th field after the parenthesized program name.

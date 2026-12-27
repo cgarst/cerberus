@@ -19,13 +19,14 @@ namespace RoomAgent
 
         private readonly Func<string> _shortcutsFolder;
 
-        public LinuxSystemActions(ILogger logger, Func<string> shortcutsFolder, GameModeWindows.GameLookup games)
+        public LinuxSystemActions(ILogger logger, Func<string> shortcutsFolder, GameModeWindows.GameLookup games,
+            KWinWindows windows)
         {
             _games = new GameModeWindows(games, logger);
             _keyboard = new UinputSender(logger);
             _shortcutsFolder = shortcutsFolder;
             _logger = logger;
-            _windows = new KWinWindows(logger);
+            _windows = windows;
             _freezer = new LinuxGameFreezer(Path.Combine(HostPlatform.DataDirectory, "frozen-game.json"), logger,
                 _windows.Minimize, id => _windows.Restore(id));
             _launcher = new SteamLauncher(logger, Open);

@@ -95,11 +95,14 @@ namespace RoomAgent
             if (!GameModeIntegration.IsActive()) GameModeScreens.Release();
 
             using (ManualResetEventSlim stop = new ManualResetEventSlim())
-            using (LinuxSystemMonitor monitor = new LinuxSystemMonitor())
             {
-                LinuxSystemActions actions = new LinuxSystemActions(logger, () => config.ShortcutsDirectory, monitor.TryGetGameName);
+                // Shared, as each one listens on D-Bus for every answer KWin gives.
+                KWinWindows windows = new KWinWindows(logger);
+                DesktopGame desktopGame = new DesktopGame(windows, logger);
+                using LinuxSystemMonitor monitor = new LinuxSystemMonitor(desktopGame);
+                LinuxSystemActions actions = new LinuxSystemActions(logger, () => config.ShortcutsDirectory, monitor.TryGetGameName, windows);
                 using (RoomController controller = new RoomController(config, actions, new LinuxIdleMonitor(), new LinuxControllerMonitor(),
-                    new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(monitor.TryGetGameName), new SteamIntegration(), new AppLauncherIntegration() }), logger))
+                    new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(monitor.TryGetGameName, desktopGame), new SteamIntegration(), new AppLauncherIntegration() }), logger))
                 using (HttpServer server = new HttpServer(config, controller, logger, monitor))
                 {
                     Action<PosixSignalContext> handle = signal => { signal.Cancel = true; stop.Set(); };
@@ -112,7 +115,7 @@ namespace RoomAgent
                             HostPlatform.BootId(), HostPlatform.BootedByRestart);
                         server.Start();
                         Task startup = ApplyStartupProfile(controller, logger, stop.WaitHandle);
-                        Task controllers = WatchControllers(config, controller, logger, stop.WaitHandle);
+                        Task controllers = WatchControllers(config, controller, desktopGame, logger, stop.WaitHandle);
                         Task gameMode = WatchGameMode(config, controller, logger, startup, stop.WaitHandle);
                         stop.Wait();
                         gameMode.Wait(TimeSpan.FromSeconds(5));
@@ -202,7 +205,7 @@ namespace RoomAgent
             });
         }
 
-        private static Task WatchControllers(AgentConfig config, RoomController controller, ILogger logger, WaitHandle stop)
+        private static Task WatchControllers(AgentConfig config, RoomController controller, DesktopGame desktopGame, ILogger logger, WaitHandle stop)
         {
             return Task.Run(async () =>
             {
@@ -213,7 +216,7 @@ namespace RoomAgent
                         // Switching to Game Mode closes desktop programs, a running game among them.
                         // Checked only here, so a controller that connects mid-game stays unnoticed
                         // until it is turned on again.
-                        bool playing = RunningGame.TryFind(out _, out _);
+                        bool playing = RunningGame.TryFind(out _, out _) || desktopGame.Current != null;
                         await controller.CheckControllerTriggerAsync(playing).ConfigureAwait(false);
                     }
                     catch (Exception ex)

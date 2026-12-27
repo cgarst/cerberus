@@ -8,8 +8,9 @@ using System.Threading;
 
 namespace RoomAgent
 {
-    // Stops every process under a game's "reaper" with SIGSTOP. Steam itself keeps running, and
-    // so does reaper, which adopts any of them whose parent exits. The state is kept on disk so
+    // Stops a game with SIGSTOP: every process under its "reaper", or a game started without Steam
+    // and everything under it. Steam itself keeps running, and so does reaper, which adopts any
+    // process whose parent exits. The state is kept on disk so
     // that a game left frozen by a crash or an update is resumed the next time the service starts.
     internal sealed class LinuxGameFreezer
     {
@@ -77,7 +78,7 @@ namespace RoomAgent
                 }
 
                 long started = pid > 0 ? StartTime(pid) : 0;
-                Dictionary<int, long> processes = started == 0 ? null : Descendants(pid);
+                Dictionary<int, long> processes = started == 0 ? null : Processes(pid);
                 if (processes == null || processes.Count == 0)
                 {
                     error = "No game is running.";
@@ -138,7 +139,7 @@ namespace RoomAgent
             HashSet<int> signalled = new HashSet<int>();
             for (int pass = 0; pass < 20; pass++)
             {
-                List<KeyValuePair<int, long>> found = Descendants(game.Pid).Where(p => !signalled.Contains(p.Key)).ToList();
+                List<KeyValuePair<int, long>> found = Processes(game.Pid).Where(p => !signalled.Contains(p.Key)).ToList();
                 if (found.Count == 0) return true;
                 foreach (KeyValuePair<int, long> process in found) game.Processes[process.Key] = process.Value;
                 // Saved before stopping, so that a crash here leaves a record of them.
@@ -155,7 +156,7 @@ namespace RoomAgent
 
         private bool Continue(FrozenGame game)
         {
-            Dictionary<int, long> processes = Descendants(game.Pid);
+            Dictionary<int, long> processes = Processes(game.Pid);
             // A recorded ID may since have been given to another process.
             foreach (KeyValuePair<int, long> process in game.Processes)
             {
@@ -186,6 +187,15 @@ namespace RoomAgent
                 kill(pid, SigCont);
             }
             return any;
+        }
+
+        // What freezing stops. Reaper is left running; a game without one is stopped itself.
+        private static Dictionary<int, long> Processes(int root)
+        {
+            Dictionary<int, long> processes = Descendants(root);
+            long started = StartTime(root);
+            if (started != 0 && !RunningGame.IsReaper(root)) processes[root] = started;
+            return processes;
         }
 
         // Every process under this one, with its start time.

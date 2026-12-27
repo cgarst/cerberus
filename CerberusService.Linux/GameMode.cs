@@ -17,8 +17,11 @@ namespace RoomAgent
         // Waits for a screen that is asleep, until another switch replaces it.
         private CancellationTokenSource _waiting;
 
-        public GameModeIntegration(GameModeWindows.GameLookup games)
+        private readonly DesktopGame _desktopGame;
+
+        public GameModeIntegration(GameModeWindows.GameLookup games, DesktopGame desktopGame)
         {
+            _desktopGame = desktopGame;
             _games = games;
         }
 
@@ -165,9 +168,12 @@ namespace RoomAgent
         // Entering Game Mode closes the desktop's programs, and leaving or restarting it closes Steam's.
         public string GameClosedBy(EnvironmentConfig targetProfile)
         {
-            if (!RunningGame.TryFind(out uint appId, out _)) return null;
+            bool steam = RunningGame.TryFind(out uint appId, out _);
+            DesktopGame.Game desktop = steam ? null : _desktopGame.Current;
+            if (!steam && desktop == null) return null;
             bool stays = IsActive() ? KeepsGameMode(targetProfile, null) : !Wants(targetProfile);
             if (stays) return null;
+            if (desktop != null) return desktop.Name;
             return _games(appId, out string name) ? name : "the running game";
         }
 
