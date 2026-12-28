@@ -115,6 +115,34 @@ namespace RoomAgent
             lock (Gate) return Load().Any(s => (s.Forced || IsVirtualShown()) && DisplayCatalog.Contains(s.Monitor, monitor));
         }
 
+        // The screens in Game Mode, from the kernel. One forced off reads as unplugged there, so it
+        // is listed from what was recorded. HDR and refresh rate are not known here.
+        public static List<DisplayDeviceInfo> Displays()
+        {
+            List<DisplayDeviceInfo> displays = new List<DisplayDeviceInfo>();
+            foreach (string connector in Connectors())
+            {
+                string name = LinuxDisplays.MonitorName(connector);
+                if (name == null && Read(connector, "status") != "connected") continue;
+                displays.Add(new DisplayDeviceInfo
+                {
+                    FriendlyName = name ?? connector,
+                    DevicePath = connector,
+                    IsActive = IsShowing(connector),
+                    IsAvailable = true
+                });
+            }
+            lock (Gate)
+            {
+                foreach (Screen screen in Load().Where(s => s.Forced || IsVirtualShown()))
+                {
+                    if (displays.Any(d => d.DevicePath == screen.Connector)) continue;
+                    displays.Add(new DisplayDeviceInfo { FriendlyName = screen.Monitor, DevicePath = screen.Connector, IsAvailable = true });
+                }
+            }
+            return displays;
+        }
+
         // Stops forcing the monitor's screen off, and remembers the screens that are connected now.
         public static void Reveal(string monitor)
         {

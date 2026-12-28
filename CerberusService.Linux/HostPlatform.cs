@@ -61,6 +61,7 @@ namespace RoomAgent
         }
         public static List<DisplayDeviceInfo> GetAllDisplayInfos()
         {
+            if (GameModeIntegration.IsActive()) return GameModeScreens.Displays();
             List<DisplayDeviceInfo> displays = new List<DisplayDeviceInfo>();
             foreach (LinuxDisplays.Output output in LinuxDisplays.Query() ?? new List<LinuxDisplays.Output>())
             {
