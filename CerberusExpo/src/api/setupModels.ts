@@ -33,6 +33,8 @@ export interface PcConfig {
   Port: number;
   Profiles: PcProfile[];
   Displays: PcDisplayControl[];
+  /** A lighting provider's id or "none", by display name. Absent from older services. */
+  DisplayLighting?: Record<string, string>;
   ControllerTriggerProfileId: string;
   XboxReceiverTriggerEnabled: boolean;
   DisplaySettleDelayMs: number;
@@ -62,6 +64,15 @@ export interface SetupOptions {
   }[];
   audioDevices: string[];
   apps: string[];
+  /** Absent from older services. */
+  lighting?: {
+    id: string;
+    name: string;
+    /** Used by displays with no lighting chosen. */
+    isDefault: boolean;
+    /** Null for a provider that needs no pairing. */
+    connected: boolean | null;
+  }[];
 }
 
 export interface TvPairing {

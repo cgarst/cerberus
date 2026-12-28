@@ -23,6 +23,8 @@ namespace RoomAgent
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "CerberusService"); }
         }
 
+        public static IReadOnlyList<ILightingProvider> LightingProviders { get; } = new ILightingProvider[] { new HueSyncLighting() };
+
         public static IRemoteInputSender CreateRemoteInputSender() { return new WindowsRemoteInputSender(); }
         public static IBroadcastPresenter CreateBroadcastPresenter(ILogger logger) { return new WpfBroadcastPresenter(logger); }
         public static IWindowsUpdateClient CreateOsUpdateClient() { return new WindowsUpdateAgentClient(); }

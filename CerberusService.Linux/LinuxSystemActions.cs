@@ -101,6 +101,17 @@ namespace RoomAgent
             return outputs != null && LinuxDisplays.Find(outputs, expectedMonitor) != null;
         }
 
+        public List<string> GetShowingDisplays()
+        {
+            if (GameModeIntegration.IsActive())
+            {
+                // A stream's virtual screen has taken over from the real ones.
+                if (GameModeScreens.IsVirtualShown()) return new List<string>();
+            }
+            else if (LinuxDisplays.Query() == null) return null;
+            return HostPlatform.GetAllDisplayInfos().Where(d => d.IsActive).Select(d => d.FriendlyName).ToList();
+        }
+
         public void SwitchDisplay(EnvironmentConfig env)
         {
             if (string.IsNullOrWhiteSpace(env.Monitor)) return;

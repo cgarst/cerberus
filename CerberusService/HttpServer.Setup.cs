@@ -28,6 +28,12 @@ namespace RoomAgent
                 return true;
             }
 
+            if (method == "POST" && path == "/api/setup/lighting/connect")
+            {
+                await HandleLightingConnectAsync(req, res).ConfigureAwait(false);
+                return true;
+            }
+
             if (method == "POST" && (path == "/api/auth/password" || path == "/api/auth/revoke"))
             {
                 HandleCredentialChange(req, res, path == "/api/auth/password");
@@ -52,7 +58,15 @@ namespace RoomAgent
                 platform = OperatingSystem.IsWindows() ? "windows" : "linux",
                 displays,
                 audioDevices = HostPlatform.GetAudioPlaybackDevices().Select(a => a.Name).Distinct().ToList(),
-                apps = HostPlatform.GetAppSuggestions()
+                apps = HostPlatform.GetAppSuggestions(),
+                lighting = HostPlatform.LightingProviders.Select(p => new
+                {
+                    id = p.Id,
+                    name = p.Name,
+                    isDefault = p.IsDefault,
+                    // Null for a provider that needs no pairing.
+                    connected = (p as IPairedLightingProvider)?.IsConnected(_config)
+                }).ToList()
             }, JsonOptions));
         }
 
@@ -106,6 +120,28 @@ namespace RoomAgent
             catch (Exception ex)
             {
                 _logger.Warn("TV setup failed: " + ex.Message);
+                WriteJson(res, 502, JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions));
+            }
+        }
+
+        private async Task HandleLightingConnectAsync(HttpListenerRequest req, HttpListenerResponse res)
+        {
+            string id = GetString(ReadJsonBody(req), "id") ?? "";
+            IPairedLightingProvider provider = HostPlatform.LightingProviders.OfType<IPairedLightingProvider>()
+                .FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (provider == null)
+            {
+                WriteJson(res, 404, "{\"error\":\"Unknown lighting.\"}");
+                return;
+            }
+            try
+            {
+                await provider.ConnectAsync(_config).ConfigureAwait(false);
+                WriteJson(res, 200, "{\"status\":\"ok\"}");
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Connecting " + provider.Name + " failed: " + ex.Message);
                 WriteJson(res, 502, JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions));
             }
         }

@@ -322,6 +322,42 @@ namespace RoomAgent
             }
         }
 
+        // Keeps the lights matching what the displays are showing. Skipped during a switch,
+        // which sets them itself.
+        public void RefreshLighting()
+        {
+            if (!_gate.Wait(0)) return;
+            try
+            {
+                EnvironmentConfig active = ActiveProfile;
+                if (active != null && PendingProfileId == null)
+                {
+                    _integrationManager.RefreshLighting(active, new IntegrationContext(_config, _actions, _logger));
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Lighting check failed: " + ex.Message);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        public async Task WatchLightingAsync(System.Threading.CancellationToken stop, Func<bool> when = null)
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(3), stop).ConfigureAwait(false);
+                    if (when == null || when()) RefreshLighting();
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
         public async Task CheckStreamingStateAsync()
         {
             if (!_config.StreamingAutoDetectEnabled)

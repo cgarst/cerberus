@@ -361,6 +361,10 @@ export class RoomAgentClient {
   }
 
   /** Waits for someone to accept the prompt on the TV. */
+  async connectLighting(id: string): Promise<void> {
+    await this.request<unknown>('POST', '/api/setup/lighting/connect', { id }, 30000);
+  }
+
   async pairTv(display: PcDisplayControl): Promise<TvPairing> {
     return this.request<TvPairing>('POST', '/api/setup/tv/pair', { display }, 65000);
   }

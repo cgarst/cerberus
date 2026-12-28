@@ -81,6 +81,8 @@ namespace RoomAgent
         string GetOsdMode();
         bool TrySetOsdMode(string mode, out string currentMode, out bool currentEnabled);
         bool IsMonitorAvailable(string expectedMonitor);
+        // The names of the displays showing a picture now, or null when that cannot be read.
+        List<string> GetShowingDisplays();
         bool TrySwitchToVirtualDisplayFallback(out string displayName);
         void SwitchDisplay(EnvironmentConfig env);
         bool VerifyOutputDevices(EnvironmentConfig env, bool checkAudio, out string details);

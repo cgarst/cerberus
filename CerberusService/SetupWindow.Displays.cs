@@ -76,6 +76,13 @@ namespace RoomAgent
                     DisplayControlCombo.Items.Add(new ComboItem(DisplayConfig.LgControl, "LG webOS TV"));
                 }
                 SelectComboValue(DisplayControlCombo, tv?.Control ?? "");
+                if (DisplayLightingCombo.Items.Count == 0)
+                {
+                    // "" leaves the display on the default, Hue Sync.
+                    DisplayLightingCombo.Items.Add(new ComboItem("", "Hue Sync"));
+                    DisplayLightingCombo.Items.Add(new ComboItem("none", "None"));
+                }
+                SelectComboValue(DisplayLightingCombo, entry == null ? "" : _workingConfig.GetLightingFor(entry.Name) == "none" ? "none" : "");
                 DisplayControlPanel.Visibility = tv == null ? Visibility.Collapsed : Visibility.Visible;
                 TvHostBox.Text = tv?.Host ?? "";
                 TvMacBox.Text = tv?.MacAddress ?? "";
@@ -135,6 +142,15 @@ namespace RoomAgent
             RenderDisplayList();
             EnvironmentConfig profile = GetSelectedProfile();
             if (profile != null) RenderProfileDisplayControl(profile);
+        }
+
+        private void DisplayLightingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            DisplayEntry entry = GetSelectedDisplay();
+            if (_suppressEvents || entry == null) return;
+            string lighting = GetSelectedComboValue(DisplayLightingCombo);
+            if (lighting.Length == 0) _workingConfig.DisplayLighting.Remove(entry.Name);
+            else _workingConfig.DisplayLighting[entry.Name] = lighting;
         }
 
         private void TvField_Changed(object sender, TextChangedEventArgs e)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoomAgent
 {
@@ -73,6 +74,14 @@ namespace RoomAgent
             }
             entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             return entries;
+        }
+
+        // Whether a profile's display, or any real one for a profile that names none, is among
+        // those showing a picture. A stream to a virtual display leaves none of them.
+        public static bool IsShowing(AgentConfig config, IEnumerable<string> showing, string monitor)
+        {
+            return showing.Any(name => !IsVirtual(config, name) &&
+                (string.IsNullOrWhiteSpace(monitor) || Contains(name, monitor)));
         }
 
         private static bool IsVirtual(AgentConfig config, string name)

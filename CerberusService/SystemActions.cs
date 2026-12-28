@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -1055,6 +1056,12 @@ namespace RoomAgent
         public bool IsMonitorAvailable(string expectedMonitor)
         {
             return NativeInterop.IsMonitorAvailable(expectedMonitor);
+        }
+
+        public List<string> GetShowingDisplays()
+        {
+            var displays = NativeInterop.GetAllDisplayInfos();
+            return displays.Count == 0 ? null : displays.Where(d => d.IsActive).Select(d => d.FriendlyName).ToList();
         }
 
         public bool TrySwitchToVirtualDisplayFallback(out string displayName)

@@ -105,7 +105,7 @@ namespace RoomAgent
                 using LinuxSystemMonitor monitor = new LinuxSystemMonitor(desktopGame);
                 LinuxSystemActions actions = new LinuxSystemActions(logger, () => config.ShortcutsDirectory, monitor.TryGetGameName, windows);
                 using (RoomController controller = new RoomController(config, actions, new LinuxIdleMonitor(), new LinuxControllerMonitor(),
-                    new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(monitor.TryGetGameName, desktopGame), new SteamIntegration(), new AppLauncherIntegration() }), logger))
+                    new IntegrationManager(new IRoomIntegration[] { new GameModeIntegration(monitor.TryGetGameName, desktopGame), new SteamIntegration(), new LightingIntegration(HostPlatform.LightingProviders), new AppLauncherIntegration() }), logger))
                 using (HttpServer server = new HttpServer(config, controller, logger, monitor))
                 {
                     Action<PosixSignalContext> handle = signal => { signal.Cancel = true; stop.Set(); };
@@ -121,9 +121,14 @@ namespace RoomAgent
                         Task startup = ApplyStartupProfile(config, controller, logger, stop.WaitHandle);
                         Task controllers = WatchControllers(config, controller, desktopGame, logger, stop.WaitHandle);
                         Task gameMode = WatchGameMode(config, controller, logger, startup, stop.WaitHandle);
+                        // Waits for the startup profile, which may not be the one saved as active.
+                        using CancellationTokenSource lightingStop = new CancellationTokenSource();
+                        Task lighting = startup.ContinueWith(_ => controller.WatchLightingAsync(lightingStop.Token), TaskScheduler.Default).Unwrap();
                         Task streams = StreamScreen.Connector(config) == null ? Task.CompletedTask
                             : Task.Run(() => StreamScreen.Watch(config, logger, stop.WaitHandle));
                         stop.Wait();
+                        lightingStop.Cancel();
+                        lighting.Wait(TimeSpan.FromSeconds(5));
                         streams.Wait(TimeSpan.FromSeconds(5));
                         gameMode.Wait(TimeSpan.FromSeconds(5));
                         controllers.Wait(TimeSpan.FromSeconds(5));

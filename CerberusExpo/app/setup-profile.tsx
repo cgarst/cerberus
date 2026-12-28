@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import type { PcConfig, PcProfile, SetupOptions } from '../src/api/setupModels';
 import { ChoiceRow, overlaps, same, SetupButtons, StatusSection, type Choice } from '../src/setup/rows';
+import { lightingFor } from '../src/setup/lighting';
 import { useSetupDraft } from '../src/state/useSetupDraft';
 import { ButtonRow, FieldRow, Form, ItemRow, Section, ToggleRow } from '../src/ui/Form';
 
@@ -75,7 +76,8 @@ function bigPictureChoice(config: PcConfig, profile: PcProfile): BigPicture {
   return closes ? 'close' : 'leave';
 }
 
-function hueSync(profile: PcProfile) {
+// Saved as HueSync, its name from when Hue Sync was the only choice.
+function syncsLights(profile: PcProfile) {
   const section = integration(profile, 'huesync');
   return Boolean(has(section, 'enabled') ? section[findKey(section, 'enabled')] : profile.HueSync);
 }
@@ -111,6 +113,7 @@ function ProfileForm({ profile, config, options }: { profile: PcProfile; config:
     options.displays.find((d) => same(d.name, profile.Monitor)) ??
     options.displays.find((d) => overlaps(d.name, profile.Monitor));
   const modes = display?.modes ?? [];
+  const lighting = lightingFor(config, options, profile.Monitor);
 
   const resolution = `${profile.Width}x${profile.Height}`;
   const resolutions = new Map<string, string>([['0x0', 'Keep Current']]);
@@ -137,7 +140,7 @@ function ProfileForm({ profile, config, options }: { profile: PcProfile; config:
       ),
     }));
   // The override would win over the switch, so it goes.
-  const setHueSync = (on: boolean) => {
+  const setSyncLights = (on: boolean) => {
     const sectionKey = findKey(profile.Integrations, 'huesync');
     const { [findKey(integration(profile, 'huesync'), 'enabled')]: _, ...rest } = integration(profile, 'huesync');
     set({
@@ -264,8 +267,16 @@ function ProfileForm({ profile, config, options }: { profile: PcProfile; config:
               onChange={setBigPicture}
             />
           )}
-          {windows ? <ToggleRow title="Start Hue Sync" value={hueSync(profile)} onChange={setHueSync} /> : null}
         </Section>
+
+        {lighting ? (
+          <Section
+            title="Lights"
+            footer={`Uses ${lighting.name}${profile.Monitor ? ` on ${profile.Monitor}` : ''}. Choose it in the display's settings.`}
+          >
+            <ToggleRow title="Sync Lights" value={syncsLights(profile)} onChange={setSyncLights} />
+          </Section>
+        ) : null}
 
         {windows ? (
           <ItemList

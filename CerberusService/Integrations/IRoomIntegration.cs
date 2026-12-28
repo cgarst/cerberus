@@ -298,7 +298,7 @@ namespace RoomAgent
             return new IntegrationManager(new IRoomIntegration[]
             {
                 new SteamIntegration(),
-                new HueSyncIntegration(),
+                new LightingIntegration(HostPlatform.LightingProviders),
                 new AppLauncherIntegration()
             });
         }
@@ -306,6 +306,14 @@ namespace RoomAgent
         public IList<IRoomIntegration> Integrations
         {
             get { return _integrations.AsReadOnly(); }
+        }
+
+        public void RefreshLighting(EnvironmentConfig activeProfile, IntegrationContext context)
+        {
+            foreach (LightingIntegration lighting in _integrations.OfType<LightingIntegration>())
+            {
+                if (lighting.IsEnabled(context.Config)) lighting.Refresh(activeProfile, context);
+            }
         }
 
         public ISessionIntegration SessionFor(AgentConfig config, EnvironmentConfig profile)

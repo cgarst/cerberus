@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -58,6 +59,9 @@ namespace RoomAgent
         public string ControllerTriggerProfileId { get; set; }
         public Dictionary<string, Dictionary<string, object>> Integrations { get; set; }
         public List<DisplayConfig> Displays { get; set; }
+        // Which lighting follows each display, by its name: a provider's id, or "none". A
+        // display not named here uses the platform's default.
+        public Dictionary<string, string> DisplayLighting { get; set; }
         // Read from older settings and moved into Displays.
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public List<LegacyTvConfig> Tvs { get; set; }
@@ -400,6 +404,7 @@ namespace RoomAgent
             }
 
             NormalizeDisplays();
+            DisplayLighting = DisplayLighting ?? new Dictionary<string, string>();
 
             // Keep legacy Office/LivingRoom properties synced for backward compatibility
             Office = GetProfile("office") ?? GetDefaultProfile() ?? defaults.Office;
@@ -475,6 +480,21 @@ namespace RoomAgent
         }
 
         // The network control for the display a profile calls monitor, if it has any.
+        // The lighting chosen for the display a profile targets, or "" when none has been.
+        public string GetLightingFor(string monitor)
+        {
+            if (DisplayLighting == null || string.IsNullOrWhiteSpace(monitor)) return "";
+            List<KeyValuePair<string, string>> matches = DisplayLighting
+                .Where(d => string.Equals(d.Key, monitor, StringComparison.OrdinalIgnoreCase)).ToList();
+            // Names are matched the way GetDisplayFor matches them.
+            if (matches.Count == 0)
+            {
+                matches = DisplayLighting
+                    .Where(d => DisplayCatalog.Contains(d.Key, monitor) || DisplayCatalog.Contains(monitor, d.Key)).ToList();
+            }
+            return matches.Count == 1 ? matches[0].Value ?? "" : "";
+        }
+
         public DisplayConfig GetDisplayFor(string monitor)
         {
             if (Displays == null || string.IsNullOrWhiteSpace(monitor)) return null;
@@ -696,6 +716,10 @@ namespace RoomAgent
                 rawJson.IndexOf("\"Displays\"", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 Displays = updated.Displays;
+            }
+            if (rawJson == null || rawJson.IndexOf("\"DisplayLighting\"", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                DisplayLighting = updated.DisplayLighting;
             }
             VerifyRetryCount = updated.VerifyRetryCount;
             SteamPath = updated.SteamPath;

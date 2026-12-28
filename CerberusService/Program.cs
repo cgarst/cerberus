@@ -444,6 +444,8 @@ namespace RoomAgent
                         }
                     });
 
+                    Task.Run(() => controller.WatchLightingAsync(idleCts.Token, onScreen));
+
                     int pollMs = config.ControllerPollIntervalMs > 0 ? config.ControllerPollIntervalMs : 1000;
                     if (config.GetControllerTriggerProfile() != null)
                     {

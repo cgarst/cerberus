@@ -169,11 +169,11 @@
                             <TextBlock Grid.Row="7" Grid.Column="0" Text="Steam Big Picture on Switch" VerticalAlignment="Center" Margin="0,6,12,6" />
                             <ComboBox x:Name="ProfileBigPictureCombo" Grid.Row="7" Grid.Column="1" Margin="0,4" SelectionChanged="ProfileBigPictureCombo_SelectionChanged" />
 
-                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Hue Sync" VerticalAlignment="Center" Margin="0,6,12,6" />
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Lights" VerticalAlignment="Center" Margin="0,6,12,6" />
                             <CheckBox x:Name="ProfileHueSyncChk"
                                       Grid.Row="8"
                                       Grid.Column="1"
-                                      Content="Start Hue Sync with this profile"
+                                      Content="Sync lights with this profile"
                                       Margin="0,4"
                                       Checked="ProfileHueSyncChk_Changed"
                                       Unchecked="ProfileHueSyncChk_Changed" />
@@ -261,6 +261,9 @@
                         <StackPanel x:Name="DisplayEditor">
                             <TextBlock x:Name="DisplayNameText" FontWeight="SemiBold" Margin="0,4,0,0" />
                             <TextBlock x:Name="DisplayStateText" Opacity="0.72" FontSize="11.5" Margin="0,2,0,0" />
+                            <TextBlock Text="Lighting" Margin="0,10,0,2" />
+                            <ComboBox x:Name="DisplayLightingCombo" SelectionChanged="DisplayLightingCombo_SelectionChanged" />
+                            <TextBlock Text="The lights beside this display, used by profiles that sync lights." Opacity="0.72" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
                             <TextBlock Text="Network Control" Margin="0,10,0,2" />
                             <ComboBox x:Name="DisplayControlCombo" SelectionChanged="DisplayControlCombo_SelectionChanged" />
                             <TextBlock Text="Lets Cerberus power this display on and off, change its volume and select this PC's input." Opacity="0.72" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />

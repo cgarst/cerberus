@@ -86,6 +86,12 @@ function useDraft() {
       load();
     },
     reload: load,
+    // Unlike reload, this leaves the settings being edited alone.
+    reloadOptions: async () => {
+      const generation = opened.current;
+      const options = await client().fetchSetupOptions();
+      if (generation === opened.current) patch({ options });
+    },
     run,
     edit: (change: (config: PcConfig) => PcConfig) =>
       setDraft((d) => (d.config ? { ...d, config: change(d.config), dirty: true } : d)),

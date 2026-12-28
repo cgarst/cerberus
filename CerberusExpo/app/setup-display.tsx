@@ -1,6 +1,7 @@
 import React from 'react';
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import type { PcDisplayControl } from '../src/api/setupModels';
+import { lightingFor, lightingProviders, withLighting } from '../src/setup/lighting';
 import { ChoiceRow, same, SetupButtons, StatusSection } from '../src/setup/rows';
 import { useSetupDraft } from '../src/state/useSetupDraft';
 import { ButtonRow, FieldRow, Form, NoteRow, Section } from '../src/ui/Form';
@@ -11,10 +12,12 @@ const slug = (value: string) =>
 /** Network control of one of the PC's displays. */
 export default function SetupDisplayScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
-  const { config, inputs, working, edit, run, learnInputs } = useSetupDraft();
-  if (!config) return <Redirect href="/setup" />;
+  const { config, options, inputs, working, edit, run, learnInputs, reloadOptions } = useSetupDraft();
+  if (!config || !options) return <Redirect href="/setup" />;
 
   const tv = config.Displays.find((d) => same(d.Name, name));
+  const providers = lightingProviders(options);
+  const lighting = lightingFor(config, options, name);
   const update = (patch: Partial<PcDisplayControl>) =>
     edit((c) => ({ ...c, Displays: c.Displays.map((d) => (same(d.Name, name) ? { ...d, ...patch } : d)) }));
   const setControl = (Control: string) =>
@@ -50,6 +53,31 @@ export default function SetupDisplayScreen() {
             onChange={setControl}
           />
         </Section>
+
+        {providers.length > 0 ? (
+          <Section title="Lighting" footer="The lights beside this display, used by profiles that sync lights.">
+            <ChoiceRow
+              title="Lights"
+              value={lighting?.id ?? ''}
+              choices={[{ value: '', label: 'None' }, ...providers.map((p) => ({ value: p.id, label: p.name }))]}
+              onChange={(id) => edit((c) => withLighting(c, options, name, id))}
+            />
+            {lighting && lighting.connected !== null ? (
+              <ButtonRow
+                title={lighting.connected ? `Reconnect ${lighting.name}` : `Connect ${lighting.name}`}
+                icon="link"
+                disabled={working}
+                onPress={() =>
+                  void run(name, 'Connecting…', async (pc) => {
+                    await pc.connectLighting(lighting.id);
+                    await reloadOptions();
+                    return 'Connected.';
+                  })
+                }
+              />
+            ) : null}
+          </Section>
+        ) : null}
 
         {tv ? (
           <Section

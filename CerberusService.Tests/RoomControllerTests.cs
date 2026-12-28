@@ -43,6 +43,7 @@ namespace RoomAgent.Tests
         public bool VerifyMonitorOnlyResult = true;
         public bool SetAudioResult = false;
         public bool MonitorAvailableResult = true;
+        public List<string> ShowingDisplays = null;
         public bool PendingConsoleEnvironmentRevert = false;
 
         public void SwitchToFreshVirtualDesktop() { Calls.Add("vdesktop:new"); }
@@ -127,6 +128,7 @@ namespace RoomAgent.Tests
         }
         public string VirtualDisplayFallbackName = null;
         public bool IsMonitorAvailable(string expectedMonitor) { return MonitorAvailableResult; }
+        public List<string> GetShowingDisplays() { return ShowingDisplays; }
         public bool TrySwitchToVirtualDisplayFallback(out string displayName)
         {
             displayName = VirtualDisplayFallbackName;
