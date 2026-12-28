@@ -117,6 +117,14 @@ namespace RoomAgent
             }
             var outputs = LinuxDisplays.Query();
             bool monitorOk = true;
+            // Game Mode cannot list displays; the kernel says which one it is showing on. A stream's
+            // virtual screen stands in for the profile's.
+            if (GameModeIntegration.IsActive() && !GameModeScreens.IsVirtualShown() &&
+                !string.IsNullOrWhiteSpace(env.Monitor))
+            {
+                string connector = LinuxDisplays.ScanConnectors(env.Monitor);
+                monitorOk = connector != null && GameModeScreens.IsShowing(connector);
+            }
             if (outputs != null && !string.IsNullOrWhiteSpace(env.Monitor))
             {
                 var target = LinuxDisplays.Find(outputs, env.Monitor);

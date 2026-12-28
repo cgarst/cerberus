@@ -231,6 +231,9 @@ namespace RoomAgent
     {
         bool TakesOverDisplay(EnvironmentConfig profile);
 
+        // Whether the session is on and may be moved to a profile's screen.
+        bool IsRunning { get; }
+
         // Calls started once the session is up, before setting what needs its screen to be on.
         void EnterSession(EnvironmentConfig profile, IntegrationContext context, Action started);
     }

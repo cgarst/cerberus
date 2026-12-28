@@ -179,6 +179,9 @@ namespace RoomAgent
 
         public bool TakesOverDisplay(EnvironmentConfig profile) { return Wants(profile); }
 
+        // A stream's virtual screen is left where it is.
+        public bool IsRunning { get { return IsActive() && !GameModeScreens.IsVirtualShown(); } }
+
         public void EnterSession(EnvironmentConfig profile, IntegrationContext context, Action started)
         {
             StopWaiting();

@@ -1132,9 +1132,18 @@ namespace RoomAgent
                 try
                 {
                     // On Linux, this is what leaves Game Mode.
-                    _integrationManager.OnBeforeProfileSwitch(defaultProfile, defaultProfile,
-                        new IntegrationContext(_config, _actions, _logger));
-                    await ApplyDisplayAndAudioAsync(defaultProfile).ConfigureAwait(false);
+                    IntegrationContext context = new IntegrationContext(_config, _actions, _logger);
+                    _integrationManager.OnBeforeProfileSwitch(defaultProfile, defaultProfile, context);
+                    // A running Game Mode picks its own screen, so it has to be the one to move.
+                    ISessionIntegration session = _integrationManager.SessionFor(_config, defaultProfile);
+                    if (session != null && session.IsRunning)
+                    {
+                        session.EnterSession(defaultProfile, context, () => { });
+                    }
+                    else
+                    {
+                        await ApplyDisplayAndAudioAsync(defaultProfile).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception ex)
                 {
