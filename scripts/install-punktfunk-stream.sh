@@ -33,9 +33,10 @@ mkdir -p "$session/sessions.d"
 cat > "$session/punktfunk-gamescope-wrapper" <<'WRAPPER'
 #!/bin/sh
 # Added by Cerberus: punktfunk's gamescope, drawing the cursor and performance overlay into streams.
-# The HDR layer below is for games, not for gamescope itself.
+# The HDR layer below is for games, not for gamescope itself. Always compositing stops the
+# screen flickering when the cursor hides.
 unset VK_ADD_IMPLICIT_LAYER_PATH PUNKTFUNK_GAMESCOPE_WSI
-exec /usr/bin/punktfunk-gamescope --pipewire-composite-cursor --pipewire-composite-external-overlay "$@"
+exec /usr/bin/punktfunk-gamescope --pipewire-composite-cursor --pipewire-composite-external-overlay --force-composition "$@"
 WRAPPER
 chmod +x "$session/punktfunk-gamescope-wrapper"
 cat > "$session/sessions.d/ogui-steam" <<'OVERRIDE'
