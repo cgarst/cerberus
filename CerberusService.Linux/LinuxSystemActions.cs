@@ -228,6 +228,6 @@ namespace RoomAgent
                 ? new StreamingSessionInfo { Active = true, DisplayName = "punktfunk", Reason = "punktfunk stream" }
                 : new StreamingSessionInfo { Active = false, DisplayName = "", Reason = "" };
         }
-        public bool StopStreamingSession() { return false; }
+        public bool StopStreamingSession() { return StreamScreen.Stop(_logger); }
     }
 }

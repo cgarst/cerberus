@@ -1,7 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 
@@ -64,6 +67,47 @@ namespace RoomAgent
             catch (IOException) { return null; }
         }
 
+        // Ends every punktfunk session through its management API, with the token and the address
+        // that punktfunk leaves for programs of the same user.
+        public static bool Stop(ILogger logger)
+        {
+            try
+            {
+                string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config/punktfunk");
+                string url = Setting(Path.Combine(directory, "mgmt-endpoint"), "PUNKTFUNK_MGMT_URL");
+                string token = Setting(Path.Combine(directory, "mgmt-token"), "PUNKTFUNK_MGMT_TOKEN");
+                using (X509Certificate2 pinned = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(directory, "native-cert.pem")))
+                using (HttpClientHandler handler = new HttpClientHandler { UseProxy = false })
+                {
+                    // The certificate is self-signed. Only that one is given the token.
+                    handler.ServerCertificateCustomValidationCallback = (request, certificate, chain, errors) =>
+                        certificate != null && certificate.RawData.SequenceEqual(pinned.RawData);
+                    using (HttpClient client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) })
+                    using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Delete, url.TrimEnd('/') + "/api/v1/session"))
+                    {
+                        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                        using (HttpResponseMessage response = client.Send(request)) response.EnsureSuccessStatusCode();
+                    }
+                }
+                // The hook says the same a moment later, but the app asks straight away.
+                Stopped();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                logger.Error("Could not stop the punktfunk stream", ex);
+                return false;
+            }
+        }
+
+        // The value of a NAME=value line.
+        private static string Setting(string path, string name)
+        {
+            string line = File.ReadLines(path).FirstOrDefault(l => l.StartsWith(name + "=", StringComparison.Ordinal));
+            if (line == null) throw new InvalidDataException(path + " has no " + name + ".");
+            return line.Substring(name.Length + 1).Trim();
+        }
+
         // punktfunk idles Game Mode for a stream by writing a file, and attaches to the running
         // one if it cannot. A directory in the file's place makes sure it cannot. This relies on
         // how punktfunk 0.49 behaves, and it is gone after a restart of the PC.
@@ -98,8 +142,8 @@ namespace RoomAgent
 
                     Mode mode = GameModeIntegration.IsActive() ? Current() : null;
                     string wanted = mode?.ToString();
-                    // Undone by a profile switch or by Game Mode stopping. A switch made during a
-                    // stream stands until the stream ends or changes its mode.
+                    // Undone by a profile switch or by Game Mode stopping. A switch made in Steam or
+                    // on the desktop during a stream stands until the stream ends or changes its mode.
                     if (shown != null && !GameModeScreens.IsVirtualShown())
                     {
                         failed = shown;
