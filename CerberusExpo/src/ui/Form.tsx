@@ -46,8 +46,9 @@ export function Section({ title, footer, children }: P.SectionProps) {
   );
 }
 
-export function FieldRow({ placeholder, label, value, onChange, onBlur, keyboard, autoCapitalize }: P.FieldRowProps) {
-  return (
+export function FieldRow(props: P.FieldRowProps) {
+  const { placeholder, label, value, onChange, onBlur, keyboard, autoCapitalize, labeled, secure, onSubmit } = props;
+  const field = (
     <TextInput
       value={value}
       onChangeText={onChange}
@@ -59,22 +60,32 @@ export function FieldRow({ placeholder, label, value, onChange, onBlur, keyboard
       keyboardAppearance="dark"
       autoCapitalize={autoCapitalize ?? 'none'}
       autoCorrect={false}
-      style={[styles.row, styles.field]}
+      secureTextEntry={secure}
+      onSubmitEditing={onSubmit}
+      style={labeled ? [styles.field, styles.flex, styles.trailing] : [styles.row, styles.field]}
     />
+  );
+  if (!labeled) return field;
+  return (
+    <View style={styles.row}>
+      <T>{label}</T>
+      {field}
+    </View>
   );
 }
 
-export function ButtonRow({ title, icon, destructive, onPress }: P.ButtonRowProps) {
+export function ButtonRow({ title, icon, destructive, disabled, onPress }: P.ButtonRowProps) {
   const color = destructive ? Colors.red : Accent;
   return (
     <Pressable
       accessibilityRole="button"
+      disabled={disabled}
       onPress={() => {
         triggerHaptic('light');
         onPress();
       }}
       android_ripple={{ color: Colors.ripple }}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed, disabled && styles.disabled]}
     >
       {icon ? <Icon name={icon} color={color} /> : null}
       <T color={color} style={styles.flex}>
@@ -103,6 +114,17 @@ export function NavRow({ title, onPress }: P.NavRowProps) {
   );
 }
 
+export function ItemRow({ title, onRemove }: P.ItemRowProps) {
+  return (
+    <View style={styles.row}>
+      <T style={styles.flex}>{title}</T>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${title}`} hitSlop={10} onPress={onRemove}>
+        <Icon name="xmark" color={Colors.red} />
+      </Pressable>
+    </View>
+  );
+}
+
 export function ToggleRow({ title, value, onChange }: P.ToggleRowProps) {
   return (
     <View style={styles.row}>
@@ -122,13 +144,56 @@ export function ToggleRow({ title, value, onChange }: P.ToggleRowProps) {
   );
 }
 
-export function PickerRow({ title, value, options, onChange }: P.PickerRowProps) {
+export function PickerRow({ title, value, options, onChange, menu }: P.PickerRowProps) {
+  if (menu) return <Choices title={title} value={value} options={options} onChange={onChange} />;
   return (
     <View style={styles.row}>
       <T style={styles.flex}>{title}</T>
       <View style={styles.picker}>
         <Segmented label={title} value={value} options={options} onChange={onChange} />
       </View>
+    </View>
+  );
+}
+
+/** A value that opens into its choices. */
+function Choices({ title, value, options, onChange }: P.PickerRowProps) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        android_ripple={{ color: Colors.ripple }}
+        style={styles.row}
+      >
+        <T style={styles.flex}>{title}</T>
+        <T color={Colors.textSecondary} style={styles.chosen} numberOfLines={1}>
+          {options.find((o) => o.id === value)?.label ?? value}
+        </T>
+        <Icon name={open ? 'chevron.up' : 'chevron.down'} color={Colors.textMuted} />
+      </Pressable>
+      {open
+        ? options.map((option) => (
+            <Pressable
+              key={option.id}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: option.id === value }}
+              onPress={() => {
+                setOpen(false);
+                if (option.id === value) return;
+                triggerHaptic('light');
+                onChange(option.id);
+              }}
+              android_ripple={{ color: Colors.ripple }}
+              style={[styles.row, styles.choice]}
+            >
+              <T style={styles.flex}>{option.label}</T>
+              {option.id === value ? <Icon name="checkmark" color={Accent} /> : null}
+            </Pressable>
+          ))
+        : null}
     </View>
   );
 }
@@ -155,5 +220,9 @@ const styles = StyleSheet.create({
   field: { color: Colors.textBright, fontSize: 17 },
   picker: { width: 210 },
   flex: { flex: 1 },
+  trailing: { textAlign: 'right', minWidth: 0, padding: 0 },
+  chosen: { maxWidth: '55%' },
+  choice: { paddingLeft: 32 },
+  disabled: { opacity: 0.4 },
   pressed: { opacity: 0.6 },
 });

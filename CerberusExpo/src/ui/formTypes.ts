@@ -17,11 +17,17 @@ export interface FieldRowProps {
   onBlur?: () => void;
   keyboard?: 'default' | 'url' | 'number-pad' | 'decimal-pad';
   autoCapitalize?: 'none' | 'characters' | 'sentences';
+  /** Shows the label beside the field, for values a placeholder would not identify. */
+  labeled?: boolean;
+  secure?: boolean;
+  /** The keyboard's return key. */
+  onSubmit?: () => void;
 }
 export interface ButtonRowProps {
   title: string;
   icon?: string;
   destructive?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }
 export interface NavRowProps {
@@ -40,6 +46,13 @@ export interface PickerRowProps {
   value: string;
   options: { id: string; label: string }[];
   onChange: (id: string) => void;
+  /** For options too long or many to sit side by side. iOS always shows a menu. */
+  menu?: boolean;
+}
+export interface ItemRowProps {
+  title: string;
+  /** Swiped to on iOS. */
+  onRemove: () => void;
 }
 export interface NoteRowProps {
   text: string;

@@ -20,6 +20,7 @@ export function HeaderButtons({ items }: { items: HeaderItem[] }) {
                   key={item.label}
                   variant="plain"
                   label={item.label}
+                  disabled={item.disabled}
                   onPress={() => (item.menu ? setMenu(item) : item.onPress?.())}
                   style={styles.button}
                 >

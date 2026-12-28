@@ -25,6 +25,7 @@ export function HeaderButtons({ items }: { items: HeaderItem[] }) {
             key={item.label}
             icon={item.icon as never}
             accessibilityLabel={item.label}
+            disabled={item.disabled}
             onPress={() => {
               triggerHaptic('light');
               item.onPress?.();
