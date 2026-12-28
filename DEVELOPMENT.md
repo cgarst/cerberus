@@ -63,6 +63,8 @@ A profile with `"gameMode": {"enabled": true}` in its `Integrations` switches to
 
 To stream a running Game Mode through [punktfunk](https://docs.punktfunk.unom.io) without restarting it, run `./scripts/install-punktfunk-stream.sh` as yourself (it asks for `sudo`), after `allow-screen-moves.sh`. It needs `punktfunk-gamescope` and an unused DisplayPort, DP-1 unless another is named. While a stream runs, Game Mode moves to a virtual HDR screen on that port with the client's resolution and refresh rate, and moves back when the stream ends. A root helper (`cerberus-virtual-screen.py`, on a socket only your user can open) describes the screen; it takes only a width, height and refresh rate. punktfunk's `stream.started` and `stream.stopped` hooks tell the service when to move. To keep the session, the service puts a directory where punktfunk would write the file that idles Game Mode, which makes punktfunk 0.49 attach to the running session while still offering HDR. That is not a supported punktfunk setting: after a punktfunk update, try a stream with no game running. Two streams at once share the screen of the later one.
 
+`scripts/cerberus-nested-desktop.sh` runs a Plasma desktop inside Game Mode, so that using the desktop needs no session switch. It starts Bazzite's `steamos-nested-desktop` at the screen's size and resizes it when the screen changes. Copy it somewhere permanent, add it to Steam as a non-Steam game, and set the shortcut's game resolution to Native. KWin draws it at 60 Hz: its X11 window mode has that rate fixed, and its Wayland mode needs protocols gamescope does not offer.
+
 ## Exporting the web UI and demo mode
 
 To rebuild and sync `CerberusExpo` into `CerberusService/WebUI/`:
