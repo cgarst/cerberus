@@ -15,6 +15,9 @@ namespace RoomAgent
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "cerberus", "config.json");
             bool setPassword = false;
             bool gamescopeStopping = false;
+            // punktfunk's hooks. They only leave a note for the running service.
+            if (args.Length == 1 && args[0] == "--stream-started") { StreamScreen.Started(); return 0; }
+            if (args.Length == 1 && args[0] == "--stream-stopped") { StreamScreen.Stopped(); return 0; }
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--set-password") setPassword = true;
@@ -109,6 +112,7 @@ namespace RoomAgent
                     using (PosixSignalRegistration.Create(PosixSignal.SIGINT, handle))
                     using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, handle))
                     {
+                        if (StreamScreen.Connector(config) != null) StreamScreen.KeepGameMode(logger);
                         controller.RestoreActiveProfile(profile =>
                             GameModeIntegration.Wants(profile) == GameModeIntegration.IsActive() &&
                             actions.VerifyOutputDevices(profile, true, out _),
@@ -117,7 +121,10 @@ namespace RoomAgent
                         Task startup = ApplyStartupProfile(config, controller, logger, stop.WaitHandle);
                         Task controllers = WatchControllers(config, controller, desktopGame, logger, stop.WaitHandle);
                         Task gameMode = WatchGameMode(config, controller, logger, startup, stop.WaitHandle);
+                        Task streams = StreamScreen.Connector(config) == null ? Task.CompletedTask
+                            : Task.Run(() => StreamScreen.Watch(config, logger, stop.WaitHandle));
                         stop.Wait();
+                        streams.Wait(TimeSpan.FromSeconds(5));
                         gameMode.Wait(TimeSpan.FromSeconds(5));
                         controllers.Wait(TimeSpan.FromSeconds(5));
                         startup.Wait(TimeSpan.FromSeconds(5));

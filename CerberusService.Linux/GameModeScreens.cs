@@ -27,6 +27,71 @@ namespace RoomAgent
 
         private static readonly object Gate = new object();
 
+        // The port of the virtual screen while it is shown. The other screens are forced off
+        // for that time without changing what is recorded about them, to be put back after.
+        private static string VirtualPath
+        {
+            get { return Path.Combine(HostPlatform.DataDirectory, "game-mode-virtual-screen.txt"); }
+        }
+
+        public static bool IsVirtualShown() { return File.Exists(VirtualPath); }
+
+        // describe runs once the port is connected and before gamescope looks at it.
+        public static void ShowVirtual(string connector, Action describe, ILogger logger)
+        {
+            if (!CanMove()) throw new InvalidOperationException("Run scripts/allow-screen-moves.sh with sudo first.");
+            lock (Gate)
+            {
+                List<Screen> screens = Load();
+                Record(screens, connector);
+                Save(screens);
+                Directory.CreateDirectory(Path.GetDirectoryName(VirtualPath));
+                File.WriteAllText(VirtualPath, connector);
+                try
+                {
+                    Write(connector, "on");
+                    describe();
+                    foreach (string other in Connectors().Where(c => c != connector)) Write(other, "off");
+                }
+                catch (Exception)
+                {
+                    HideVirtual(connector, logger);
+                    throw;
+                }
+            }
+            Rescan();
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                if (IsShowing(connector))
+                {
+                    logger.Info("Game Mode is on the virtual screen on " + connector + ".");
+                    return;
+                }
+                Thread.Sleep(250);
+            }
+            HideVirtual(connector, logger);
+            throw new InvalidOperationException("Game Mode did not move to the virtual screen on " + connector + ".");
+        }
+
+        // Puts the screens back as they were before ShowVirtual. Does nothing if it is not shown.
+        public static void HideVirtual(string connector, ILogger logger)
+        {
+            lock (Gate)
+            {
+                if (!IsVirtualShown()) return;
+                string shown = File.ReadAllText(VirtualPath).Trim();
+                List<Screen> screens = Load();
+                foreach (string other in Connectors().Where(c => c != shown))
+                {
+                    Write(other, screens.Any(s => s.Connector == other && s.Forced) ? "off" : "detect");
+                }
+                Write(shown, "detect");
+                File.Delete(VirtualPath);
+            }
+            if (GameModeIntegration.IsActive()) Rescan();
+            logger?.Info("Put the screens back.");
+        }
+
         public static bool CanMove()
         {
             List<string> connectors = Connectors();
@@ -47,31 +112,38 @@ namespace RoomAgent
         // A screen forced off cannot be detected, so it counts as there until it is asked for.
         public static bool IsForced(string monitor)
         {
-            lock (Gate) return Load().Any(s => s.Forced && DisplayCatalog.Contains(s.Monitor, monitor));
+            lock (Gate) return Load().Any(s => (s.Forced || IsVirtualShown()) && DisplayCatalog.Contains(s.Monitor, monitor));
         }
 
         // Stops forcing the monitor's screen off, and remembers the screens that are connected now.
         public static void Reveal(string monitor)
         {
+            HideVirtual(null, null);
             lock (Gate)
             {
                 List<Screen> screens = Load();
-                foreach (string connector in Connectors())
-                {
-                    string name = LinuxDisplays.MonitorName(connector);
-                    if (name == null) continue;
-                    screens.RemoveAll(s => s.Connector == connector && !s.Forced);
-                    if (!screens.Any(s => s.Connector == connector))
-                    {
-                        screens.Add(new Screen { Connector = connector, Monitor = name });
-                    }
-                }
+                Record(screens, null);
                 foreach (Screen screen in screens.Where(s => s.Forced && DisplayCatalog.Contains(s.Monitor, monitor)))
                 {
                     Write(screen.Connector, "detect");
                     screen.Forced = false;
                 }
                 Save(screens);
+            }
+        }
+
+        // Adds the screens that are connected now.
+        private static void Record(List<Screen> screens, string except)
+        {
+            foreach (string connector in Connectors().Where(c => c != except))
+            {
+                string name = LinuxDisplays.MonitorName(connector);
+                if (name == null) continue;
+                screens.RemoveAll(s => s.Connector == connector && !s.Forced);
+                if (!screens.Any(s => s.Connector == connector))
+                {
+                    screens.Add(new Screen { Connector = connector, Monitor = name });
+                }
             }
         }
 
@@ -84,6 +156,7 @@ namespace RoomAgent
         // A screen that is asleep is forced off too, so that it cannot take over on waking.
         public static void MoveTo(string target, ILogger logger)
         {
+            HideVirtual(null, logger);
             lock (Gate)
             {
                 List<Screen> screens = Load();
@@ -116,6 +189,7 @@ namespace RoomAgent
         {
             lock (Gate)
             {
+                HideVirtual(null, null);
                 List<Screen> screens = Load();
                 if (!screens.Any(s => s.Forced)) return;
                 foreach (Screen screen in screens.Where(s => s.Forced))

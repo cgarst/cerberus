@@ -221,7 +221,13 @@ namespace RoomAgent
         public bool TrySetOsdEnabled(bool enabled, out bool currentState) { currentState = false; return false; }
         public string GetOsdMode() { return null; }
         public bool TrySetOsdMode(string mode, out string currentMode, out bool currentEnabled) { currentMode = "off"; currentEnabled = false; return false; }
-        public StreamingSessionInfo GetStreamingSessionInfo() { return new StreamingSessionInfo(); }
+        // punktfunk only, and only once its hooks are set up.
+        public StreamingSessionInfo GetStreamingSessionInfo()
+        {
+            return StreamScreen.Active
+                ? new StreamingSessionInfo { Active = true, DisplayName = "punktfunk", Reason = "punktfunk stream" }
+                : new StreamingSessionInfo { Active = false, DisplayName = "", Reason = "" };
+        }
         public bool StopStreamingSession() { return false; }
     }
 }

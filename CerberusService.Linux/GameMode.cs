@@ -299,6 +299,18 @@ namespace RoomAgent
             if (savedName != null) SaveMode(savedName, profile);
         }
 
+        // The virtual screen's mode, so that gamescope takes it rather than one saved before.
+        public static void SaveStreamMode(string connector, StreamScreen.Mode mode)
+        {
+            string name = null;
+            // A forced port takes a moment to have its description.
+            for (int attempt = 0; attempt < 20 && (name = LinuxDisplays.GamescopeName(connector)) == null; attempt++) Thread.Sleep(100);
+            if (name != null)
+            {
+                SaveMode(name, new EnvironmentConfig { Width = mode.Width, Height = mode.Height, RefreshRate = mode.Refresh });
+            }
+        }
+
         // Replaces the display's line, "name:WIDTHxHEIGHT@REFRESH range", and keeps the others.
         private static void SaveMode(string name, EnvironmentConfig profile)
         {
