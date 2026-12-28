@@ -18,7 +18,7 @@ import {
   WindowsResponse,
   WindowsUpdateStatus,
 } from './models';
-import type { PcConfig, PcDisplayControl, SetupOptions, TvPairing } from './setupModels';
+import type { Gamescope, PcConfig, PcDisplayControl, SetupOptions, TvPairing } from './setupModels';
 
 export type RoomAgentErrorKind =
   | 'invalid_configuration'
@@ -358,6 +358,17 @@ export class RoomAgentClient {
 
   async fetchSetupOptions(): Promise<SetupOptions> {
     return this.request<SetupOptions>('GET', '/api/setup', undefined, 15000);
+  }
+
+  /** Resolves to what happened, including anything left to do on the PC. */
+  async setNestedDesktop(install: boolean): Promise<string> {
+    const result = await this.request<{ message: string }>('POST', '/api/setup/nested-desktop', { install }, 60000);
+    return result.message;
+  }
+
+  async setGamescope(use: Gamescope): Promise<string> {
+    const result = await this.request<{ message: string }>('POST', '/api/setup/gamescope', { use }, 30000);
+    return result.message;
   }
 
   /** Waits for someone to accept the prompt on the TV. */

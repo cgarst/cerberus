@@ -17,6 +17,8 @@ namespace RoomAgent
     {
         private const string HelperSocket = "/run/cerberus-virtual-screen.sock";
 
+        public static bool HelperInstalled { get { return File.Exists(HelperSocket); } }
+
         public sealed class Mode
         {
             public int Width;

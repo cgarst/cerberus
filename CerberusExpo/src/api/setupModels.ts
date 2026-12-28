@@ -53,6 +53,8 @@ export interface PcConfig {
   [other: string]: unknown;
 }
 
+export type Gamescope = 'system' | 'punktfunk';
+
 export interface SetupOptions {
   platform: 'windows' | 'linux';
   displays: {
@@ -64,6 +66,10 @@ export interface SetupOptions {
   }[];
   audioDevices: string[];
   apps: string[];
+  /** Null or absent where there is nothing to choose. */
+  gamescope?: { current: Gamescope; streamScreenReady: boolean } | null;
+  /** Null or absent where the PC cannot run one. */
+  nestedDesktop?: { installed: boolean } | null;
   /** Absent from older services. */
   lighting?: {
     id: string;

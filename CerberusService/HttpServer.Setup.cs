@@ -34,6 +34,18 @@ namespace RoomAgent
                 return true;
             }
 
+            if (method == "POST" && path == "/api/setup/nested-desktop")
+            {
+                await HandleNestedDesktopAsync(req, res).ConfigureAwait(false);
+                return true;
+            }
+
+            if (method == "POST" && path == "/api/setup/gamescope")
+            {
+                HandleGamescope(req, res);
+                return true;
+            }
+
             if (method == "POST" && (path == "/api/auth/password" || path == "/api/auth/revoke"))
             {
                 HandleCredentialChange(req, res, path == "/api/auth/password");
@@ -59,6 +71,18 @@ namespace RoomAgent
                 displays,
                 audioDevices = HostPlatform.GetAudioPlaybackDevices().Select(a => a.Name).Distinct().ToList(),
                 apps = HostPlatform.GetAppSuggestions(),
+                // Null where there is nothing to choose.
+                gamescope = HostPlatform.Gamescope?.Available == true
+                    ? new
+                    {
+                        current = HostPlatform.Gamescope.UsingPunktfunk ? "punktfunk" : "system",
+                        streamScreenReady = HostPlatform.Gamescope.StreamScreenReady(_config)
+                    }
+                    : null,
+                // Null where the PC cannot run one.
+                nestedDesktop = HostPlatform.NestedDesktop?.Available == true
+                    ? new { installed = HostPlatform.NestedDesktop.Installed }
+                    : null,
                 lighting = HostPlatform.LightingProviders.Select(p => new
                 {
                     id = p.Id,
@@ -142,6 +166,51 @@ namespace RoomAgent
             catch (Exception ex)
             {
                 _logger.Warn("Connecting " + provider.Name + " failed: " + ex.Message);
+                WriteJson(res, 502, JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions));
+            }
+        }
+
+        private async Task HandleNestedDesktopAsync(HttpListenerRequest req, HttpListenerResponse res)
+        {
+            INestedDesktop desktop = HostPlatform.NestedDesktop;
+            Dictionary<string, object> body = ReadJsonBody(req);
+            string install = GetString(body, "install");
+            if (desktop?.Available != true || !bool.TryParse(install, out bool wanted))
+            {
+                WriteJson(res, 400, "{\"error\":\"This PC cannot run a nested desktop.\"}");
+                return;
+            }
+            try
+            {
+                string message = wanted
+                    ? await desktop.InstallAsync().ConfigureAwait(false)
+                    : await desktop.UninstallAsync().ConfigureAwait(false);
+                WriteJson(res, 200, JsonSerializer.Serialize(new { message }, JsonOptions));
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Nested desktop setup failed: " + ex.Message);
+                WriteJson(res, 502, JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions));
+            }
+        }
+
+        private void HandleGamescope(HttpListenerRequest req, HttpListenerResponse res)
+        {
+            IGamescopeChoice gamescope = HostPlatform.Gamescope;
+            string wanted = GetString(ReadJsonBody(req), "use");
+            if (gamescope?.Available != true || (wanted != "system" && wanted != "punktfunk"))
+            {
+                WriteJson(res, 400, "{\"error\":\"This PC has no such gamescope.\"}");
+                return;
+            }
+            try
+            {
+                string message = gamescope.Use(wanted == "punktfunk");
+                WriteJson(res, 200, JsonSerializer.Serialize(new { message }, JsonOptions));
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("Choosing gamescope failed: " + ex.Message);
                 WriteJson(res, 502, JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions));
             }
         }

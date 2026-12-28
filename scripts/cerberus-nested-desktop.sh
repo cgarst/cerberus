@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A Plasma desktop as a program inside Game Mode, sized to the screen gamescope gives it and
-# resized when that changes. Add it to Steam as a non-Steam game, with its game resolution set to
-# Native. It runs Bazzite's steamos-nested-desktop; KWin draws such a desktop at 60 Hz.
+# resized when that changes. PC Setup installs it and adds it to Steam as a non-Steam game, with
+# its game resolution set to Native. It runs Bazzite's steamos-nested-desktop; KWin draws such a desktop at 60 Hz.
 
 # Game Mode's settings for its own apps break Plasma: with QT_QPA_PLATFORM=xcb the
 # shell sees no screens and draws no wallpaper or panel. The input method and
@@ -14,6 +14,9 @@ unset GAMESCOPE_WAYLAND_DISPLAY
 # its error dialog is a GTK program that fails the same way, opening another without end.
 unset PUNKTFUNK_GAMESCOPE_WSI VK_ADD_IMPLICIT_LAYER_PATH DXVK_HDR
 export DISABLE_GAMESCOPE_WSI=1 ENABLE_GAMESCOPE_WSI=0
+# Game Mode sets this to nothing, which leaves the desktop's portal unable to open links in a
+# browser or show file dialogs.
+unset XDG_DESKTOP_PORTAL_DIR
 
 launcher="${CERBERUS_NESTED_LAUNCHER:-/usr/bin/steamos-nested-desktop}"
 
@@ -107,4 +110,25 @@ follow &
 follower=$!
 trap 'kill "$follower" "$keyboard_watcher" 2>/dev/null' EXIT
 
-"$launcher"
+status=0
+"$launcher" || status=$?
+
+# Some of Plasma's programs outlive it, and Steam keeps the title open, on a blank screen, until
+# they are all gone. They are told apart by the runtime directory the launcher gave them.
+leftovers() {
+    local process
+    for process in /proc/[0-9]*; do
+        if grep -qzxF "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR/nested_plasma" "$process/environ" 2>/dev/null; then
+            echo "${process#/proc/}"
+        fi
+    done
+}
+# shellcheck disable=SC2046 # One argument for each process.
+kill $(leftovers) 2>/dev/null
+for _ in 1 2 3 4 5; do
+    [ -n "$(leftovers)" ] || break
+    sleep 1
+done
+# shellcheck disable=SC2046
+kill -9 $(leftovers) 2>/dev/null
+exit "$status"

@@ -25,6 +25,8 @@ namespace RoomAgent
 
         public static IReadOnlyList<ILightingProvider> LightingProviders { get; } = new ILightingProvider[] { new HueSyncLighting() };
 
+        public static INestedDesktop NestedDesktop { get { return null; } }
+        public static IGamescopeChoice Gamescope { get { return null; } }
         public static IRemoteInputSender CreateRemoteInputSender() { return new WindowsRemoteInputSender(); }
         public static IBroadcastPresenter CreateBroadcastPresenter(ILogger logger) { return new WpfBroadcastPresenter(logger); }
         public static IWindowsUpdateClient CreateOsUpdateClient() { return new WindowsUpdateAgentClient(); }

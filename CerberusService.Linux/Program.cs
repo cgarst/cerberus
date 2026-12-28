@@ -118,6 +118,7 @@ namespace RoomAgent
                             actions.VerifyOutputDevices(profile, true, out _),
                             HostPlatform.BootId(), HostPlatform.BootedByRestart);
                         server.Start();
+                        ((NestedDesktop)HostPlatform.NestedDesktop).Refresh(logger);
                         Task startup = ApplyStartupProfile(config, controller, logger, stop.WaitHandle);
                         Task controllers = WatchControllers(config, controller, desktopGame, logger, stop.WaitHandle);
                         Task gameMode = WatchGameMode(config, controller, logger, startup, stop.WaitHandle);

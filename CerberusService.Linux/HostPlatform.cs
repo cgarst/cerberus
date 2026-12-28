@@ -51,6 +51,10 @@ namespace RoomAgent
 
         public static IReadOnlyList<ILightingProvider> LightingProviders { get; } = new ILightingProvider[] { new HyperLedLighting() };
 
+        public static INestedDesktop NestedDesktop { get; } = new NestedDesktop();
+
+        public static IGamescopeChoice Gamescope { get; } = new GamescopeChoice();
+
         public static IRemoteInputSender CreateRemoteInputSender() { return new UinputSender(); }
         public static IBroadcastPresenter CreateBroadcastPresenter(ILogger logger) { return new UnsupportedBroadcastPresenter(); }
         public static IWindowsUpdateClient CreateOsUpdateClient() { return new UnsupportedUpdateClient(); }

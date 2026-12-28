@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Redirect, useRouter } from 'expo-router';
-import type { PcConfig, PcProfile, SetupOptions } from '../src/api/setupModels';
+import type { Gamescope, PcConfig, PcProfile, SetupOptions } from '../src/api/setupModels';
 import { ChoiceRow, NumberRow, same, SetupButtons, StatusSection, type Choice } from '../src/setup/rows';
 import { usePCRemote } from '../src/state/usePCRemote';
 import { useSetupDraft } from '../src/state/useSetupDraft';
@@ -19,6 +19,10 @@ const CHANNELS: Choice<string>[] = [
   { value: 'beta', label: 'Beta' },
   { value: 'alpha', label: 'Alpha' },
   { value: 'off', label: 'Off (Disabled)' },
+];
+const GAMESCOPES: Choice<Gamescope>[] = [
+  { value: 'system', label: 'System' },
+  { value: 'punktfunk', label: 'punktfunk' },
 ];
 const NO_TRIGGER = 'disabled';
 
@@ -233,6 +237,9 @@ function Loaded({ config, options }: { config: PcConfig; options: SetupOptions }
           </Section>
         ) : null}
 
+        {options.gamescope ? <GamescopeSections {...options.gamescope} /> : null}
+        {options.nestedDesktop ? <NestedDesktopSections installed={options.nestedDesktop.installed} /> : null}
+
         <Section title="App Shortcuts" footer="Leave blank to use the Desktop folder.">
           <FieldRow
             label="Shortcut Folder"
@@ -244,6 +251,60 @@ function Loaded({ config, options }: { config: PcConfig; options: SetupOptions }
 
         <AccessSections />
       </Form>
+    </>
+  );
+}
+
+function GamescopeSections({ current, streamScreenReady }: NonNullable<SetupOptions['gamescope']>) {
+  const { working, run, reloadOptions } = useSetupDraft();
+  const use = (next: Gamescope) => {
+    if (next === current || working) return;
+    void run('gamescope', 'Switching…', async (pc) => {
+      const message = await pc.setGamescope(next);
+      await reloadOptions();
+      return message;
+    });
+  };
+  const hdr = "punktfunk's gamescope lets streams of Game Mode be in HDR. A change applies when Game Mode next starts.";
+  const screen = streamScreenReady
+    ? ''
+    : ' To have streams use the client\u2019s resolution, run scripts/install-punktfunk-stream.sh on the PC.';
+  return (
+    <>
+      <Section title="Game Mode Compositor" footer={hdr + screen}>
+        <ChoiceRow title="Gamescope" value={current} choices={GAMESCOPES} onChange={use} />
+      </Section>
+      <StatusSection at="gamescope" />
+    </>
+  );
+}
+
+function NestedDesktopSections({ installed }: { installed: boolean }) {
+  const { working, run, reloadOptions } = useSetupDraft();
+  const set = (install: boolean) =>
+    void run('nested', install ? 'Installing…' : 'Uninstalling…', async (pc) => {
+      const message = await pc.setNestedDesktop(install);
+      await reloadOptions();
+      return message;
+    });
+  return (
+    <>
+      <Section
+        title="Nested Desktop"
+        footer="A desktop that runs as a title in Game Mode, so that using it needs no session switch."
+      >
+        <NoteRow text={installed ? 'Installed' : 'Not installed'} />
+        <ButtonRow
+          title={installed ? 'Reinstall' : 'Install'}
+          icon="arrow.down.circle"
+          disabled={working}
+          onPress={() => set(true)}
+        />
+        {installed ? (
+          <ButtonRow title="Uninstall" icon="trash" destructive disabled={working} onPress={() => set(false)} />
+        ) : null}
+      </Section>
+      <StatusSection at="nested" />
     </>
   );
 }

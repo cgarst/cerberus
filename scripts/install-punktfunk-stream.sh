@@ -27,33 +27,11 @@ sudo systemctl daemon-reload
 sudo systemctl enable cerberus-virtual-screen.socket
 sudo systemctl restart cerberus-virtual-screen.socket
 
-# Game Mode in punktfunk's gamescope, which can be captured in HDR.
+# Game Mode in punktfunk's gamescope, which can be captured in HDR. PC Setup switches between it
+# and the system's.
 session="$HOME/.config/gamescope-session-plus"
-mkdir -p "$session/sessions.d"
-cat > "$session/punktfunk-gamescope-wrapper" <<'WRAPPER'
-#!/bin/sh
-# Added by Cerberus: punktfunk's gamescope, drawing the cursor and performance overlay into streams.
-# The HDR layer below is for games, not for gamescope itself. Always compositing stops the
-# screen flickering when the cursor hides.
-unset VK_ADD_IMPLICIT_LAYER_PATH PUNKTFUNK_GAMESCOPE_WSI
-exec /usr/bin/punktfunk-gamescope --pipewire-composite-cursor --pipewire-composite-external-overlay --force-composition "$@"
-WRAPPER
-chmod +x "$session/punktfunk-gamescope-wrapper"
-cat > "$session/sessions.d/ogui-steam" <<'OVERRIDE'
-# Added by Cerberus: run Game Mode in punktfunk's gamescope. Delete to go back to the system's.
-if [ -x /usr/bin/punktfunk-gamescope ]; then
-    GAMESCOPE_BIN="$HOME/.config/gamescope-session-plus/punktfunk-gamescope-wrapper"
-    # Games hand HDR to gamescope through a Vulkan layer, which has to match it. These are what
-    # punktfunk sets in sessions it starts itself.
-    if [ -f /usr/lib/punktfunk/vulkan/implicit_layer.d/punktfunk_gamescope_wsi.json ]; then
-        VK_ADD_IMPLICIT_LAYER_PATH=/usr/lib/punktfunk/vulkan/implicit_layer.d
-        PUNKTFUNK_GAMESCOPE_WSI=1
-        DISABLE_GAMESCOPE_WSI=1
-        ENABLE_GAMESCOPE_WSI=0
-        DXVK_HDR=1
-    fi
-fi
-OVERRIDE
+install -D -m 755 "$ROOT/scripts/punktfunk-gamescope-wrapper.sh" "$session/punktfunk-gamescope-wrapper"
+install -D -m 644 "$ROOT/scripts/punktfunk-gamescope-session.sh" "$session/sessions.d/ogui-steam"
 
 # Attach mode would stream in SDR.
 [ ! -f "$HOME/.config/punktfunk/host.env" ] || sed -i '/^PUNKTFUNK_GAMESCOPE_ATTACH=/d' "$HOME/.config/punktfunk/host.env"

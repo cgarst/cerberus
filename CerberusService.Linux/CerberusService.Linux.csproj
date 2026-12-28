@@ -20,10 +20,14 @@
     <Compile Include="../CerberusService/ISystemActions.cs;../CerberusService/ISystemMonitor.cs;../CerberusService/IMonitors.cs" />
     <Compile Include="../CerberusService/IBroadcastPresenter.cs;../CerberusService/FrozenGame.cs;../CerberusService/DisplayDeviceInfo.cs" />
     <Compile Include="../CerberusService/UpdateService.cs;../CerberusService/WindowsUpdateService.cs" />
-    <Compile Include="../CerberusService/HttpServer.Setup.cs" />
+    <Compile Include="../CerberusService/HttpServer.Setup.cs;../CerberusService/INestedDesktop.cs;../CerberusService/IGamescopeChoice.cs" />
     <Compile Include="../CerberusService/Integrations/*.cs" />
     <Compile Include="../CerberusService/Tv/*.cs" />
     <EmbeddedResource Include="../CerberusService/WebUI/**" LogicalName="WebUI/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="../CerberusExpo/public/apple-touch-icon.png" LogicalName="apple-touch-icon.png" />
+    <EmbeddedResource Include="../scripts/cerberus-nested-desktop.sh" LogicalName="cerberus-nested-desktop.sh" />
+    <EmbeddedResource Include="../scripts/cerberus-return-to-gaming.sh" LogicalName="cerberus-return-to-gaming.sh" />
+    <EmbeddedResource Include="../scripts/punktfunk-gamescope-wrapper.sh" LogicalName="punktfunk-gamescope-wrapper.sh" />
+    <EmbeddedResource Include="../scripts/punktfunk-gamescope-session.sh" LogicalName="punktfunk-gamescope-session.sh" />
   </ItemGroup>
 </Project>

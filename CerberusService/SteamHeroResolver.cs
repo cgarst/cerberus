@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace RoomAgent
@@ -746,6 +747,15 @@ namespace RoomAgent
             }
 
             return null;
+        }
+
+        // The ids of the shortcuts in one shortcuts.vdf that run the given program.
+        public static List<uint> ShortcutsRunning(byte[] data, string exe)
+        {
+            return ParseShortcutsVdf(data, "")
+                .Where(s => s.AppId != 0 && string.Equals(s.ExePath?.Trim('"'), exe, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.AppId)
+                .ToList();
         }
 
         private static List<NonSteamShortcutEntry> ParseShortcutsVdf(byte[] data, string userId)
