@@ -181,11 +181,13 @@ namespace RoomAgent
                 await startup.ConfigureAwait(false);
                 int entered = 0;
                 int left = 0;
+                int seconds = 0;
                 while (!stop.WaitOne(1000))
                 {
                     try
                     {
                         bool active = GameModeIntegration.IsActive();
+                        if (active && ++seconds % 5 == 0) GameModeIntegration.KeepCompositing(logger);
                         bool expected = GameModeIntegration.Wants(controller.ActiveProfile);
                         bool idle = !controller.IsSwitching;
                         entered = idle && active && !expected ? entered + 1 : 0;

@@ -73,6 +73,43 @@ namespace RoomAgent
             if (changed) Thread.Sleep(2000);
         }
 
+        // Steam turns gamescope's forced compositing off again, which undoes --force-composition and
+        // brings back the flash as the cursor hides. This turns it back on where gamescope was
+        // started with that option.
+        public static void KeepCompositing(ILogger logger)
+        {
+            const string property = "GAMESCOPE_COMPOSITE_FORCE";
+            if (!StartedCompositing()) return;
+            foreach (string socket in Directory.GetFiles("/tmp/.X11-unix", "X*"))
+            {
+                string display = ":" + Path.GetFileName(socket).Substring(1);
+                // Gamescope's first X server, the one Steam writes to.
+                if (!Xprop(display, "GAMESCOPE_XWAYLAND_SERVER_ID").TrimEnd().EndsWith("= 0", StringComparison.Ordinal)) continue;
+                if (!Xprop(display, property).TrimEnd().EndsWith("= 0", StringComparison.Ordinal)) continue;
+                Xprop(display, "-f", property, "32c", "-set", property, "1");
+                logger.Info("Turned gamescope's forced compositing back on.");
+            }
+        }
+
+        private static bool StartedCompositing()
+        {
+            foreach (string dir in Directory.GetDirectories("/proc"))
+            {
+                if (!int.TryParse(Path.GetFileName(dir), out _)) continue;
+                try
+                {
+                    string[] args = File.ReadAllText(Path.Combine(dir, "cmdline")).Split('\0');
+                    if (args[0].EndsWith("gamescope", StringComparison.Ordinal) &&
+                        Array.IndexOf(args, "--force-composition") > 0) return true;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // Ended meanwhile, or another user's.
+                }
+            }
+            return false;
+        }
+
         // Output of xprop on one X server's root window, or "" if it fails.
         private static string Xprop(string display, params string[] args)
         {
