@@ -114,9 +114,9 @@ namespace RoomAgent
             StreamingConsoleEnvironmentCombo.Items.Add(new ComboItem("xbox", "Xbox Mode"));
             StreamingConsoleEnvironmentCombo.Items.Add(new ComboItem("minimize-all", "Minimize All"));
 
-            SteamCloseModeCombo.Items.Add(new ComboItem("exit-bigpicture", "Exit Big Picture"));
-            SteamCloseModeCombo.Items.Add(new ComboItem("close-window", "Close Steam Window"));
-            SteamCloseModeCombo.Items.Add(new ComboItem("none", "Do Nothing"));
+            ProfileBigPictureCombo.Items.Add(new ComboItem("open", "Open"));
+            ProfileBigPictureCombo.Items.Add(new ComboItem("close", "Close"));
+            ProfileBigPictureCombo.Items.Add(new ComboItem("leave", "Leave as is"));
 
             UpdateChannelCombo.Items.Add(new ComboItem("auto", "Auto (Match Installed Build)"));
             UpdateChannelCombo.Items.Add(new ComboItem("stable", "Stable"));
@@ -185,7 +185,6 @@ namespace RoomAgent
                 IdleRevertBox.Text = _workingConfig.IdleRevertMinutes.ToString();
                 DisplaySettleBox.Text = _workingConfig.DisplaySettleDelayMs.ToString();
                 SteamPathBox.Text = _workingConfig.SteamPath ?? "";
-                SelectComboValue(SteamCloseModeCombo, _workingConfig.SteamCloseMode ?? "exit-bigpicture");
                 ShortcutsDirectoryBox.Text = _workingConfig.ShortcutsDirectory ?? "";
                 SelectComboValue(UpdateChannelCombo, _workingConfig.UpdateChannel ?? "auto");
                 CheckUpdatesOnStartupChk.IsChecked = _workingConfig.CheckForUpdatesOnStartup;
@@ -528,6 +527,8 @@ namespace RoomAgent
                 ProfileHdrCombo.IsEnabled = hasProfile;
                 ProfileConsoleEnvironmentCombo.IsEnabled = hasProfile;
                 ProfileDisplayOffChk.IsEnabled = hasProfile;
+                ProfileBigPictureCombo.IsEnabled = hasProfile;
+                ProfileHueSyncChk.IsEnabled = hasProfile;
                 // The default profile is always enabled.
                 ProfileEnabledChk.IsEnabled = hasProfile && !p.IsDefault;
                 ProfileCloseAppsList.IsEnabled = hasProfile;
@@ -560,6 +561,9 @@ namespace RoomAgent
                 string hdrVal = p.Hdr == null ? "null" : (p.Hdr.Value ? "true" : "false");
                 SelectComboValue(ProfileHdrCombo, hdrVal);
                 SelectComboValue(ProfileConsoleEnvironmentCombo, string.IsNullOrEmpty(p.ConsoleEnvironmentMode) ? "off" : p.ConsoleEnvironmentMode);
+
+                SelectComboValue(ProfileBigPictureCombo, SteamIntegration.BigPictureChoice(_workingConfig, p));
+                ProfileHueSyncChk.IsChecked = IntegrationConfigHelper.GetProfileBool(p, "huesync", "enabled", p.HueSync);
 
                 RenderProfileDisplayControl(p);
 
@@ -879,6 +883,21 @@ namespace RoomAgent
         private void ProfileConsoleEnvironmentCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             CommitCurrentProfileField(p => p.ConsoleEnvironmentMode = GetSelectedComboValue(ProfileConsoleEnvironmentCombo));
+        }
+
+        private void ProfileBigPictureCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            CommitCurrentProfileField(p => SteamIntegration.SetBigPictureChoice(_workingConfig, p, GetSelectedComboValue(ProfileBigPictureCombo)));
+        }
+
+        private void ProfileHueSyncChk_Changed(object sender, RoutedEventArgs e)
+        {
+            CommitCurrentProfileField(p =>
+            {
+                p.HueSync = ProfileHueSyncChk.IsChecked == true;
+                // It would override the checkbox.
+                IntegrationConfigHelper.RemoveProfileValue(p, "huesync", "enabled");
+            });
         }
 
         private static void PopulateStringListBox(ListBox listBox, string[] items)
@@ -1621,7 +1640,6 @@ namespace RoomAgent
                 if (TryParseIntInRange(IdleRevertBox.Text, 0, 1440, out int idleRevert)) _workingConfig.IdleRevertMinutes = idleRevert;
                 if (TryParseIntInRange(DisplaySettleBox.Text, 0, 30000, out int settleMs)) _workingConfig.DisplaySettleDelayMs = settleMs;
                 _workingConfig.SteamPath = SteamPathBox.Text.Trim();
-                _workingConfig.SteamCloseMode = GetSelectedComboValue(SteamCloseModeCombo);
                 _workingConfig.ShortcutsDirectory = ShortcutsDirectoryBox.Text.Trim();
                 _workingConfig.UpdateChannel = GetSelectedComboValue(UpdateChannelCombo) ?? "auto";
                 _workingConfig.CheckForUpdatesOnStartup = CheckUpdatesOnStartupChk.IsChecked == true;

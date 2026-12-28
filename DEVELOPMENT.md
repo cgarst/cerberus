@@ -48,6 +48,26 @@ Liquid Glass is only for controls that float over content: the home screen's act
 
 Scripting has no UDP in JavaScript, and iOS refuses broadcasts to it, so `wake.ts` uses its embedded Python to send the magic packet to the PC's IP address.
 
+## Settings only in config.json
+
+The setup screens leave these out.
+
+| Setting | What it does |
+| --- | --- |
+| `VerifyRetryCount` | Extra attempts when a display or audio switch does not verify. |
+| `ControllerPollIntervalMs` | How often the controller trigger checks. |
+| `LogDirectory` | Log folder, relative to the config file. |
+| `StreamingVirtualDisplayPatterns` | Names of virtual displays. Matching displays are also left out of setup. |
+| `StreamingServiceNames`, `StreamingProcessNames` | How a GameStream host is found (Windows). |
+| `XboxReceiverDevicePrefixes` | Hardware IDs that count for the controller trigger (Windows). |
+| `HueSyncPath` | Where Hue Sync is installed (Windows). |
+| `LivingRoomDesktopColor`, `LivingRoomDesktopColorEnabled` | Plain desktop colour for the console environment (Windows). |
+| `SteamCloseMode` | `exit-bigpicture` (default), `shutdown` to exit Steam (Windows), `exit-steam` (Linux) or `none` to close nothing. |
+| `Integrations.steam.closeMode` | Overrides `SteamCloseMode`. |
+| `Integrations.<steam, huesync or appLauncher>.enabled` | `false` turns that integration off. |
+| `Integrations.gameMode.turnHdrOffOnExit` | Turns HDR off as Game Mode stops (Linux). |
+| `Integrations.gameMode.streamScreen` | The unused port that streams use (Linux). |
+
 ## Linux service (in progress)
 
 `CerberusService.Linux/` compiles the portable sources from `CerberusService/` with Linux replacements for the rest. It has sign-in, the web UI, profiles, the Steam game library and launching, TV control, sleep, shutdown, restart and lock, display and audio switching, Steam Game Mode, CPU, memory and AMD GPU readings, the running game and freezing it, frame rate, remote mouse and keyboard (through `/dev/uinput`, typing as on a US keyboard), the desktop window list (through KWin scripting; in Game Mode it lists the games Steam is running, which can be closed but not yet focused, and Task View presses Shift+Tab for the Steam overlay), and desktop shortcuts (`.desktop` files). In Game Mode, frame rates come from the log of Steam's performance overlay (`mangoapp`), which the service turns on while a game runs, so games need no setup. On the desktop, the game has to load MangoHud (`mangohud %command%` in its Steam launch options). Both use the log settings that the installer adds. On the desktop, a game started without Steam is found by its window: a fullscreen one whose desktop entry, if it has one with categories, lists `Game`. It stays the running game while it has a window, and one only ever played in a window is not noticed. Operating system calls used by shared code go through `HostPlatform`, which each project defines.

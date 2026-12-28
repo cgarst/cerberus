@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 
 namespace RoomAgent
@@ -55,6 +56,35 @@ namespace RoomAgent
                 return defaultValue;
             }
             return GetDictBool(profile.Integrations, integrationId, key, defaultValue);
+        }
+
+        // Replaces the setting however its names were capitalised.
+        public static void SetProfileValue(EnvironmentConfig profile, string integrationId, string key, object value)
+        {
+            if (profile.Integrations == null)
+            {
+                profile.Integrations = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+            }
+            string section = profile.Integrations.Keys.FirstOrDefault(k => string.Equals(k, integrationId, StringComparison.OrdinalIgnoreCase)) ?? integrationId;
+            if (!profile.Integrations.TryGetValue(section, out Dictionary<string, object> settings) || settings == null)
+            {
+                profile.Integrations[section] = settings = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            }
+            RemoveProfileValue(profile, integrationId, key);
+            settings[key] = value;
+        }
+
+        public static void RemoveProfileValue(EnvironmentConfig profile, string integrationId, string key)
+        {
+            if (profile.Integrations == null) return;
+            foreach (KeyValuePair<string, Dictionary<string, object>> section in profile.Integrations)
+            {
+                if (section.Value == null || !string.Equals(section.Key, integrationId, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (string name in section.Value.Keys.Where(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    section.Value.Remove(name);
+                }
+            }
         }
 
         public static bool HasProfileSetting(EnvironmentConfig profile, string integrationId, string key)

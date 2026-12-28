@@ -1481,10 +1481,10 @@ namespace RoomAgent
             }
             else if (wasActiveMode)
             {
-                if (IntegrationConfigHelper.GetGlobalBool(_config, "steam", "enabled", true))
+                if (IntegrationConfigHelper.GetGlobalBool(_config, "steam", "enabled", true) &&
+                    !SteamIntegration.LeavesSteamAlone(_config))
                 {
-                    string closeMode = IntegrationConfigHelper.GetGlobalString(_config, "steam", "closeMode", _config.SteamCloseMode);
-                    _actions.CloseSteamBigPicture(closeMode);
+                    _actions.CloseSteamBigPicture(SteamIntegration.CloseMode(_config));
                     _actions.CloseSteamWindow();
                 }
             }

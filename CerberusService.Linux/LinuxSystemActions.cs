@@ -73,6 +73,8 @@ namespace RoomAgent
 
         public void CloseSteamBigPicture(string closeMode)
         {
+            // In Game Mode, Big Picture is the session itself.
+            if (GameModeIntegration.IsActive()) return;
             if (string.Equals(closeMode, "exit-steam", StringComparison.OrdinalIgnoreCase)) Open("steam://exit");
             else Open("steam://close/bigpicture");
         }

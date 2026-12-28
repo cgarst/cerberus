@@ -12,6 +12,7 @@ export interface PcProfile {
   Height: number;
   RefreshRate: number;
   Hdr: boolean | null;
+  HueSync?: boolean;
   PowerOffDisplayOnExit: boolean;
   ConsoleEnvironmentMode: string;
   CloseApps: string[];

@@ -13,11 +13,6 @@ const STREAMING_MODES: Choice<string>[] = [
   { value: 'xbox', label: 'Xbox Mode' },
   { value: 'minimize-all', label: 'Minimize All' },
 ];
-const STEAM_CLOSE: Choice<string>[] = [
-  { value: 'exit-bigpicture', label: 'Exit Big Picture' },
-  { value: 'close-window', label: 'Close Steam Window' },
-  { value: 'none', label: 'Do Nothing' },
-];
 const CHANNELS: Choice<string>[] = [
   { value: 'auto', label: 'Auto (Match Installed Build)' },
   { value: 'stable', label: 'Stable' },
@@ -219,12 +214,6 @@ function Loaded({ config, options }: { config: PcConfig; options: SetupOptions }
               placeholder="C:\Program Files (x86)\Steam\steam.exe"
               value={config.SteamPath}
               onChange={(SteamPath) => set({ SteamPath })}
-            />
-            <ChoiceRow
-              title="Steam Close Mode"
-              value={config.SteamCloseMode}
-              choices={STEAM_CLOSE}
-              onChange={(SteamCloseMode) => set({ SteamCloseMode })}
             />
           </Section>
         ) : null}

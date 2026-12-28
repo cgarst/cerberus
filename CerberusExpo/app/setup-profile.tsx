@@ -46,6 +46,40 @@ function withIntegration(profile: PcProfile, section: string, key: string, value
   };
 }
 
+function has(record: Record<string, unknown>, key: string) {
+  return findKey(record, key) in record;
+}
+
+type BigPicture = 'open' | 'close' | 'leave';
+const BIG_PICTURE: Choice<BigPicture>[] = [
+  { value: 'open', label: 'Open' },
+  { value: 'close', label: 'Close' },
+  { value: 'leave', label: 'Leave as is' },
+];
+
+function opensBigPicture(profile: PcProfile) {
+  const steam = integration(profile, 'steam');
+  return has(steam, 'bigPicture')
+    ? Boolean(steam[findKey(steam, 'bigPicture')])
+    : same(String(steam[findKey(steam, 'mode')] ?? ''), 'big-picture');
+}
+
+/** What switching to the profile does, with what the PC assumes for one that does not say. */
+function bigPictureChoice(config: PcConfig, profile: PcProfile): BigPicture {
+  if (opensBigPicture(profile)) return 'open';
+  if (same(config.SteamCloseMode ?? '', 'none')) return 'leave';
+  const steam = integration(profile, 'steam');
+  const closes = has(steam, 'closeBigPicture')
+    ? Boolean(steam[findKey(steam, 'closeBigPicture')])
+    : profile.IsDefault || same(profile.Id, 'office') || config.Profiles.some((p) => p !== profile && opensBigPicture(p));
+  return closes ? 'close' : 'leave';
+}
+
+function hueSync(profile: PcProfile) {
+  const section = integration(profile, 'huesync');
+  return Boolean(has(section, 'enabled') ? section[findKey(section, 'enabled')] : profile.HueSync);
+}
+
 type LaunchEntry = { path: string; closeWindowWhenReady?: boolean; windowTitle?: string };
 
 function launchEntries(profile: PcProfile): LaunchEntry[] {
@@ -89,6 +123,30 @@ function ProfileForm({ profile, config, options }: { profile: PcProfile; config:
     modes.filter(([w, h]) => !profile.Width || (w === profile.Width && h === profile.Height)).map((m) => m[2])
   );
   if (profile.RefreshRate > 0) rates.add(profile.RefreshRate);
+
+  const gameMode = Boolean(integration(profile, 'gameMode')[findKey(integration(profile, 'gameMode'), 'enabled')]);
+  const setBigPicture = (choice: BigPicture) =>
+    edit((c) => ({
+      ...c,
+      // Asking for a close overrides the old "none" close mode.
+      SteamCloseMode: choice === 'close' && same(c.SteamCloseMode ?? '', 'none') ? 'exit-bigpicture' : c.SteamCloseMode,
+      Profiles: c.Profiles.map((p) =>
+        p.Id === profile.Id
+          ? withIntegration(withIntegration(p, 'steam', 'bigPicture', choice === 'open'), 'steam', 'closeBigPicture', choice === 'close')
+          : p
+      ),
+    }));
+  // The override would win over the switch, so it goes.
+  const setHueSync = (on: boolean) => {
+    const sectionKey = findKey(profile.Integrations, 'huesync');
+    const { [findKey(integration(profile, 'huesync'), 'enabled')]: _, ...rest } = integration(profile, 'huesync');
+    set({
+      HueSync: on,
+      Integrations: profile.Integrations?.[sectionKey]
+        ? { ...profile.Integrations, [sectionKey]: rest }
+        : profile.Integrations,
+    });
+  };
 
   const launches = launchEntries(profile);
   const setLaunches = (entries: LaunchEntry[]) =>
@@ -180,7 +238,10 @@ function ProfileForm({ profile, config, options }: { profile: PcProfile; config:
           <ChoiceRow title="HDR Mode" value={profile.Hdr} choices={HDR} onChange={(Hdr) => set({ Hdr })} />
         </Section>
 
-        <Section title="Environment">
+        <Section
+          title="Environment"
+          footer={!windows && gameMode ? 'Game Mode always uses Big Picture.' : undefined}
+        >
           {windows ? (
             <ChoiceRow
               title="Console Environment Mode"
@@ -191,10 +252,19 @@ function ProfileForm({ profile, config, options }: { profile: PcProfile; config:
           ) : (
             <ToggleRow
               title="Switch to Steam Game Mode"
-              value={Boolean(integration(profile, 'gameMode')[findKey(integration(profile, 'gameMode'), 'enabled')])}
+              value={gameMode}
               onChange={(on) => replace(withIntegration(profile, 'gameMode', 'enabled', on))}
             />
           )}
+          {!windows && gameMode ? null : (
+            <ChoiceRow
+              title="Steam Big Picture on Switch"
+              value={bigPictureChoice(config, profile)}
+              choices={BIG_PICTURE}
+              onChange={setBigPicture}
+            />
+          )}
+          {windows ? <ToggleRow title="Start Hue Sync" value={hueSync(profile)} onChange={setHueSync} /> : null}
         </Section>
 
         {windows ? (

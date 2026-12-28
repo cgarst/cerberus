@@ -126,6 +126,8 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Profile Name" VerticalAlignment="Center" Margin="0,6,12,6" />
@@ -164,8 +166,20 @@
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="Console Environment Mode" VerticalAlignment="Center" Margin="0,6,12,6" />
                             <ComboBox x:Name="ProfileConsoleEnvironmentCombo" Grid.Row="6" Grid.Column="1" Margin="0,4" SelectionChanged="ProfileConsoleEnvironmentCombo_SelectionChanged" />
 
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Close Apps" VerticalAlignment="Top" Margin="0,8,12,6" />
-                            <Grid Grid.Row="7" Grid.Column="1" Margin="0,4">
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Steam Big Picture on Switch" VerticalAlignment="Center" Margin="0,6,12,6" />
+                            <ComboBox x:Name="ProfileBigPictureCombo" Grid.Row="7" Grid.Column="1" Margin="0,4" SelectionChanged="ProfileBigPictureCombo_SelectionChanged" />
+
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Hue Sync" VerticalAlignment="Center" Margin="0,6,12,6" />
+                            <CheckBox x:Name="ProfileHueSyncChk"
+                                      Grid.Row="8"
+                                      Grid.Column="1"
+                                      Content="Start Hue Sync with this profile"
+                                      Margin="0,4"
+                                      Checked="ProfileHueSyncChk_Changed"
+                                      Unchecked="ProfileHueSyncChk_Changed" />
+
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="Close Apps" VerticalAlignment="Top" Margin="0,8,12,6" />
+                            <Grid Grid.Row="9" Grid.Column="1" Margin="0,4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -189,8 +203,8 @@
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Launch Apps" VerticalAlignment="Top" Margin="0,8,12,6" />
-                            <Grid Grid.Row="8" Grid.Column="1" Margin="0,4">
+                            <TextBlock Grid.Row="10" Grid.Column="0" Text="Launch Apps" VerticalAlignment="Top" Margin="0,8,12,6" />
+                            <Grid Grid.Row="10" Grid.Column="1" Margin="0,4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -516,8 +530,6 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Steam Executable Path" VerticalAlignment="Center" Margin="0,4,12,4" />
@@ -536,16 +548,6 @@
                                            FontSize="11.5"
                                            TextWrapping="Wrap"
                                            Margin="0,0,0,8" />
-
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Steam Close Mode" VerticalAlignment="Center" Margin="0,4,12,4" />
-                                <ComboBox x:Name="SteamCloseModeCombo" Grid.Row="2" Grid.Column="1" Margin="0,4" />
-                                <TextBlock Grid.Row="3"
-                                           Grid.Column="1"
-                                           Text="Action taken for Steam when leaving a profile that uses Steam."
-                                           Opacity="0.72"
-                                           FontSize="11.5"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,2" />
                             </Grid>
                         </GroupBox>
 
