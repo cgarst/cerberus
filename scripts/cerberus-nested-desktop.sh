@@ -31,6 +31,14 @@ esac
 exec /usr/bin/kwin_wayland "\$@"
 SHIM
 chmod +x "$shim/kwin_wayland"
+
+# This desktop has a private D-Bus with no systemd on it, which podman needs to start a
+# container, as distrobox shortcuts do. So podman alone gets the login's bus.
+cat > "$shim/podman" <<SHIM
+#!/bin/sh
+DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus" exec /usr/bin/podman "\$@"
+SHIM
+chmod +x "$shim/podman"
 export PATH="$shim:$PATH"
 
 # "width height" of the X screen this runs on.
