@@ -109,6 +109,12 @@ namespace RoomAgent
             });
         }
 
+        // The port the monitor was on when last recorded, or null.
+        public static string LastConnector(string monitor)
+        {
+            lock (Gate) return Load().FirstOrDefault(s => DisplayCatalog.Contains(s.Monitor, monitor))?.Connector;
+        }
+
         // A screen forced off cannot be detected, so it counts as there until it is asked for.
         public static bool IsForced(string monitor)
         {

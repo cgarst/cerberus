@@ -259,6 +259,8 @@ namespace RoomAgent
         {
             GameModeScreens.Reveal(profile.Monitor);
             started();
+            // Named now, so that Game Mode starts there even if it is restarted before the move.
+            PreferScreen(profile, context.Config);
 
             // A TV that was just woken takes a moment to be there.
             for (int attempt = 0; attempt < 40; attempt++)
@@ -398,7 +400,9 @@ namespace RoomAgent
             // Left alone where no profile uses Game Mode.
             if (!string.IsNullOrWhiteSpace(profile.Monitor) && config.Profiles.Exists(p => !p.Disabled && Wants(p)))
             {
-                connector = LinuxDisplays.FindConnector(profile.Monitor);
+                // A monitor in standby is not listed; it is named by the port it was last on.
+                connector = LinuxDisplays.FindConnector(profile.Monitor) ??
+                    GameModeScreens.LastConnector(profile.Monitor);
             }
             if (connector == null)
             {

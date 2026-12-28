@@ -153,9 +153,13 @@ namespace RoomAgent
                     // Plasma restores its own display layout as it starts; change it after that.
                     if (stop.WaitOne(5000)) return;
                     await controller.ReconcileStartupStateAsync().ConfigureAwait(false);
-                    // A desktop that is already as the profile wants it is not switched to it.
-                    EnvironmentConfig active = controller.ActiveProfile;
-                    if (!GameModeIntegration.Wants(active)) GameModeIntegration.PreferScreen(active, config);
+                    // A desktop that is already as the profile wants it is not switched to it, so the
+                    // screen Game Mode starts on is named here. Where a running Game Mode cannot be
+                    // moved, its settings are left to show which screen it was started on.
+                    if (!GameModeIntegration.IsActive() || GameModeScreens.CanMove())
+                    {
+                        GameModeIntegration.PreferScreen(controller.ActiveProfile, config);
+                    }
                 }
                 catch (Exception ex)
                 {
