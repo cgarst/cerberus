@@ -24,6 +24,8 @@ export interface Session {
   waking: boolean
   wakeTarget: string | null
   wakeGame: string | null
+  /** A game chosen while the PC sleeps, to start with the next wake. */
+  pickedGame: Game | null
   error: string | null
   /** A newer service release the PC says it can install. */
   serverUpdate: { phase: "offer" | "working" | "done" | "failed"; message: string } | null
@@ -32,7 +34,7 @@ export interface Session {
 const fresh = (): Session => ({
   checked: false, online: false, health: null, authRequired: false, passwordNotSet: false,
   shortcuts: [], games: [], windows: [], busy: false, waking: false, wakeTarget: null,
-  wakeGame: null, error: null, serverUpdate: null,
+  wakeGame: null, pickedGame: null, error: null, serverUpdate: null,
 })
 
 // Changed in place, never replaced: Scripting hands importers the value an export
@@ -84,9 +86,20 @@ export function wakeProfile(): Profile | undefined {
   return list.find((p) => p.id.toLowerCase() === picked) ?? list.find((p) => !p.isDefault)
 }
 
-export function pickWakeProfile(id: string) {
+/** Remembered for a launch that finds the PC asleep without a profile tap. */
+function rememberWakeProfile(id: string) {
   const pc = activePc()
   if (pc) updatePc(pc.id, { wakeProfileId: id })
+}
+
+export const pickGame = (game: Game | null) => set({ pickedGame: game })
+
+/** Wakes the PC into a profile, or none, then starts the picked game. */
+export function wakeInto(id: string | null) {
+  if (id) rememberWakeProfile(id)
+  const game = session.pickedGame
+  set({ pickedGame: null })
+  startWake(id, game)
 }
 
 async function loadLists(pc: Pc, run: number) {
@@ -154,6 +167,8 @@ async function check(pc: Pc, run: number): Promise<boolean> {
     failures = 0
     set({
       checked: true, online: true, health, authRequired: false, passwordNotSet: false,
+      // A PC that woke some other way leaves nothing to start the game with.
+      pickedGame: null,
       // A request refused while the PC was starting up no longer applies.
       ...(!health.signedOut && session.error === SIGNED_OUT ? { error: null } : {}),
     })
@@ -307,7 +322,10 @@ export async function switchMode(id: string) {
   }
 }
 
-export const switchWakeTarget = (id: string) => set({ wakeTarget: id })
+export function switchWakeTarget(id: string) {
+  rememberWakeProfile(id)
+  set({ wakeTarget: id })
+}
 
 export function cancelWake() {
   wakeRun++

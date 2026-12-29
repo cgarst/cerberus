@@ -7,7 +7,7 @@ import {
 } from "scripting"
 import { OpenWindow } from "./api"
 import { activePc, useModel } from "./model"
-import { action, launchGame, refreshAll, refreshWindows, session } from "./session"
+import { action, launchGame, pickGame, refreshAll, refreshWindows, session } from "./session"
 import { Card, Colors, Cover, Icon, Tile, backdrop, haptic, useArrival } from "./ui"
 
 const SORT_KEY = "gameSort"
@@ -63,10 +63,14 @@ export function GamesScreen() {
                 <LazyVGrid spacing={8} columns={Array.from({ length: columns }, () => ({ size: width }))}>
                   {games.map((game) => (
                     <Cover key={game.id} pcId={pc.id} game={game} width={width} disabled={session.busy}
+                      picked={!session.online && session.pickedGame?.id === game.id}
                       action={() => {
+                        const asleep = !session.online && !session.waking
                         const wakes = !session.online || session.waking
-                        launchGame(game)
-                        // The home screen shows the wake's progress and its cancel button.
+                        // With the PC asleep a tap only picks the game; a wake button starts it.
+                        if (asleep) pickGame(session.pickedGame?.id === game.id ? null : game)
+                        else launchGame(game)
+                        // The home screen has the wake buttons, progress and cancel button.
                         if (wakes) dismiss()
                       }} />
                   ))}

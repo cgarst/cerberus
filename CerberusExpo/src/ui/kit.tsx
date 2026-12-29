@@ -79,6 +79,7 @@ export function Btn({
   radius = variant === 'bordered' || variant === 'prominent' ? Radii.sm : Radii.pill,
   feel = 'light',
   disabled,
+  selected,
   onPress,
   label,
   style,
@@ -90,6 +91,7 @@ export function Btn({
   radius?: number;
   feel?: Feel;
   disabled?: boolean;
+  selected?: boolean;
   onPress: () => void;
   /** Read by screen readers, for a button with no words. */
   label?: string;
@@ -114,7 +116,7 @@ export function Btn({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: Boolean(disabled) }}
+      accessibilityState={{ disabled: Boolean(disabled), selected }}
       disabled={disabled}
       onPress={() => {
         triggerHaptic(feel);

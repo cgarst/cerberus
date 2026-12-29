@@ -2,7 +2,7 @@
 
 import {
   Button, Canvas, Circle, Color, HStack, Image, Menu, Navigation, NavigationLink, NavigationStack, Picker,
-  Rectangle, ScrollView, Spacer, Text, VStack, ZStack, useEffect, useState,
+  Rectangle, ScrollView, Spacer, Text, VStack, VirtualNode, ZStack, useEffect, useState,
 } from "scripting"
 import { signIn } from "./actions"
 import { fetchImage, Metrics } from "./api"
@@ -11,13 +11,13 @@ import { activePc, useModel } from "./model"
 import { GamesScreen, ShortcutsScreen, WindowsScreen } from "./screens"
 import { RemoteScreen } from "./remote"
 import {
-  action, cancelWake, clearError, dismissServerUpdate, launchGame, profiles, refresh, refreshAll,
-  session, startSession, startWake, pickWakeProfile, wakeProfile, switchMode, switchWakeTarget, updateServer,
+  action, cancelWake, clearError, dismissServerUpdate, profiles, refresh, refreshAll,
+  session, startSession, pickGame, wakeInto, switchMode, switchWakeTarget, updateServer,
 } from "./session"
 import { SettingsScreen } from "./settings"
 import { label, Pc } from "./store"
 import { TvScreen } from "./tv"
-import { BigButton, Card, Colors, Cover, Feel, Header, NavigationDestination, Tile, backdrop, haptic } from "./ui"
+import { BigButton, Card, Colors, Cover, Header, NavigationDestination, Tile, backdrop, haptic } from "./ui"
 
 const OSD_MODES = [
   { id: "off", label: "Off" },
@@ -163,7 +163,6 @@ function Waking() {
   useModel()
   const list = profiles()
   const target = list.find((p) => same(p.id, session.wakeTarget))
-  const other = list.find((p) => !same(p.id, session.wakeTarget))
   return (
     <Card>
       <Text font="headline" foregroundStyle={Colors.orange}>
@@ -174,16 +173,6 @@ function Waking() {
           ? `${session.wakeGame} starts when the PC is ready`
           : "Magic packet sent · waiting for CerberusService"}
       </Text>
-      {other ? (
-        <Button buttonStyle="bordered" action={() => {
-          haptic()
-          switchWakeTarget(other.id)
-        }}>
-          <Text font="subheadline" fontWeight="bold" frame={{ maxWidth: "infinity", minHeight: 40 }}>
-            SWITCH TARGET TO {other.name.toUpperCase()}
-          </Text>
-        </Button>
-      ) : null}
       <Button buttonStyle="bordered" tint={Colors.red} action={() => {
         haptic("warning")
         cancelWake()
@@ -212,10 +201,16 @@ function GameShelf({ pc }: { pc: Pc }) {
         <HStack spacing={8}>
           {session.games.slice(0, 12).map((game) => (
             <Cover key={game.id} pcId={pc.id} game={game} width={width} disabled={session.busy} playBadge
-              action={() => launchGame(game)} />
+              picked={session.pickedGame?.id === game.id}
+              action={() => pickGame(session.pickedGame?.id === game.id ? null : game)} />
           ))}
         </HStack>
       </ScrollView>
+      {session.pickedGame ? (
+        <Text font="footnote" foregroundStyle={Colors.secondary}>
+          {session.pickedGame.name} starts after you press a button below.
+        </Text>
+      ) : null}
     </Card>
   )
 }
@@ -248,91 +243,80 @@ function PendingSwitch() {
 
 // ----------------------------------------------------------------- action bar
 
-interface Primary {
-  title: string
+/** One button per profile: side by side, or two to a row from four. */
+function ProfileButtons({ list, selectedId, icon, disabled, pick }: {
+  list: { id: string; name: string }[]
+  /** The active profile, or the one being woken into. */
+  selectedId?: string | null
   icon: string
-  color: Color
-  run: () => void
-  /** The other targets, as quieter buttons under it. */
-  others: { title: string; feel?: Feel; run: () => void }[]
+  disabled?: boolean
+  pick: (id: string) => void
+}) {
+  const columns = list.length > 3 ? 2 : list.length
+  const rows: { id: string; name: string }[][] = []
+  for (let i = 0; i < list.length; i += columns) rows.push(list.slice(i, i + columns))
+  return (
+    <VStack spacing={8}>
+      {rows.map((row) => (
+        <HStack key={row[0].id} spacing={8}>
+          {row.map((p) => {
+            const selected = same(p.id, selectedId)
+            return (
+              <Button key={p.id} buttonStyle={selected ? "glassProminent" : "glass"} tint={selected ? Colors.blue : undefined}
+                buttonBorderShape={{ roundedRectangleRadius: 14 }} disabled={disabled} action={() => {
+                  if (selected) return
+                  haptic("medium")
+                  pick(p.id)
+                }}>
+                <VStack spacing={4} frame={{ maxWidth: "infinity", minHeight: 50 }}>
+                  <Image systemName={selected ? "checkmark" : icon} />
+                  <Text font="subheadline" fontWeight="bold" lineLimit={1} minScaleFactor={0.6}>{p.name}</Text>
+                </VStack>
+              </Button>
+            )
+          })}
+        </HStack>
+      ))}
+    </VStack>
+  )
 }
 
-/** Wake, switch or close the stream: whatever the app's main button would be now. */
-function primaryAction(): Primary | null {
-  if (session.waking || !session.checked) return null
+/** What floats over the home screen, or null when there is nothing to do. */
+function actionBar(): VirtualNode | null {
+  if (!session.checked) return null
   const list = profiles()
-  const fallback = list.find((p) => p.isDefault)
-  const rooms = list.filter((p) => !p.isDefault)
+  const several = list.length > 1
+
+  if (session.waking) {
+    return several
+      ? <ProfileButtons list={list} selectedId={session.wakeTarget} icon="power" pick={switchWakeTarget} />
+      : null
+  }
 
   if (!session.online) {
-    return {
-      title: "WAKE PC", icon: "power", color: Colors.green, others: [],
-      run: () => startWake(wakeProfile()?.id ?? null),
-    }
+    return several
+      ? <ProfileButtons list={list} icon="power" disabled={session.busy} pick={wakeInto} />
+      : <BigButton floating title="WAKE PC" icon="power" color={Colors.green} disabled={session.busy}
+          action={() => wakeInto(list[0]?.id ?? null)} />
   }
 
   const health = session.health
-  const active = list.find((p) => same(p.id, health?.activeProfileId))
   // With nobody signed in the PC refuses every switch.
-  if (!health || health.signedOut || !fallback || !active) return null
-  const to = (p: { id: string; name: string }) => ({ title: p.name.toUpperCase(), run: () => switchMode(p.id) })
+  if (!health || health.signedOut) return null
 
   if (health.streamingActive) {
-    return {
-      title: "CLOSE STREAM", icon: "xmark", color: Colors.blue, others: [],
-      run: () => action("/api/streaming/stop",
-        { targetMode: fallback.available === false ? "" : fallback.id }, true, 25000),
-    }
+    const fallback = list.find((p) => p.isDefault)
+    if (!fallback) return null
+    return (
+      <BigButton floating title="CLOSE STREAM" icon="xmark" color={Colors.blue} disabled={session.busy}
+        action={() => action("/api/streaming/stop",
+          { targetMode: fallback.available === false ? "" : fallback.id }, true, 25000)} />
+    )
   }
-  if (!same(active.id, fallback.id)) {
-    return {
-      title: `SWITCH TO ${fallback.name.toUpperCase()}`, icon: "house", color: Colors.blue,
-      run: () => switchMode(fallback.id),
-      others: rooms.filter((p) => !same(p.id, active.id)).map(to),
-    }
-  }
-  const room = rooms.find((p) => p.available !== false) ?? rooms[0]
-  if (!room) return null
-  return {
-    title: `SWITCH TO ${room.name.toUpperCase()}`, icon: "play.fill", color: Colors.green,
-    run: () => switchMode(room.id),
-    others: rooms.filter((p) => p.id !== room.id).map((p) => ({ ...to(p), feel: "medium" as const })),
-  }
-}
 
-function ActionBar({ primary }: { primary: Primary }) {
-  useModel()
-  const list = profiles()
-  const picked = wakeProfile()
-  return (
-    <VStack spacing={8} padding={{ horizontal: 14, vertical: 8 }}>
-      {!session.online && list.length > 1 && picked ? (
-        <Picker title="Wake into" pickerStyle={list.length > 3 ? "menu" : "segmented"} value={picked.id}
-          background="regularMaterial" clipShape={{ type: "rect", cornerRadius: 9 }}
-          onChanged={(id: string) => {
-            haptic()
-            pickWakeProfile(id)
-          }}>
-          {list.map((p) => <Text key={p.id} tag={p.id}>{p.name}</Text>)}
-        </Picker>
-      ) : null}
-      {primary.others.length ? (
-        <HStack spacing={8}>
-          {primary.others.map((other) => (
-            <Button key={other.title} buttonStyle="glass" disabled={session.busy} action={() => {
-              haptic(other.feel)
-              other.run()
-            }}>
-              <Text font="caption" fontWeight="bold" lineLimit={1} minScaleFactor={0.6}
-                frame={{ maxWidth: "infinity", minHeight: 28 }}>{other.title}</Text>
-            </Button>
-          ))}
-        </HStack>
-      ) : null}
-      <BigButton floating title={primary.title} icon={primary.icon} color={primary.color}
-        disabled={session.busy} action={primary.run} />
-    </VStack>
-  )
+  return several
+    ? <ProfileButtons list={list} selectedId={health.activeProfileId} icon="display" disabled={session.busy} pick={switchMode} />
+    : null
 }
 
 // ------------------------------------------------------------------ telemetry
@@ -675,7 +659,7 @@ function Home({ onManage, onClose, next }: {
       </Menu>
     )
 
-  const primary = pc?.pcHost.trim() ? primaryAction() : null
+  const bar = pc?.pcHost.trim() ? actionBar() : null
 
   return (
     <ScrollView
@@ -683,7 +667,7 @@ function Home({ onManage, onClose, next }: {
       background={backdrop()}
       refreshable={refreshAll}
       navigationDestination={next}
-      safeAreaInset={primary ? { bottom: { content: <ActionBar primary={primary} /> } } : undefined}
+      safeAreaInset={bar ? { bottom: { content: <VStack padding={{ horizontal: 14, vertical: 8 }}>{bar}</VStack> } } : undefined}
       toolbar={{
         ...(onClose ? { topBarLeading: <Button title="Close" systemImage="xmark" action={onClose} /> } : {}),
         topBarTrailing: [

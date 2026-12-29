@@ -131,13 +131,14 @@ export function Icon({ data, fallback }: { data?: string | null; fallback: strin
 }
 
 /** A game's cover from the copy on this iPhone, or its name until there is one. */
-export function Cover({ pcId, game, width, disabled, playBadge, action }: {
+export function Cover({ pcId, game, width, disabled, playBadge, picked, action }: {
   pcId: string
   game: Game
   width: number
   disabled?: boolean
   /** For covers whose tap wakes the PC first. */
   playBadge?: boolean
+  picked?: boolean
   action: () => void
 }) {
   const path = coverPath(pcId, game)
@@ -153,13 +154,14 @@ export function Cover({ pcId, game, width, disabled, playBadge, action }: {
         {hasCover(path)
           ? <Image filePath={path} resizable scaleToFill frame={{ width, height }} />
           : null}
-        {playBadge ? (
+        {picked ? <Rectangle fill="rgba(26, 159, 255, 0.3)" frame={{ width, height }} /> : null}
+        {playBadge || picked ? (
           <VStack frame={{ width, height }}>
             <Spacer />
             <HStack>
               <Spacer />
-              <Image systemName="play.fill" font={15} foregroundStyle={Colors.textBright}
-                frame={{ width: 36, height: 36 }} background={Colors.green}
+              <Image systemName={picked ? "checkmark" : "play.fill"} font={15} foregroundStyle={Colors.textBright}
+                frame={{ width: 36, height: 36 }} background={picked ? Colors.blue : Colors.green}
                 clipShape={{ type: "rect", cornerRadius: 18 }} padding={8} />
             </HStack>
           </VStack>

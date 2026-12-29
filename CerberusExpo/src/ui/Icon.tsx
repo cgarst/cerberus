@@ -24,6 +24,7 @@ const GLYPHS: Record<string, Glyph> = {
   computermouse: 'mouse',
   'cursorarrow.click': 'cursor-default-click',
   'cursorarrow.click.2': 'cursor-default-click-outline',
+  display: 'monitor',
   'display.2': 'monitor-multiple',
   'exclamationmark.triangle.fill': 'alert',
   'forward.fill': 'fast-forward',

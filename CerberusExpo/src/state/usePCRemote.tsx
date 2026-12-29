@@ -127,6 +127,11 @@ interface PCRemoteContextValue {
   wakeTargetMode: string | null;
   /** The game to start once the PC being woken is ready. */
   wakeGameName: string | null;
+  /** A game chosen while the PC sleeps, to start with the next wake. */
+  pickedGame: SteamGame | null;
+  pickGame: (game: SteamGame | null) => void;
+  /** Wakes the PC into a profile, or none, then starts the picked game. */
+  wakeInto: (profileId: string | null) => void;
   /** What to call the selected PC on screen. */
   pcLabel: string;
   lastError: string | null;
@@ -231,6 +236,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   const [wakeInProgress, setWakeInProgress] = useState(false);
   const [wakeTargetMode, setWakeTargetMode] = useState<string | null>(null);
   const [wakeGameName, setWakeGameName] = useState<string | null>(null);
+  const [pickedGame, pickGame] = useState<SteamGame | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
   const [passwordNotSet, setPasswordNotSet] = useState(false);
@@ -321,6 +327,7 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
   /** Drops everything learned from the current PC, including pending work. */
   const resetSession = useCallback(() => {
     sessionRef.current += 1;
+    pickGame(null);
     statusInFlightRef.current = null;
     windowsInFlightRef.current = null;
     shortcutsLoadedRef.current = false;
@@ -1178,10 +1185,32 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     );
   }, [getConfig, performAction]);
 
-  const switchWakeTarget = useCallback((mode: string) => {
-    setWakeTargetMode(mode);
-    wakeTargetRef.current = mode;
-  }, []);
+  // Remembered for a launch that finds the PC asleep without a profile tap.
+  const rememberWakeProfile = useCallback(
+    (id: string) => updateServer(storeRef.current.activeServerId, 'wakeProfileId', id),
+    [updateServer]
+  );
+
+  const switchWakeTarget = useCallback(
+    (mode: string) => {
+      setWakeTargetMode(mode);
+      wakeTargetRef.current = mode;
+      rememberWakeProfile(mode);
+    },
+    [rememberWakeProfile]
+  );
+
+  const wakeInto = useCallback(
+    (profileId: string | null) => {
+      if (profileId) rememberWakeProfile(profileId);
+      startWakeAndSwitch(profileId, pickedGame);
+      pickGame(null);
+    },
+    [pickedGame, rememberWakeProfile, startWakeAndSwitch]
+  );
+
+  // A PC that woke some other way leaves nothing to start the game with.
+  if (pcOnline && pickedGame) pickGame(null);
 
   const cancelWake = useCallback(() => {
     wakeCancelledRef.current = true;
@@ -1881,6 +1910,9 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     wakeInProgress,
     wakeTargetMode,
     wakeGameName,
+    pickedGame,
+    pickGame,
+    wakeInto,
     pcLabel: store.isDemoMode ? DEMO_SYSTEM_SPECS.pcName : getServerLabel(activeServer),
     lastError,
     clearError,

@@ -5,6 +5,7 @@ import { cachedCoverUri } from '../state/gameCache';
 import { usePCRemote } from '../state/usePCRemote';
 import { Colors, Radii } from '../theme';
 import { Btn, Card, Header, Icon, Row, T } from '../ui/kit';
+import { isWakeOnLanSupported } from '../utils/wakeOnLan';
 
 /** Cover art sits behind the PC's sign-in. Web images cannot send headers, so they are fetched first. */
 function useCoverSource(game: SteamGame) {
@@ -74,15 +75,20 @@ export function Cover({
   const source = useCoverSource(game);
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const height = Math.round(width * 1.5);
+  // With the PC asleep a tap only picks the game; a wake button starts it.
+  const picking = isWakeOnLanSupported && vm.hasCompletedInitialCheck && !vm.pcOnline && !vm.wakeInProgress;
+  const picked = picking && vm.pickedGame?.id === game.id;
 
   return (
     <Btn
       variant="plain"
       feel="medium"
       disabled={vm.busy}
-      label={`Play ${game.name}`}
+      label={picking ? game.name : `Play ${game.name}`}
+      selected={picking ? picked : undefined}
       onPress={() => {
-        void vm.launchGame(game);
+        if (picking) vm.pickGame(picked ? null : game);
+        else void vm.launchGame(game);
         onPicked?.();
       }}
     >
@@ -98,9 +104,10 @@ export function Cover({
             onError={() => setFailedUri(source.uri)}
           />
         ) : null}
-        {playBadge ? (
-          <View style={styles.badge}>
-            <Icon name="play.fill" size={15} color={Colors.textBright} />
+        {picked ? <View style={styles.outline} /> : null}
+        {playBadge || picked ? (
+          <View style={[styles.badge, picked && styles.pickedBadge]}>
+            <Icon name={picked ? 'checkmark' : 'play.fill'} size={15} color={Colors.textBright} />
           </View>
         ) : null}
       </View>
@@ -130,6 +137,11 @@ export function GameShelf({ onSeeAll }: { onSeeAll: () => void }) {
           <Cover key={game.id} game={game} width={width} playBadge />
         ))}
       </ScrollView>
+      {vm.pickedGame ? (
+        <T s="footnote" color={Colors.textSecondary}>
+          {vm.pickedGame.name} starts after you press a button below.
+        </T>
+      ) : null}
     </Card>
   );
 }
@@ -146,6 +158,17 @@ const styles = StyleSheet.create({
   },
   name: { padding: 6 },
   art: { position: 'absolute', top: 0, left: 0 },
+  outline: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    borderWidth: 3,
+    borderColor: Colors.steamBlue,
+    borderRadius: Radii.md,
+  },
+  pickedBadge: { backgroundColor: Colors.steamBlue },
   badge: {
     position: 'absolute',
     right: 8,
