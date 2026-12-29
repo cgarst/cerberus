@@ -69,6 +69,7 @@ export function Cover({
   width: number;
   /** For covers whose tap wakes the PC first. */
   playBadge?: boolean;
+  /** Called when the tap needs the home screen next. */
   onPicked?: () => void;
 }) {
   const vm = usePCRemote();
@@ -87,9 +88,16 @@ export function Cover({
       label={picking ? game.name : `Play ${game.name}`}
       selected={picking ? picked : undefined}
       onPress={() => {
-        if (picking) vm.pickGame(picked ? null : game);
-        else void vm.launchGame(game);
-        onPicked?.();
+        // The home screen has the wake buttons, progress and cancel button.
+        const leaves = !vm.pcOnline || vm.wakeInProgress;
+        if (picking) {
+          vm.pickGame(picked ? null : game);
+          onPicked?.();
+        } else {
+          void vm.launchGame(game).then((asleep) => {
+            if (asleep || leaves) onPicked?.();
+          });
+        }
       }}
     >
       <View style={[styles.cover, { width, height }]}>

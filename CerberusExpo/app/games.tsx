@@ -73,10 +73,7 @@ export default function GamesScreen() {
                   key={game.id}
                   game={game}
                   width={width}
-                  onPicked={() => {
-                    // The home screen shows the wake's progress and its cancel button.
-                    if (!vm.pcOnline || vm.wakeInProgress) router.dismissTo('/');
-                  }}
+                  onPicked={() => router.dismissTo('/')}
                 />
               ))
             : null}

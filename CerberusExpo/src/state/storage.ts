@@ -31,8 +31,6 @@ export interface ServerProfile extends PCConnectionConfig {
   knownProfiles: ProfileSummary[];
   /** The Windows computer name the PC last reported. */
   pcName: string;
-  /** The profile picked to wake into. Empty until one is picked. */
-  wakeProfileId: string;
 }
 
 export interface ServerStore {
@@ -91,7 +89,6 @@ export function createServer(id?: string): ServerProfile {
     wakeTimeoutSeconds: 90,
     knownProfiles: [],
     pcName: '',
-    wakeProfileId: '',
   };
 }
 
@@ -213,7 +210,6 @@ export function parseServer(raw: unknown, fallback: ServerProfile): ServerProfil
         )
       : fallback.knownProfiles,
     pcName: text(value.pcName, fallback.pcName),
-    wakeProfileId: text(value.wakeProfileId, fallback.wakeProfileId),
   };
 }
 
@@ -344,16 +340,4 @@ export async function saveShowPower(value: boolean): Promise<void> {
   } catch {
     // Ignore storage write errors
   }
-}
-
-/** What waking switches to: the picked profile, or the first non-default one. */
-export function pickedWakeProfile(
-  server: ServerProfile,
-  profiles: ProfileSummary[]
-): ProfileSummary | undefined {
-  const picked = server.wakeProfileId.toLowerCase();
-  return (
-    profiles.find((p) => p.id.toLowerCase() === picked) ??
-    profiles.find((p) => !p.isDefault)
-  );
 }

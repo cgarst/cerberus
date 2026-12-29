@@ -50,7 +50,6 @@ import {
   saveBroadcastSeconds,
   saveLaunchScreen,
   saveShowPower,
-  pickedWakeProfile,
   isBroadcastSeconds,
   saveServers,
   ServerProfile,
@@ -179,7 +178,8 @@ interface PCRemoteContextValue {
   restartPC: () => Promise<void>;
   fetchShortcuts: () => Promise<void>;
   fetchGames: () => Promise<void>;
-  launchGame: (game: SteamGame) => Promise<void>;
+  /** Resolves true if the PC turned out to be asleep, so the game was only picked. */
+  launchGame: (game: SteamGame) => Promise<boolean>;
   launchShortcut: (shortcut: DesktopShortcut) => Promise<void>;
   fetchWindows: () => Promise<void>;
   focusWindow: (win: OpenWindow) => Promise<void>;
@@ -1185,28 +1185,17 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
     );
   }, [getConfig, performAction]);
 
-  // Remembered for a launch that finds the PC asleep without a profile tap.
-  const rememberWakeProfile = useCallback(
-    (id: string) => updateServer(storeRef.current.activeServerId, 'wakeProfileId', id),
-    [updateServer]
-  );
-
-  const switchWakeTarget = useCallback(
-    (mode: string) => {
-      setWakeTargetMode(mode);
-      wakeTargetRef.current = mode;
-      rememberWakeProfile(mode);
-    },
-    [rememberWakeProfile]
-  );
+  const switchWakeTarget = useCallback((mode: string) => {
+    setWakeTargetMode(mode);
+    wakeTargetRef.current = mode;
+  }, []);
 
   const wakeInto = useCallback(
     (profileId: string | null) => {
-      if (profileId) rememberWakeProfile(profileId);
       startWakeAndSwitch(profileId, pickedGame);
       pickGame(null);
     },
-    [pickedGame, rememberWakeProfile, startWakeAndSwitch]
+    [pickedGame, startWakeAndSwitch]
   );
 
   // A PC that woke some other way leaves nothing to start the game with.
@@ -1423,13 +1412,13 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         demoActiveGameRef.current = game.name;
         demoFrozenRef.current = false;
         applyDemoTick();
-        return;
+        return false;
       }
       // Picking another game while waking replaces the queued one.
       if (wakeActiveRef.current) {
         pendingGameRef.current = game;
         setWakeGameName(game.name);
-        return;
+        return false;
       }
       if (isWakeOnLanSupported) {
         // What the screen shows can be seconds old, so ask before deciding to wake.
@@ -1441,22 +1430,27 @@ export function PCRemoteProvider({ children }: { children: React.ReactNode }) {
         } catch (err) {
           asleep = err instanceof RoomAgentClientError && err.isConnectivityError;
         }
-        if (session !== sessionRef.current) return;
+        if (session !== sessionRef.current) return false;
         setBusy(false);
         if (asleep) {
-          // The same target as the main Wake button.
-          const server = findActiveServer(storeRef.current);
-          const target = pickedWakeProfile(server, server.knownProfiles);
-          startWakeAndSwitch(target?.id ?? null, game);
-          return;
+          // Shown as offline, so a wake button chooses the profile.
+          pcOnlineRef.current = false;
+          shortcutsLoadedRef.current = false;
+          setPcOnline(false);
+          setHealth(null);
+          setShortcuts([]);
+          setWindows([]);
+          pickGame(game);
+          return true;
         }
       }
       await performAction(
         () => new RoomAgentClient(getConfig()).launchGame(game.id),
         { refreshWindowsAfter: true }
       );
+      return false;
     },
-    [applyDemoTick, getConfig, performAction, startWakeAndSwitch]
+    [applyDemoTick, getConfig, performAction]
   );
 
   const focusWindow = useCallback(

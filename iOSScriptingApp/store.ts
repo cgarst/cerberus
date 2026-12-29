@@ -17,8 +17,6 @@ export interface Pc {
   bearerToken: string
   /** The IP address a host name last resolved to. A sleeping PC's name may not resolve. */
   wakeIp: string
-  /** The profile picked to wake into. Empty until one is picked. */
-  wakeProfileId: string
 }
 
 export interface Settings {
@@ -57,7 +55,6 @@ export function createPc(): Pc {
     pcName: "",
     bearerToken: "",
     wakeIp: "",
-    wakeProfileId: "",
   }
 }
 
@@ -79,7 +76,6 @@ export function parsePc(raw: any): Pc {
     knownProfiles: Array.isArray(raw?.knownProfiles) ? raw.knownProfiles : [],
     pcName: text(raw?.pcName, ""),
     wakeIp: text(raw?.wakeIp, ""),
-    wakeProfileId: text(raw?.wakeProfileId, ""),
   }
 }
 

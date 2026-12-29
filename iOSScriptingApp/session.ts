@@ -79,24 +79,10 @@ export function profiles(): Profile[] {
   return (activePc()?.knownProfiles ?? []) as Profile[]
 }
 
-/** What waking switches to: the picked profile, or the first non-default one. */
-export function wakeProfile(): Profile | undefined {
-  const list = profiles()
-  const picked = activePc()?.wakeProfileId?.toLowerCase()
-  return list.find((p) => p.id.toLowerCase() === picked) ?? list.find((p) => !p.isDefault)
-}
-
-/** Remembered for a launch that finds the PC asleep without a profile tap. */
-function rememberWakeProfile(id: string) {
-  const pc = activePc()
-  if (pc) updatePc(pc.id, { wakeProfileId: id })
-}
-
 export const pickGame = (game: Game | null) => set({ pickedGame: game })
 
 /** Wakes the PC into a profile, or none, then starts the picked game. */
 export function wakeInto(id: string | null) {
-  if (id) rememberWakeProfile(id)
   const game = session.pickedGame
   set({ pickedGame: null })
   startWake(id, game)
@@ -322,10 +308,7 @@ export async function switchMode(id: string) {
   }
 }
 
-export function switchWakeTarget(id: string) {
-  rememberWakeProfile(id)
-  set({ wakeTarget: id })
-}
+export const switchWakeTarget = (id: string) => set({ wakeTarget: id })
 
 export function cancelWake() {
   wakeRun++
@@ -430,14 +413,16 @@ export function startWake(target: string | null, game: Game | null = null) {
     })
 }
 
-export async function launchGame(game: Game) {
+/** Resolves true if the PC turned out to be asleep, so the game was only picked. */
+export async function launchGame(game: Game): Promise<boolean> {
   // Picking another game while waking replaces the queued one.
   if (session.waking) {
     pendingGame = game
-    return set({ wakeGame: game.name })
+    set({ wakeGame: game.name })
+    return false
   }
   const pc = activePc()
-  if (!pc) return
+  if (!pc) return false
   // What the screen shows can be seconds old, so ask before deciding to wake.
   const run = generation
   let asleep = false
@@ -447,11 +432,16 @@ export async function launchGame(game: Game) {
   } catch (e) {
     asleep = e instanceof PcError && e.kind === "unreachable"
   }
-  if (run !== generation) return
+  if (run !== generation) return false
   set({ busy: false })
-  // The same target as the Wake button.
-  if (asleep) return startWake(wakeProfile()?.id ?? null, game)
+  if (asleep) {
+    // Shown as offline, so a wake button chooses the profile.
+    loaded = false
+    set({ online: false, health: null, shortcuts: [], windows: [], pickedGame: game })
+    return true
+  }
   await action(`/api/games/${encodeURIComponent(game.id)}/launch`, undefined, true)
+  return false
 }
 
 // ------------------------------------------------------------ service updates

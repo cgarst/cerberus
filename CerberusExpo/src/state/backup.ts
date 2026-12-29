@@ -50,7 +50,6 @@ export function serializeBackup(settings: LoadedSettings): string {
         wakeTimeoutSeconds: s.wakeTimeoutSeconds,
         knownProfiles: s.knownProfiles,
         pcName: s.pcName,
-        wakeProfileId: s.wakeProfileId,
       })),
     },
     null,
