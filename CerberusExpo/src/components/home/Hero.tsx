@@ -92,6 +92,14 @@ export function Hero() {
     : signedOut
     ? 'Signed Out'
     : game ?? (vm.authRequired || vm.passwordNotSet ? 'Sign-in required' : 'Ready');
+  // With one profile there is nothing to tell apart.
+  const where = !health
+    ? null
+    : vm.isStreaming
+    ? 'Streaming'
+    : vm.profiles.length > 1
+    ? vm.activeProfile?.name
+    : null;
   const canFreeze = Boolean(game && health?.gameFreezeSupported && !signedOut);
 
   return (
@@ -108,7 +116,7 @@ export function Hero() {
       <View style={styles.text}>
         <Row gap={6}>
           <T s="caption" bold color={Colors.textSecondary} numberOfLines={1} style={styles.name}>
-            {vm.pcLabel.toUpperCase()}
+            {(where ? `${vm.pcLabel} · ${where}` : vm.pcLabel).toUpperCase()}
           </T>
           {frozen ? (
             <T s="caption2" bold color={Colors.steamBlue}>

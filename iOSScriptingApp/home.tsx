@@ -57,6 +57,11 @@ function Hero({ pc }: { pc: Pc }) {
   const active = health?.activeProfileId
   const nonDefault = Boolean(active && !same(active, health?.defaultProfileId))
   const asleep = session.checked && !online && !waking
+  // With one profile there is nothing to tell apart.
+  const list = profiles()
+  const where = !online || !health ? null
+    : health.streamingActive ? "Streaming"
+    : list.length > 1 ? list.find((p) => same(p.id, active))?.name : null
   const colors = waking ? ["#281f15", "#1d222c"]
     : asleep ? ["#3a4266", "#232940"]
     : !online ? ["#161b22", "#19202a"]
@@ -86,7 +91,9 @@ function Hero({ pc }: { pc: Pc }) {
       ) : null}
       <VStack alignment="leading" spacing={4} padding={14}>
         <HStack spacing={6}>
-          <Text font="caption" fontWeight="bold" foregroundStyle={Colors.secondary}>{label(pc).toUpperCase()}</Text>
+          <Text font="caption" fontWeight="bold" foregroundStyle={Colors.secondary}>
+            {(where ? `${label(pc)} · ${where}` : label(pc)).toUpperCase()}
+          </Text>
           {frozen ? <Text font="caption2" fontWeight="bold" foregroundStyle={Colors.blue}>FROZEN</Text> : null}
         </HStack>
         <HStack>
@@ -250,7 +257,7 @@ interface Primary {
   others: { title: string; feel?: Feel; run: () => void }[]
 }
 
-/** Wake, switch or exit: whatever the app's main button would be now. */
+/** Wake, switch or close the stream: whatever the app's main button would be now. */
 function primaryAction(): Primary | null {
   if (session.waking || !session.checked) return null
   const list = profiles()
@@ -266,19 +273,20 @@ function primaryAction(): Primary | null {
 
   const health = session.health
   const active = list.find((p) => same(p.id, health?.activeProfileId))
-  if (!health || !fallback || !active) return null
+  // With nobody signed in the PC refuses every switch.
+  if (!health || health.signedOut || !fallback || !active) return null
   const to = (p: { id: string; name: string }) => ({ title: p.name.toUpperCase(), run: () => switchMode(p.id) })
 
   if (health.streamingActive) {
     return {
-      title: "EXIT STREAM", icon: "xmark", color: Colors.blue, others: [],
+      title: "CLOSE STREAM", icon: "xmark", color: Colors.blue, others: [],
       run: () => action("/api/streaming/stop",
         { targetMode: fallback.available === false ? "" : fallback.id }, true, 25000),
     }
   }
   if (!same(active.id, fallback.id)) {
     return {
-      title: `EXIT ${active.name.toUpperCase()}`, icon: "xmark", color: Colors.blue,
+      title: `SWITCH TO ${fallback.name.toUpperCase()}`, icon: "house", color: Colors.blue,
       run: () => switchMode(fallback.id),
       others: rooms.filter((p) => !same(p.id, active.id)).map(to),
     }

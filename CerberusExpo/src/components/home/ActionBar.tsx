@@ -16,7 +16,7 @@ interface Primary {
   others: { title: string; feel?: Feel; run: () => void }[];
 }
 
-/** Wake, switch or exit: whatever the main button would be now. */
+/** Wake, switch or close the stream: whatever the main button would be now. */
 function usePrimaryAction(): { primary: Primary | null; wake: ReturnType<typeof pickedWakeProfile> } {
   const vm = usePCRemote();
   const server = vm.servers.find((s) => s.id === vm.activeServerId);
@@ -31,7 +31,8 @@ function usePrimaryAction(): { primary: Primary | null; wake: ReturnType<typeof 
   }
 
   const { health, defaultProfile: fallback, activeProfile: active } = vm;
-  if (!health || !fallback || !active) return none;
+  // With nobody signed in the PC refuses every switch.
+  if (!health || health.signedOut || !fallback || !active) return none;
   const rooms = vm.nonDefaultProfiles;
   const to = (p: { id: string; name: string }) => ({
     title: p.name.toUpperCase(),
@@ -40,13 +41,13 @@ function usePrimaryAction(): { primary: Primary | null; wake: ReturnType<typeof 
 
   if (vm.isStreaming) {
     const run = () => void vm.stopStreaming(fallback.available === false ? '' : fallback.id);
-    return { primary: { title: 'EXIT STREAM', icon: 'xmark', color: '#1283d6', run, others: [] }, wake };
+    return { primary: { title: 'CLOSE STREAM', icon: 'xmark', color: '#1283d6', run, others: [] }, wake };
   }
   if (vm.isNonDefaultActive) {
     return {
       primary: {
-        title: `EXIT ${active.name.toUpperCase()}`,
-        icon: 'xmark',
+        title: `SWITCH TO ${fallback.name.toUpperCase()}`,
+        icon: 'house',
         color: '#1283d6',
         run: () => void vm.switchMode(fallback.id),
         others: rooms.filter((p) => p.id !== active.id).map(to),
