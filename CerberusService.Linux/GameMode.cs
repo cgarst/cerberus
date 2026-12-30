@@ -315,6 +315,11 @@ namespace RoomAgent
         private static void SetAudio(EnvironmentConfig profile, ILogger logger)
         {
             if (string.IsNullOrWhiteSpace(profile.Audio)) return;
+            if (StreamScreen.Active)
+            {
+                logger.Info("Leaving the audio output to the punktfunk stream.");
+                return;
+            }
             for (int attempt = 0; attempt < 30; attempt++)
             {
                 if (LinuxAudio.TrySetDefault(profile.Audio, out string matched))

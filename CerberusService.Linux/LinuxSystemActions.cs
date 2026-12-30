@@ -144,7 +144,8 @@ namespace RoomAgent
                 monitorOk = target != null && target.Enabled &&
                     (!env.Hdr.HasValue || !target.HdrSupported || target.HdrEnabled == env.Hdr.Value);
             }
-            string audio = checkAudio && !string.IsNullOrWhiteSpace(env.Audio) ? LinuxAudio.DefaultName() : null;
+            // A stream has the sound until it ends, so the profile's output is not expected then.
+            string audio = checkAudio && !StreamScreen.Active && !string.IsNullOrWhiteSpace(env.Audio) ? LinuxAudio.DefaultName() : null;
             bool audioOk = audio == null || DisplayCatalog.Contains(audio, env.Audio);
             details = string.Format("monitor \"{0}\" {1}, audio \"{2}\" (expected \"{3}\")",
                 env.Monitor, monitorOk ? "ok" : "not ready", audio ?? "not checked", env.Audio);
@@ -155,6 +156,13 @@ namespace RoomAgent
 
         public bool TrySetDefaultAudioPlaybackDevice(string expectedAudio, out string matchedDevice)
         {
+            // punktfunk puts the previous output back when the stream ends.
+            if (StreamScreen.Active)
+            {
+                matchedDevice = "";
+                _logger.Info("Leaving the audio output to the punktfunk stream.");
+                return true;
+            }
             bool ok = LinuxAudio.TrySetDefault(expectedAudio, out matchedDevice);
             if (ok) _logger.Info("Set default audio output to \"" + matchedDevice + "\"");
             else _logger.Warn("Could not set the audio output matching \"" + expectedAudio + "\"");
